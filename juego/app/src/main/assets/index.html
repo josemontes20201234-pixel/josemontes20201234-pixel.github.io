@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Operación Lobo</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#eee;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
+.oculto{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud>*{position:absolute}
+#mini{left:calc(14px + env(safe-area-inset-left));top:12px;width:132px;height:132px;border-radius:50%;border:2px solid rgba(201,162,74,.75);background:rgba(10,12,8,.55)}
+#obj{left:50%;top:10px;transform:translateX(-50%);text-align:center;font-size:13px;text-shadow:0 1px 3px #000;max-width:56vw}
+#obj b{display:block;color:#e9c46a;font-size:11px;letter-spacing:2px;text-transform:uppercase}
+#obj span{display:block;margin-top:2px}
+#mira{left:50%;top:50%;width:0;height:0}
+#mira i{position:absolute;background:rgba(255,255,255,.9);box-shadow:0 0 2px #000}
+#mira .a{width:2px;height:8px;left:-1px;top:-18px}#mira .b{width:2px;height:8px;left:-1px;top:10px}
+#mira .c{height:2px;width:8px;top:-1px;left:-18px}#mira .d{height:2px;width:8px;top:-1px;left:10px}
+#mira .p{width:2px;height:2px;left:-1px;top:-1px}
+#mira.punto i{display:none}#mira.punto .p{display:block;width:6px;height:6px;left:-3px;top:-3px;border-radius:50%;background:#ff3b2f;box-shadow:0 0 6px #ff3b2f}
+#golpe{left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;transition:opacity .15s}
+#golpe:before,#golpe:after{content:"";position:absolute;left:12px;top:-2px;width:2px;height:30px;background:#fff;transform:rotate(45deg)}
+#golpe:after{transform:rotate(-45deg)}
+#golpe.muerte:before,#golpe.muerte:after{background:#ff4a3a}
+#balas{right:calc(18px + env(safe-area-inset-right));bottom:14px;font-size:30px;font-weight:800;text-shadow:0 2px 4px #000}
+#balas small{font-size:15px;color:#bbb;font-weight:600}
+#vida{left:calc(18px + env(safe-area-inset-left));bottom:12px;width:150px;height:8px;background:rgba(0,0,0,.5);border-radius:4px;overflow:hidden}
+#vida i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c9a24a,#e9c46a);transition:width .2s}
+#sangre{inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(160,0,0,.75));opacity:0;transition:opacity .25s}
+#marca{width:0;height:0}
+#marca div{position:absolute;transform:translate(-50%,-100%);text-align:center;font-size:12px;font-weight:700;color:#e9c46a;text-shadow:0 1px 3px #000;white-space:nowrap}
+#marca div:before{content:"◆";display:block;font-size:18px;line-height:18px}
+#aviso{left:50%;top:26%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .4s}
+#aviso b{display:block;font-size:30px;letter-spacing:3px;color:#e9c46a;text-shadow:0 2px 8px #000}
+#aviso span{font-size:15px;text-shadow:0 1px 4px #000}
+#feed{right:calc(18px + env(safe-area-inset-right));top:12px;text-align:right;font-size:12px;text-shadow:0 1px 3px #000;line-height:1.6}
+#tiempo{left:50%;top:64px;transform:translateX(-50%);font-size:26px;font-weight:800;color:#fff;text-shadow:0 2px 5px #000}
+#recarga{left:50%;top:58%;transform:translateX(-50%);font-size:13px;color:#e9c46a;text-shadow:0 1px 3px #000}
+/* controles */
+#ctl{position:fixed;inset:0}
+.bt{position:absolute;border-radius:50%;background:rgba(20,20,16,.42);border:2px solid rgba(233,196,106,.55);color:#f1e3bd;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;text-align:center;line-height:1.05}
+.bt.on{background:rgba(201,162,74,.55);color:#111}
+#bFuego{width:84px;height:84px;right:calc(34px + env(safe-area-inset-right));bottom:70px;font-size:28px}
+#bFuego2{width:56px;height:56px;left:calc(200px + env(safe-area-inset-left));top:40%;font-size:20px}
+#bMira{width:56px;height:56px;right:calc(134px + env(safe-area-inset-right));bottom:118px}
+#bRecargar{width:50px;height:50px;right:calc(136px + env(safe-area-inset-right));bottom:46px}
+#bSaltar{width:50px;height:50px;right:calc(44px + env(safe-area-inset-right));bottom:170px}
+#bAgachar{width:50px;height:50px;right:calc(104px + env(safe-area-inset-right));bottom:200px}
+#bCam{width:46px;height:46px;right:calc(18px + env(safe-area-inset-right));top:52px;font-size:11px}
+#bPausa{width:40px;height:40px;right:calc(72px + env(safe-area-inset-right));top:52px;font-size:16px}
+#bAccion{left:50%;bottom:22%;transform:translateX(-50%);border-radius:12px;padding:12px 20px;background:rgba(201,162,74,.85);color:#111;font-weight:800;font-size:15px;border:0;overflow:hidden}
+#bAccion i{position:absolute;left:0;bottom:0;height:4px;background:#111;width:0}
+#stick{position:absolute;width:120px;height:120px;margin:-60px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.18);display:none}
+#stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(233,196,106,.6)}
+/* menús */
+.menu{position:fixed;inset:0;background:radial-gradient(ellipse at 30% 40%,rgba(40,36,26,.82),rgba(0,0,0,.94));display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:20px;touch-action:auto}
+.menu h1{margin:0;font-size:44px;letter-spacing:6px;color:#e9c46a;text-shadow:0 3px 12px #000;font-weight:900}
+.menu h2{margin:0 0 6px;font-size:13px;letter-spacing:4px;color:#aaa;font-weight:600}
+.menu button{min-width:240px;padding:12px 18px;border-radius:10px;border:1px solid rgba(233,196,106,.6);background:rgba(20,18,12,.8);color:#f1e3bd;font-size:16px;font-weight:700;letter-spacing:1px}
+.menu button.pri{background:linear-gradient(145deg,#e9c46a,#c9a24a);color:#14110b;border:0}
+.menu button:disabled{opacity:.35}
+.menu .fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+.menu .nota{font-size:12px;color:#999;max-width:520px;text-align:center;line-height:1.5}
+.menu label{font-size:14px;color:#ddd;min-width:120px}
+.menu .op{min-width:0;padding:8px 14px;font-size:14px}
+.menu .op.on{background:#c9a24a;color:#111}
+#carga{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#e9c46a;letter-spacing:3px}
+#carga i{width:180px;height:3px;background:#222;position:relative;overflow:hidden}
+#carga i:after{content:"";position:absolute;inset:0;width:40%;background:#e9c46a;animation:c 1s infinite linear}
+@keyframes c{from{left:-40%}to{left:100%}}
+#rotar{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;color:#e9c46a;font-size:18px;text-align:center;padding:30px}
+@media (orientation:portrait){#rotar{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<div id="hud" class="oculto">
+  <canvas id="mini" width="264" height="264"></canvas>
+  <div id="obj"><b id="objT"></b><span id="objD"></span></div>
+  <div id="tiempo" class="oculto"></div>
+  <div id="mira"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="p"></i></div>
+  <div id="golpe"></div>
+  <div id="sangre"></div>
+  <div id="marca"><div id="marcaD"></div></div>
+  <div id="aviso"><b id="avisoT"></b><span id="avisoS"></span></div>
+  <div id="feed"></div>
+  <div id="recarga" class="oculto">RECARGANDO…</div>
+  <div id="vida"><i id="vidaI"></i></div>
+  <div id="balas">30 <small>/ 210</small></div>
+</div>
+<div id="ctl" class="oculto">
+  <div id="stick"><i></i></div>
+  <div class="bt" id="bFuego">✹</div>
+  <div class="bt" id="bFuego2">✹</div>
+  <div class="bt" id="bMira">MIRA</div>
+  <div class="bt" id="bRecargar">↻</div>
+  <div class="bt" id="bSaltar">⤒</div>
+  <div class="bt" id="bAgachar">▼</div>
+  <div class="bt" id="bCam">3ª</div>
+  <div class="bt" id="bPausa">❚❚</div>
+  <div class="bt oculto" id="bAccion"><span id="bAccionT"></span><i id="bAccionP"></i></div>
+</div>
+
+<div class="menu oculto" id="mPrincipal">
+  <h2>EL LOBO MONTES PRESENTA</h2>
+  <h1>OPERACIÓN LOBO</h1>
+  <div class="nota" id="mpProg"></div>
+  <button class="pri" id="mpJugar">JUGAR</button>
+  <button id="mpMisiones">MISIONES</button>
+  <button id="mpAjustes">AJUSTES</button>
+  <button id="mpControles">CONTROLES</button>
+</div>
+<div class="menu oculto" id="mMisiones">
+  <h1 style="font-size:28px">MISIONES</h1>
+  <div id="listaMis" style="display:flex;flex-direction:column;gap:8px"></div>
+  <button id="misLibre">PASEO LIBRE (SIN MISIÓN)</button>
+  <button id="misVolver">VOLVER</button>
+</div>
+<div class="menu oculto" id="mAjustes">
+  <h1 style="font-size:28px">AJUSTES</h1>
+  <div class="fila"><label>Cámara</label><button class="op" data-k="cam" data-v="1p">1ª persona</button><button class="op" data-k="cam" data-v="3p">3ª persona</button></div>
+  <div class="fila"><label>Gráficos</label><button class="op" data-k="calidad" data-v="baja">Baja</button><button class="op" data-k="calidad" data-v="media">Media</button><button class="op" data-k="calidad" data-v="alta">Alta</button></div>
+  <div class="fila"><label>Sensibilidad</label><button class="op" data-k="sens" data-v="0.6">Baja</button><button class="op" data-k="sens" data-v="1">Media</button><button class="op" data-k="sens" data-v="1.5">Alta</button></div>
+  <div class="fila"><label>Dificultad</label><button class="op" data-k="dif" data-v="0.7">Fácil</button><button class="op" data-k="dif" data-v="1">Normal</button><button class="op" data-k="dif" data-v="1.4">Veterano</button></div>
+  <div class="fila"><label>Sonido</label><button class="op" data-k="sonido" data-v="1">Sí</button><button class="op" data-k="sonido" data-v="0">No</button></div>
+  <div class="fila"><label>Vibración</label><button class="op" data-k="vib" data-v="1">Sí</button><button class="op" data-k="vib" data-v="0">No</button></div>
+  <div class="nota">Los gráficos se aplican al volver a abrir el juego.</div>
+  <button id="ajVolver">VOLVER</button>
+</div>
+<div class="menu oculto" id="mControles">
+  <h1 style="font-size:28px">CONTROLES</h1>
+  <div class="nota" style="font-size:14px;color:#ddd;text-align:left">
+  • <b>Izquierda de la pantalla:</b> poné el dedo y movelo para caminar. Empujalo hasta el borde hacia adelante para correr.<br>
+  • <b>Derecha de la pantalla:</b> arrastrá para mirar y apuntar.<br>
+  • <b>✹</b> disparar (podés arrastrar el dedo encima para seguir apuntando). Hay otro ✹ a la izquierda para disparar con la otra mano.<br>
+  • <b>MIRA</b> apuntar con precisión · <b>↻</b> recargar · <b>⤒</b> saltar · <b>▼</b> agacharse.<br>
+  • <b>3ª / 1ª</b> cambia entre tercera y primera persona.<br>
+  • Botón dorado del centro: acciones (liberar rehén, munición, subir al helicóptero).<br>
+  • Mundo abierto: andá donde querás. El rombo dorado ◆ marca tu objetivo.</div>
+  <button id="ctVolver">VOLVER</button>
+</div>
+<div class="menu oculto" id="mPausa">
+  <h1 style="font-size:30px">PAUSA</h1>
+  <button class="pri" id="paSeguir">SEGUIR</button>
+  <button id="paAjustes">AJUSTES</button>
+  <button id="paReiniciar">REINICIAR MISIÓN</button>
+  <button id="paSalir">MENÚ PRINCIPAL</button>
+</div>
+<div class="menu oculto" id="mFin">
+  <h1 id="finT" style="font-size:32px"></h1>
+  <div class="nota" id="finS" style="font-size:15px;color:#ddd"></div>
+  <button class="pri" id="finSeguir">SEGUIR</button>
+  <button id="finMenu">MENÚ PRINCIPAL</button>
+</div>
+<div id="carga"><div>OPERACIÓN LOBO</div><i></i><div id="cargaT" style="font-size:12px;color:#888;letter-spacing:1px">Cargando…</div></div>
+<div id="rotar">Girá el teléfono de lado para jugar ↻</div>
+<script src="juego.js"></script>
+</body>
+</html>
