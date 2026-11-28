@@ -9,6 +9,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#eee;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
 .oculto{display:none!important}
+#cine{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(10,8,4,.55) 100%)}
 #hud{position:fixed;inset:0;pointer-events:none}
 #hud>*{position:absolute}
 #mini{left:calc(14px + env(safe-area-inset-left));top:12px;width:132px;height:132px;border-radius:50%;border:2px solid rgba(201,162,74,.75);background:rgba(10,12,8,.55)}
@@ -77,6 +78,7 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <canvas id="lienzo"></canvas>
+<div id="cine"></div>
 <div id="hud" class="oculto">
   <canvas id="mini" width="264" height="264"></canvas>
   <div id="obj"><b id="objT"></b><span id="objD"></span></div>
@@ -139,6 +141,7 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   • <b>MIRA</b> apuntar con precisión · <b>↻</b> recargar · <b>⤒</b> saltar · <b>▼</b> agacharse.<br>
   • <b>3ª / 1ª</b> cambia entre tercera y primera persona.<br>
   • Botón dorado del centro: acciones (liberar rehén, munición, subir al helicóptero).<br>
+  • <b>Control Bluetooth:</b> palanca izquierda caminar, derecha mirar, RT disparar, LT apuntar, A saltar, B agacharse, X recargar, Y cámara, RB acción, Start pausa.<br>
   • Mundo abierto: andá donde querás. El rombo dorado ◆ marca tu objetivo.</div>
   <button id="ctVolver">VOLVER</button>
 </div>
