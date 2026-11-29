@@ -56,6 +56,12 @@ const AMB = {
   selva: {niebla: 0x8d9a86, dens: 0.019, elev: 48, azi: 160, turb: 7, sol: 0xfff1d0, solI: 2.2, cieloH: 0xc8d8c8, sueloH: 0x2f3b22, hemiI: 0.65},
   base: {niebla: 0xaeb4b8, dens: 0.0085, elev: 28, azi: 230, turb: 8, sol: 0xffe6c4, solI: 2.7, cieloH: 0xd6e0ea, sueloH: 0x55524c, hemiI: 0.55},
 }[MAPA_ID];
+const HORA = ["dia", "atardecer", "noche"].includes(AJ.hora) ? AJ.hora : "dia", LLUVIA = AJ.clima === "lluvia";
+const HORAS = {dia: "Día", atardecer: "Atardecer", noche: "Noche"};
+AMB.luzElev = AMB.elev; AMB.exp = 1.0;
+if (HORA === "atardecer") Object.assign(AMB, {elev: 4, luzElev: 9, azi: 250, turb: 14, sol: 0xff8c42, solI: 2.4, cieloH: 0xe9a070, sueloH: 0x3a2a20, hemiI: 0.42, niebla: 0xc48a5a, dens: AMB.dens * 1.05, exp: 1.05});
+if (HORA === "noche") Object.assign(AMB, {elev: -4, luzElev: 42, azi: 120, turb: 2, sol: 0x9fb4e0, solI: 0.42, cieloH: 0x34446a, sueloH: 0x0b0d12, hemiI: 0.32, niebla: 0x10161f, dens: AMB.dens * 1.25, exp: 1.25});
+if (LLUVIA) Object.assign(AMB, {solI: AMB.solI * 0.4, hemiI: AMB.hemiI * 1.1, dens: AMB.dens * 1.7, turb: Math.max(AMB.turb, 18), niebla: HORA === "noche" ? 0x0e1218 : HORA === "atardecer" ? 0x7d6a5c : 0x8a8f94, cieloH: HORA === "noche" ? AMB.cieloH : 0x9aa3ab});
 const PROG = leer("lobo_prog", {mision: 0, bajas: 0});
 const guardarAJ = () => { try { localStorage.setItem("lobo_aj", JSON.stringify(AJ)); } catch (e) {} };
 const PK = MAPA_ID === "ciudad" ? "mision" : "mision_" + MAPA_ID; PROG[PK] = PROG[PK] || 0;
@@ -70,7 +76,7 @@ const renderer = new THREE.WebGLRenderer({canvas: lienzo, antialias: CAL.aa, pow
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, CAL.pr));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = AMB.exp;
 renderer.shadowMap.enabled = !!CAL.sombra;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.autoClear = false;
@@ -91,19 +97,20 @@ function ajustarTam() {
 addEventListener("resize", ajustarTam); ajustarTam();
 
 // Cielo y luz del sol
-const sol = new THREE.Vector3();
+const sol = new THREE.Vector3(), dirLuz = new THREE.Vector3();
 {
   const cielo = new Sky(); cielo.scale.setScalar(4000);
   const u = cielo.material.uniforms;
   u.turbidity.value = AMB.turb; u.rayleigh.value = 2.2; u.mieCoefficient.value = 0.008; u.mieDirectionalG.value = 0.88;
   sol.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - AMB.elev), THREE.MathUtils.degToRad(AMB.azi));
   u.sunPosition.value.copy(sol);
+  dirLuz.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - AMB.luzElev), THREE.MathUtils.degToRad(AMB.azi));
   escena.add(cielo);
   const pm = new THREE.PMREMGenerator(renderer);
   const ec = new THREE.Scene(); const c2 = new Sky(); c2.scale.setScalar(100); c2.material.uniforms.sunPosition.value.copy(sol);
   Object.assign(c2.material.uniforms.turbidity, {value: 9}); ec.add(c2);
   escena.environment = pm.fromScene(ec, 0.04).texture;
-  escena.environmentIntensity = 0.55;
+  escena.environmentIntensity = HORA === "noche" ? 0.25 : LLUVIA ? 0.4 : 0.55;
   escenaArma.environment = null;
 }
 const hemi = new THREE.HemisphereLight(AMB.cieloH, AMB.sueloH, AMB.hemiI); escena.add(hemi);
@@ -1023,6 +1030,7 @@ function iniciarAudio() {
     // viento de fondo
     const v = AC.createBufferSource(); v.buffer = ruidoB; v.loop = true; const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 380;
     const g = AC.createGain(); g.gain.value = 0.05; v.connect(f).connect(g).connect(mezcla); v.start();
+    if (LLUVIA) { const ll = AC.createBufferSource(); ll.buffer = ruidoB; ll.loop = true; const fl = AC.createBiquadFilter(); fl.type = "highpass"; fl.frequency.value = 1200; const gl = AC.createGain(); gl.gain.value = 0.13; ll.connect(fl).connect(gl).connect(mezcla); ll.start(); }
   } catch (e) { AC = null; }
 }
 function sonido(tipo, dist = 0, extra = null) {
@@ -1051,6 +1059,16 @@ function sonido(tipo, dist = 0, extra = null) {
   } else if (tipo === "herido") {
     const s = AC.createBufferSource(); s.buffer = ruidoB; const f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 300;
     s.connect(f).connect(g); g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); s.start(t); s.stop(t + 0.3);
+  } else if (tipo === "casquillo") {
+    const o = AC.createOscillator(); o.type = "sine"; o.frequency.value = 4200 + Math.random() * 1500;
+    g.gain.setValueAtTime(0.04, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08); o.connect(g); o.start(t); o.stop(t + 0.09);
+  } else if (tipo === "racha") {
+    [392, 523, 659].forEach((fr, i) => { const o = AC.createOscillator(); o.type = "sawtooth"; o.frequency.value = fr; const gg = AC.createGain(); gg.gain.setValueAtTime(0.0001, t + i * 0.06); gg.gain.exponentialRampToValueAtTime(0.08, t + i * 0.06 + 0.02); gg.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.35); const fl = AC.createBiquadFilter(); fl.frequency.value = 2200; o.connect(fl).connect(gg).connect(mezcla); o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.4); });
+  } else if (tipo === "rango") {
+    [523, 659, 784, 1046, 784, 1046].forEach((fr, i) => { const o = AC.createOscillator(); o.type = "triangle"; o.frequency.value = fr; const gg = AC.createGain(); const ti = t + i * 0.13; gg.gain.setValueAtTime(0.0001, ti); gg.gain.exponentialRampToValueAtTime(0.22, ti + 0.02); gg.gain.exponentialRampToValueAtTime(0.001, ti + (i === 5 ? 1.2 : 0.3)); o.connect(gg).connect(mezcla); o.start(ti); o.stop(ti + 1.3); });
+  } else if (tipo === "trueno") {
+    const s = AC.createBufferSource(); s.buffer = ruidoB; const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 220;
+    s.connect(f).connect(g); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + 2.6); s.loop = true; s.start(t); s.stop(t + 2.7);
   } else if (tipo === "mision") {
     [523, 659, 784].forEach((fr, i) => { const o = AC.createOscillator(); o.type = "triangle"; o.frequency.value = fr; const gg = AC.createGain(); gg.gain.setValueAtTime(0.0001, t + i * 0.14); gg.gain.exponentialRampToValueAtTime(0.18, t + i * 0.14 + 0.02); gg.gain.exponentialRampToValueAtTime(0.001, t + i * 0.14 + 0.5); o.connect(gg).connect(mezcla); o.start(t + i * 0.14); o.stop(t + i * 0.14 + 0.55); });
   }
@@ -1078,7 +1096,7 @@ llenarMunicion();
 const INFINITA = () => AJ.infinita === "1", SIN_RECARGA = () => AJ.sinRecarga === "1";
 function cambiarArma(paso = 1) {
   J.armaI = (J.armaI + paso + ARMAS.length) % ARMAS.length; J.recargando = 0; H.recarga.classList.add("oculto"); J.tDisparo = 0.35;
-  const A = armaAct(); J.pj.ponerArma(A.id); mostrarVistaArma(); pintarBalas(); sonido("click");
+  const A = armaAct(); J.pj.ponerArma(A.id); aplicarCamo(J.pj.rifle); mostrarVistaArma(); pintarBalas(); sonido("click");
   $("#armaN").textContent = A.n;
 }
 const vista = {arma: null, brazos: null, bob: 0, ads: 0, destello: null, luz: null};
@@ -1125,11 +1143,17 @@ class Enemigo {
     ENEMIGOS.push(this);
   }
   cabeza(v) { return v.set(this.pos.x, this.pos.y + 1.6, this.pos.z); }
-  herir(d, cabeza) {
+  herir(d, cabeza, desde = null, explosivo = false) {
     if (this.estado === "muerto") return false;
     this.vida -= d; chispa(_v5.set(this.pos.x, this.pos.y + (cabeza ? 1.65 : 1.2), this.pos.z), 4, "sangre");
+    numeroDanio(_v5.set(this.pos.x, this.pos.y + (cabeza ? 1.9 : 1.5), this.pos.z), d, this.vida <= 0 ? "muerte" : cabeza ? "cabeza" : "");
     if (this.estado !== "combate") { this.estado = "combate"; this.ultimo = J.pos.clone(); alertar(this.pos, 28); }
-    if (this.vida <= 0) { this.morir(); return true; }
+    if (this.vida <= 0) {
+      const o = desde || J.pos;
+      this.yaw = Math.atan2(o.x - this.pos.x, o.z - this.pos.z); this.pj.raiz.rotation.y = this.yaw;   // cae de espaldas, lejos del disparo
+      if (explosivo) { this.vuelo = new THREE.Vector3(this.pos.x - o.x, 0, this.pos.z - o.z).normalize().multiplyScalar(raleaE(3, 6)); this.vuelo.y = raleaE(5, 8); }
+      this.morir(); registrarBaja(this, cabeza, explosivo); return true;
+    }
     return false;
   }
   morir() {
@@ -1142,8 +1166,9 @@ class Enemigo {
     const pj = this.pj;
     if (this.estado === "muerto") {
       this.tMuerto += dt;
-      const k = Math.min(1, this.tMuerto / 0.55);
-      pj.modelo.rotation.x = -k * k * Math.PI / 2; pj.modelo.position.y = 0.15 * k;
+      const k = Math.min(1, this.tMuerto / (this.vuelo ? 0.9 : 0.55));
+      pj.modelo.rotation.x = -k * k * Math.PI / 2 * (this.vuelo ? 1.25 : 1); pj.modelo.position.y = 0.15 * k;
+      if (this.vuelo) { this.vuelo.y -= 16 * dt; this.pos.addScaledVector(this.vuelo, dt); chocar(this.pos, 0.3); if (this.pos.y <= 0) { this.pos.y = 0; this.vuelo = null; } }
       if (this.tMuerto < 0.6) pj.animar(dt * 0.3, 0);
       if (this.tMuerto > 25) { this.quitar(); }
       return;
@@ -1365,7 +1390,7 @@ function empezarMision(i) {
   mision = {i, fase: 0, t: 0};
   const z = ZONAS[i];
   H.obj.textContent = "MISIÓN " + (i + 1) + " · " + MISIONES[i].n;
-  aviso("MISIÓN " + (i + 1), MISIONES[i].n, 3.5);
+  if (estadoJuego === "jugando" && !window.__sinIntro) iniciarIntro(i); else aviso("MISIÓN " + (i + 1), MISIONES[i].n, 3.5);
   if (i === 0) {
     for (let k = 0; k < 8; k++) new Enemigo(z.x + raleaE(-13, 13), z.z + raleaE(-12, 12), {mision: 0, radio: 9});
     objetivo = {x: z.x, z: z.z};
@@ -1393,14 +1418,14 @@ function alMorirEnemigo(e) {
 }
 function completarMision() {
   const i = mision.i;
-  sonido("mision"); vibrar(120);
-  aviso("MISIÓN CUMPLIDA", MISIONES[i].n, 4);
+  sonido("mision"); vibrar(120); camaraLenta(1.6, 0.22); ganarXP(500, "Misión cumplida");
+  aviso("MISIÓN CUMPLIDA", MISIONES[i].n + " · +500 XP", 4);
   if (PROG[PK] <= i) { PROG[PK] = i + 1; guardarPROG(); }
   for (const a of ARMAS) J.mun[a.id].r = Math.max(J.mun[a.id].r, a.res);
   pintarBalas();
   const sig = i + 1;
   mision = null; objetivo = null;
-  if (sig >= MISIONES.length) { setTimeout(() => finJuego(true), 1800); return; }
+  if (sig >= MISIONES.length) { ganarXP(1500, "Operación completada"); setTimeout(() => finJuego(true), 2600); return; }
   setTimeout(() => { if (!mision && estadoJuego === "jugando") empezarMision(sig); }, 4500);
   H.obj.textContent = "BIEN HECHO"; H.objD.textContent = "Siguiente misión en camino…";
 }
@@ -1488,6 +1513,7 @@ function dispararJugador() {
   vibrar(A.proy ? 30 : A.id === "escopeta" || A.id === "francotirador" ? 45 : 18); alertar(J.pos, A.id === "subfusil" ? 22 : 38);
   const boca = bocaJugador(_v3);
   if (A.proy) { lanzarProyectil(A, boca); J.pitch += A.rec; return; }
+  casquillo(A);
   // destello
   if (J.cam === "3p" && !(A.mira && vista.ads > 0.6)) { J.pj.destello.visible = true; J.pj.destello.material.rotation = Ralea() * 6; } else { vista.destello.visible = true; vista.destello.material.rotation = Ralea() * 6; }
   tDestello = 0.045; vista.luz.position.copy(boca); vista.luz.intensity = A.id === "subfusil" ? 1 : 3;
@@ -1516,7 +1542,7 @@ function dispararJugador() {
     if (quien) {
       golpes++;
       const dmg = (cabeza ? A.cab : raleaE(A.dmg[0], A.dmg[1])) * (A.rango && A.id === "escopeta" ? clamp(1.3 - mejor / A.rango, 0.2, 1.3) : 1);
-      if (quien.herir(dmg, cabeza)) { murio = true; cabezaMuerte = cabezaMuerte || cabeza; }
+      if (quien.herir(dmg, cabeza, J.pos)) { murio = true; cabezaMuerte = cabezaMuerte || cabeza; }
     } else if (mejor < MAX) {
       const n = normalCaja(fin, h.caja); hoyo(fin, n); fin.addScaledVector(n, 0.05);
       if (k < 4) chispa(fin, 3, h.caja && h.caja !== "suelo" && h.caja.y1 < 2 ? "chispa" : "polvo");
@@ -1562,11 +1588,12 @@ const luzExpl = new THREE.PointLight(0xffa040, 0, 30); escena.add(luzExpl);
 let iExpl = 0;
 function explosion(p) {
   const e = explosiones[iExpl++ % explosiones.length]; e.s.position.copy(p).y += 0.6; e.s.visible = true; e.t = 0.45;
-  luzExpl.position.copy(p).y += 1.5; luzExpl.intensity = 60;
+  luzExpl.position.copy(p).y += 1.5; luzExpl.intensity = HORA === "noche" ? 140 : 70;
   chispa(p, 14, "chispa"); chispa(p, 8, "humo"); chispa(p, 8, "polvo");
   sonido("explosion", p.distanceTo(J.pos)); vibrar(120);
+  explosionFX(p);
   const R0 = 7.5;
-  for (const en of [...ENEMIGOS]) { if (en.estado === "muerto") continue; const d = en.pos.distanceTo(p); if (d < R0) { const murio = en.herir(170 * (1 - d / R0) + 20, false); if (murio) marcarGolpe(true); } }
+  for (const en of [...ENEMIGOS]) { if (en.estado === "muerto") continue; const d = en.pos.distanceTo(p); if (d < R0) { const murio = en.herir(170 * (1 - d / R0) + 20, false, p, true); if (murio) marcarGolpe(true); } }
   const dj = J.pos.distanceTo(p); if (dj < R0 * 0.8) herirJugador(60 * (1 - dj / (R0 * 0.8)), p);
   J.temblor = Math.max(J.temblor, clamp(1 - dj / 40, 0, 1) * 0.6);
   alertar(p, 45);
@@ -1588,12 +1615,12 @@ function herirJugador(d, desde) {
   if (J.vida <= 0) morirJugador();
 }
 function morirJugador() {
-  J.muerto = true; J.vida = 0; pintarVida(); aviso("CAÍSTE EN COMBATE", "Volvés a la Base Lobo…", 3);
+  J.muerto = true; J.vida = 0; pintarVida(); aviso("CAÍSTE EN COMBATE", "Volvés a la Base Lobo…", 3); RACHA.racha = 0;
   const m = mision ? mision.i : null;
   setTimeout(() => {
     J.muerto = false; J.vida = 100; J.pos.set(BASE.x, 0, BASE.z + 3); llenarMunicion(); pintarVida(); pintarBalas();
     for (const e of ENEMIGOS) if (e.estado === "combate" && Math.hypot(e.pos.x - BASE.x, e.pos.z - BASE.z) < 60) { e.estado = "patrulla"; }
-    if (m !== null) empezarMision(m);
+    if (m !== null) { window.__sinIntro = true; empezarMision(m); window.__sinIntro = false; }
   }, 3000);
 }
 
@@ -1692,6 +1719,237 @@ function cambiarCam() {
   $("#bCam").textContent = J.cam === "3p" ? "3ª" : "1ª";
 }
 
+/* ============================================================ fuego de verdad (shader animado) */
+const FUEGO_VS = `varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  vec2 esc = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); mv.xy += position.xy * esc; gl_Position = projectionMatrix * mv; }`;
+const FUEGO_FS = `uniform float t; uniform float semilla; uniform float intens; uniform float bola; varying vec2 vUv;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * n(p); p *= 2.03; a *= 0.5; } return v; }
+  void main(){
+    vec2 uv = vUv; float x = (uv.x - 0.5) * 2.0, y = uv.y;
+    float ruido = fbm(vec2(uv.x * 3.0 + semilla, uv.y * 2.6 - t * (2.4 - bola * 1.6)));
+    float forma = mix((1.0 - y) * (1.0 - abs(x) * (1.1 + y * 1.6)), 1.0 - length(vec2(x, y * 2.0 - 1.0)), bola);
+    float f = clamp(forma * 1.7 - ruido * 0.95 - y * 0.25 * (1.0 - bola), 0.0, 1.0);
+    vec3 col = mix(vec3(0.75, 0.08, 0.0), vec3(1.0, 0.55, 0.08), smoothstep(0.12, 0.45, f));
+    col = mix(col, vec3(1.0, 0.93, 0.7), smoothstep(0.5, 0.85, f));
+    float a = smoothstep(0.04, 0.3, f) * intens;
+    gl_FragColor = vec4(col * a * 1.6, a);
+  }`;
+const geoLlama = new THREE.PlaneGeometry(1, 1); geoLlama.translate(0, 0.5, 0);
+function matFuego(bola = 0) { return new THREE.ShaderMaterial({uniforms: {t: {value: 0}, semilla: {value: Ralea() * 50}, intens: {value: 1}, bola: {value: bola}}, vertexShader: FUEGO_VS, fragmentShader: FUEGO_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}); }
+const LLAMAS = [];          // {g, p, luz}
+function crearLlamas() {
+  for (const f of fuegos) {
+    if (CAJAS.some(c => c.y1 > 2 && f.p.x > c.x0 - 0.5 && f.p.x < c.x1 + 0.5 && f.p.z > c.z0 - 0.5 && f.p.z < c.z1 + 0.5 && f.p.y < c.y1 - 0.5)) { f.p.y = -50; continue; }
+    const g = new THREE.Group(); g.position.copy(f.p); g.position.y = Math.max(0, f.p.y - 0.8);
+    for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(geoLlama, matFuego()); m.position.set(raleaE(-0.5, 0.5), 0, raleaE(-0.5, 0.5)); const sc = raleaE(1.4, 2.6); m.scale.set(sc * 0.8, sc, 1); m.frustumCulled = false; g.add(m); }
+    escena.add(g); LLAMAS.push({g, p: g.position});
+  }
+  if (HORA === "noche") for (let k = 0; k < 3; k++) { const l = new THREE.PointLight(0xff7a2a, 0, 26, 1.6); escena.add(l); lucesFuego.push(l); }
+}
+const lucesFuego = [];
+let tLucesF = 0;
+function actualizarLlamas(dt, t) {
+  for (const L of LLAMAS) { const cerca = L.p.distanceTo(camara.position) < 170; L.g.visible = cerca; if (cerca) for (const m of L.g.children) m.material.uniforms.t.value = t; }
+  if (lucesFuego.length) {
+    if ((tLucesF -= dt) <= 0) { tLucesF = 0.6; const orden = LLAMAS.filter(l => l.g.visible).sort((a, b) => a.p.distanceToSquared(J.pos) - b.p.distanceToSquared(J.pos)); lucesFuego.forEach((l, i) => { const L = orden[i]; if (L) { l.position.copy(L.p).y += 1.5; l.userData.on = 1; } else l.userData.on = 0; }); }
+    for (const l of lucesFuego) l.intensity = l.userData.on ? 7 + Math.sin(t * 17 + l.id) * 1.5 + Math.sin(t * 7.3) * 1.2 : 0;
+  }
+}
+/* ---------- explosiones de película: bola de fuego, onda, escombros, humo y marca en el suelo */
+const BOLAS = [], ESCOMB = [], ONDAS = [], MARCAS = [];
+for (let i = 0; i < 4; i++) { const g = new THREE.Group(); for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(geoLlama, matFuego(1)); m.frustumCulled = false; g.add(m); } g.visible = false; escena.add(g); BOLAS.push({g, t: 0}); }
+const geoEsc = new THREE.DodecahedronGeometry(0.12, 0);
+for (let i = 0; i < 36; i++) { const m = new THREE.Mesh(geoEsc, M.escombro); m.visible = false; m.castShadow = true; escena.add(m); ESCOMB.push({m, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 0}); }
+const matOnda = new THREE.MeshBasicMaterial({color: 0xffe0b0, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide});
+for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), matOnda.clone()); m.rotation.x = -Math.PI / 2; m.visible = false; escena.add(m); ONDAS.push({m, t: 0}); }
+for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 18), M.crater); m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 1; escena.add(m); MARCAS.push(m); }
+let iBola = 0, iEsc = 0, iOnda = 0, iMarca = 0;
+function explosionFX(p) {
+  const b = BOLAS[iBola++ % BOLAS.length]; b.g.position.copy(p); b.g.visible = true; b.t = 0;
+  b.g.children.forEach(m => { m.position.set(raleaE(-0.8, 0.8), raleaE(-0.3, 0.6), raleaE(-0.8, 0.8)); m.userData.s = raleaE(4, 7); m.material.uniforms.semilla.value = Ralea() * 50; });
+  for (let k = 0; k < 10; k++) { const e = ESCOMB[iEsc++ % ESCOMB.length]; e.m.position.copy(p).y += 0.3; e.m.visible = true; e.t = raleaE(2, 3.5); e.v.set(raleaE(-7, 7), raleaE(5, 12), raleaE(-7, 7)); e.w.set(raleaE(-9, 9), raleaE(-9, 9), raleaE(-9, 9)); e.m.scale.setScalar(raleaE(0.6, 1.8)); }
+  const o = ONDAS[iOnda++ % ONDAS.length]; o.m.position.set(p.x, 0.15, p.z); o.m.visible = true; o.t = 0;
+  if (p.y < 1.2) { const mk = MARCAS[iMarca++ % MARCAS.length]; mk.position.set(p.x, 0.04, p.z); mk.scale.setScalar(raleaE(1.6, 2.4)); mk.visible = true; }
+  for (let k = 0; k < 3; k++) chispa(_v4.copy(p).add(_v5.set(raleaE(-1, 1), raleaE(0.5, 2), raleaE(-1, 1))), 3, "humo");
+}
+function actualizarFX(dt, t) {
+  for (const b of BOLAS) if (b.g.visible) {
+    b.t += dt; const k = b.t / 0.9;
+    if (k >= 1) { b.g.visible = false; continue; }
+    b.g.children.forEach(m => { const s = m.userData.s * (0.35 + Math.sqrt(k) * 0.9); m.scale.set(s, s, 1); m.position.y += dt * 1.6; m.material.uniforms.t.value = t; m.material.uniforms.intens.value = (1 - k) * (1 - k) * 1.4; });
+  }
+  for (const e of ESCOMB) if (e.m.visible) {
+    e.t -= dt; e.v.y -= 18 * dt; e.m.position.addScaledVector(e.v, dt); e.m.rotation.x += e.w.x * dt; e.m.rotation.y += e.w.y * dt;
+    if (e.m.position.y < 0.06) { e.m.position.y = 0.06; e.v.y *= -0.3; e.v.x *= 0.6; e.v.z *= 0.6; e.w.multiplyScalar(0.6); }
+    if (e.t <= 0) e.m.visible = false;
+  }
+  for (const o of ONDAS) if (o.m.visible) { o.t += dt; const k = o.t / 0.45; o.m.scale.setScalar(1 + k * 11); o.m.material.opacity = 0.55 * (1 - k); if (k >= 1) o.m.visible = false; }
+}
+/* ---------- casquillos que salen volando */
+const CASQ = [];
+const matLaton = new THREE.MeshStandardMaterial({color: 0xc9a24a, metalness: 0.9, roughness: 0.3}), matCartucho = new THREE.MeshStandardMaterial({color: 0x9b1c1c, roughness: 0.6});
+const geoCasq = new THREE.CylinderGeometry(0.006, 0.006, 0.028, 6);
+for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(geoCasq, matLaton); m.visible = false; escena.add(m); CASQ.push({m, v: new THREE.Vector3(), w: 0, t: 0, rebotes: 0}); }
+let iCasq = 0;
+function casquillo(A) {
+  if (A.proy) return;
+  const c = CASQ[iCasq++ % CASQ.length], esc = A.id === "escopeta" ? 1.8 : A.id === "pistola" ? 0.8 : 1;
+  camara.getWorldDirection(_d); _rt.set(-_d.z, 0, _d.x).normalize();
+  if (J.cam === "1p") c.m.position.copy(camara.position).addScaledVector(_d, 0.38).addScaledVector(_rt, 0.12).add(_v5.set(0, -0.1, 0));
+  else J.pj.bocaMundo(c.m.position).addScaledVector(_d, -0.55);
+  c.m.material = A.id === "escopeta" ? matCartucho : matLaton; c.m.scale.setScalar(esc);
+  c.v.copy(_rt).multiplyScalar(raleaE(1.8, 2.8)).add(_v5.set(0, raleaE(1.6, 2.6), 0)).addScaledVector(_d, raleaE(-0.4, 0.2));
+  c.w = raleaE(15, 30); c.t = 1.6; c.rebotes = 0; c.m.visible = true;
+}
+function actualizarCasquillos(dt) {
+  for (const c of CASQ) if (c.m.visible) {
+    c.t -= dt; c.v.y -= 9.8 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.w * dt; c.m.rotation.z += c.w * 0.6 * dt;
+    if (c.m.position.y < 0.02) { c.m.position.y = 0.02; c.v.y *= -0.35; c.v.x *= 0.5; c.v.z *= 0.5; c.w *= 0.5; if (c.rebotes++ === 0 && c.m.position.distanceTo(J.pos) < 4) sonido("casquillo"); }
+    if (c.t <= 0) c.m.visible = false;
+  }
+}
+/* ---------- cámara lenta, rachas y números de daño */
+let escalaT = 1, tLenta = 0;
+function camaraLenta(seg = 1.4, k = 0.25) { tLenta = seg; escalaT = k; }
+const RACHA = {multi: 0, tUlt: -9, racha: 0};
+const TXT_MULTI = {2: "¡DOBLE BAJA!", 3: "¡TRIPLE BAJA!", 4: "¡MULTIBAJA!", 5: "¡IMPARABLE!"};
+const TXT_RACHA = {5: "RACHA ×5 · ¡EN LLAMAS!", 10: "RACHA ×10 · ¡LOBO FEROZ!", 15: "RACHA ×15 · ¡LEYENDA!", 20: "RACHA ×20 · ¡LOBO ALFA!"};
+let tRachaTxt = 0;
+function anunciar(t, sub = "") { const r = $("#racha"); r.innerHTML = t + (sub ? "<small>" + sub + "</small>" : ""); r.classList.remove("pop"); void r.offsetWidth; r.classList.add("pop"); tRachaTxt = 2.2; sonido("racha"); }
+function registrarBaja(e, cabeza, explosivo) {
+  const ahora = performance.now() / 1000;
+  RACHA.multi = ahora - RACHA.tUlt < 3.5 ? RACHA.multi + 1 : 1; RACHA.tUlt = ahora; RACHA.racha++;
+  if (cabeza) J.cabezas = (J.cabezas || 0) + 1;
+  ganarXP(100, "Baja"); if (cabeza) ganarXP(50, "Tiro a la cabeza"); if (explosivo) ganarXP(25, "Explosivo");
+  if (RACHA.multi >= 2) { anunciar(TXT_MULTI[Math.min(RACHA.multi, 5)], "+" + 50 * RACHA.multi + " XP"); ganarXP(50 * RACHA.multi, ""); camaraLenta(0.5, 0.45); }
+  else if (TXT_RACHA[RACHA.racha]) { anunciar(TXT_RACHA[RACHA.racha], "+" + 20 * RACHA.racha + " XP"); ganarXP(20 * RACHA.racha, ""); }
+}
+const NUMS = [];
+for (let i = 0; i < 14; i++) { const d = document.createElement("div"); d.className = "num"; $("#nums").appendChild(d); NUMS.push({d, p: new THREE.Vector3(), t: 0}); }
+let iNum = 0;
+function numeroDanio(p, n, tipo) { const q = NUMS[iNum++ % NUMS.length]; q.p.copy(p); q.t = 0.75; q.d.textContent = Math.round(n); q.d.className = "num " + tipo; q.d.style.display = "block"; }
+function actualizarNumeros(dt) {
+  for (const q of NUMS) if (q.t > 0) {
+    q.t -= dt; q.p.y += dt * 1.2; _proj.copy(q.p).project(camara);
+    if (q.t <= 0 || _proj.z > 1) { q.d.style.display = "none"; continue; }
+    q.d.style.transform = "translate(" + ((_proj.x + 1) / 2 * innerWidth) + "px," + ((1 - _proj.y) / 2 * innerHeight) + "px)"; q.d.style.opacity = Math.min(1, q.t * 3);
+  }
+  if (tRachaTxt > 0 && (tRachaTxt -= dt) <= 0) $("#racha").classList.remove("pop");
+}
+/* ---------- rangos, experiencia y camuflajes */
+const RANGOS = [["Recluta", 0], ["Soldado", 500], ["Cabo", 1200], ["Sargento", 2200], ["Sargento Primero", 3500], ["Subteniente", 5200], ["Teniente", 7400], ["Capitán", 10000], ["Mayor", 13500], ["Teniente Coronel", 17500], ["Coronel", 22500], ["General de Brigada", 28500], ["General de División", 35500], ["General", 44000], ["Lobo Alfa", 55000]];
+PROG.xp = PROG.xp || 0;
+const rangoDe = xp => { let r = 0; RANGOS.forEach((q, i) => { if (xp >= q[1]) r = i; }); return r; };
+const CAMOS = [
+  {id: "estandar", n: "Estándar", r: 0, c: ["#2b2b29", "#3a372f"]},
+  {id: "desierto", n: "Desierto", r: 2, c: ["#c8b08a", "#a88d62", "#7d6644"]},
+  {id: "bosque", n: "Bosque", r: 3, c: ["#4a5a32", "#2e3a20", "#6b6a42", "#1f241a"]},
+  {id: "urbano", n: "Urbano", r: 5, c: ["#8a8d90", "#55585c", "#2d2f31", "#b7b9bb"]},
+  {id: "tigre", n: "Tigre", r: 7, c: ["#c77a22", "#151515"], rayas: true},
+  {id: "rojo", n: "Rojo sangre", r: 9, c: ["#7a1010", "#2a0606", "#b02020"]},
+  {id: "oro", n: "Oro", r: 11, oro: 0xd4a83a},
+  {id: "diamante", n: "Diamante", r: 13, oro: 0xbfe6ff},
+  {id: "lobo", n: "Lobo dorado", r: 14, c: ["#111111", "#c9a24a", "#e9c46a"], rayas: true, brillo: true},
+];
+const matCamo = {};
+function materialCamo(id) {
+  if (matCamo[id]) return matCamo[id];
+  const C = CAMOS.find(q => q.id === id) || CAMOS[0]; let m;
+  if (C.oro) m = new THREE.MeshStandardMaterial({color: C.oro, metalness: 1, roughness: C.id === "diamante" ? 0.08 : 0.22, envMapIntensity: 1.4});
+  else {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 256; const g = cv.getContext("2d"), r2 = semilla(id.length * 97);
+    g.fillStyle = C.c[0]; g.fillRect(0, 0, 256, 256);
+    if (C.rayas) for (let k = 0; k < 18; k++) { g.fillStyle = C.c[1 + (k % (C.c.length - 1))]; g.beginPath(); const y = r2() * 256; g.moveTo(0, y); for (let x = 0; x <= 256; x += 32) g.lineTo(x, y + Math.sin(x / 30 + k) * 14 + r2() * 8); for (let x = 256; x >= 0; x -= 32) g.lineTo(x, y + 6 + r2() * 10); g.fill(); }
+    else for (let k = 0; k < 60; k++) { g.fillStyle = C.c[1 + Math.floor(r2() * (C.c.length - 1))]; g.beginPath(); const x = r2() * 256, y = r2() * 256; for (let a = 0; a < 6.28; a += 0.8) g.lineTo(x + Math.cos(a) * (10 + r2() * 22), y + Math.sin(a) * (8 + r2() * 18)); g.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+    m = new THREE.MeshStandardMaterial({map: t, roughness: C.brillo ? 0.35 : 0.7, metalness: C.brillo ? 0.6 : 0.15});
+  }
+  return (matCamo[id] = m);
+}
+PROG.camo = PROG.camo || "estandar";
+function aplicarCamo(grupo) { if (!grupo || PROG.camo === "estandar") return; const m = materialCamo(PROG.camo); grupo.traverse(o => { if (o.isMesh && o.geometry !== geoProy) o.material = m; }); }
+function aplicarCamoTodo() {
+  if (J.pj) { J.pj.ponerArma(armaAct().id); aplicarCamo(J.pj.rifle); }
+  if (vista.armas) for (const k in vista.armas) { const r = vista.armas[k]; if (PROG.camo === "estandar") { r.traverse(o => { if (o.isMesh && o.userData.matOrig) o.material = o.userData.matOrig; }); } else { r.traverse(o => { if (o.isMesh) { o.userData.matOrig = o.userData.matOrig || o.material; } }); aplicarCamo(r); } }
+}
+let tGuardarXP = 0;
+function ganarXP(n, motivo) {
+  if (!n) return;
+  const r0 = rangoDe(PROG.xp); PROG.xp += n; J.xpSesion = (J.xpSesion || 0) + n;
+  if (motivo) { const d = $("#xpMas"); d.textContent = "+" + n + " " + motivo; d.classList.remove("pop"); void d.offsetWidth; d.classList.add("pop"); }
+  pintarXP(); tGuardarXP = 1;
+  const r1 = rangoDe(PROG.xp);
+  if (r1 > r0) ascenso(r1);
+}
+function pintarXP() {
+  const r = rangoDe(PROG.xp), a = RANGOS[r][1], b = (RANGOS[r + 1] || [0, a + 1])[1];
+  $("#xpI").style.width = (r >= RANGOS.length - 1 ? 100 : (PROG.xp - a) / (b - a) * 100) + "%";
+  $("#xpR").textContent = RANGOS[r][0].toUpperCase() + " · " + PROG.xp + " XP";
+}
+function ascenso(r) {
+  const nuevo = CAMOS.filter(c => c.r === r);
+  const d = $("#ascenso"); $("#ascT").textContent = RANGOS[r][0]; $("#ascS").textContent = nuevo.length ? "Desbloqueaste el camuflaje " + nuevo.map(c => c.n).join(", ") + " · Elegilo en la Armería" : "Seguí así, soldado";
+  $("#ascG").innerHTML = "▲".repeat(Math.min(5, 1 + Math.floor(r / 3))); d.classList.remove("oculto", "pop"); void d.offsetWidth; d.classList.add("pop");
+  sonido("rango"); vibrar(200); setTimeout(() => d.classList.add("oculto"), 3600);
+  guardarPROG();
+}
+/* ---------- noche: estrellas y linterna · lluvia y relámpagos */
+let linterna = null, gotas = null, tRayo = raleaE(8, 18), destRayo = 0;
+function crearClima() {
+  if (HORA === "noche") {
+    const g = new THREE.BufferGeometry(), n = 1400, p = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const a = Ralea() * 6.28, e = Math.asin(Ralea() * 0.95 + 0.05), r = 900; p[i * 3] = Math.cos(a) * Math.cos(e) * r; p[i * 3 + 1] = Math.sin(e) * r; p[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r; }
+    g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    const est = new THREE.Points(g, new THREE.PointsMaterial({color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: LLUVIA ? 0 : 0.85}));
+    est.frustumCulled = false; escena.add(est); window.__estrellas = est;
+    linterna = new THREE.SpotLight(0xfff2d8, 40, 48, 0.42, 0.55, 1.3); escena.add(linterna, linterna.target);
+  }
+  if (LLUVIA) {
+    const n = 2200, g = new THREE.BufferGeometry(), p = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { const x = raleaE(-30, 30), y = raleaE(0, 30), z = raleaE(-30, 30); p.set([x, y, z, x + 0.05, y - 0.7, z], i * 6); }
+    g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    gotas = new THREE.LineSegments(g, new THREE.LineBasicMaterial({color: 0xbfcad6, transparent: true, opacity: HORA === "noche" ? 0.35 : 0.45, depthWrite: false}));
+    gotas.frustumCulled = false; escena.add(gotas);
+    for (const k of ["suelo", "calle", "acera", "pasto", "arena", "techo", "conc"]) if (M[k]) { M[k].roughness = 0.35; M[k].envMapIntensity = 0.9; }
+  }
+}
+function actualizarClima(dt) {
+  if (linterna) {
+    const base = J.cam === "1p" || estadoJuego !== "jugando" ? camara.position : _v1.set(J.pos.x, J.pos.y + 1.4, J.pos.z);
+    camara.getWorldDirection(_d); linterna.position.copy(base).addScaledVector(_rt.set(-_d.z, 0, _d.x).normalize(), 0.25); linterna.target.position.copy(base).addScaledVector(_d, 10);
+    linterna.intensity = estadoJuego === "jugando" ? 40 : 0;
+  }
+  if (gotas) {
+    gotas.position.set(camara.position.x, 0, camara.position.z);
+    const p = gotas.geometry.attributes.position, a = p.array;
+    for (let i = 0; i < a.length; i += 6) { a[i + 1] -= 26 * dt; a[i + 4] -= 26 * dt; if (a[i + 4] < camara.position.y - 18 || a[i + 4] < -1) { const y = camara.position.y + raleaE(5, 20); a[i + 1] = y; a[i + 4] = y - 0.7; } }
+    p.needsUpdate = true;
+    if ((tRayo -= dt) <= 0) { tRayo = raleaE(9, 22); destRayo = 0.35; setTimeout(() => sonido("trueno"), raleaE(400, 1800)); }
+    if (destRayo > 0) { destRayo -= dt; hemi.intensity = AMB.hemiI + (destRayo > 0.25 || (destRayo > 0.1 && destRayo < 0.16) ? 3.5 : 0); if (destRayo <= 0) hemi.intensity = AMB.hemiI; }
+  }
+}
+/* ---------- intro de misión con cámara de cine */
+let intro = null;
+function iniciarIntro(i) {
+  const z = ZONAS[i]; intro = {t: 0, dur: 4.2, z};
+  $("#intro").classList.remove("oculto"); $("#introN").textContent = "MISIÓN " + (i + 1) + " · " + MAPAS[MAPA_ID].toUpperCase();
+  $("#introT").textContent = MISIONES[i].n; $("#introD").textContent = MISIONES[i].d;
+  estadoJuego = "intro"; enJuego(false);
+}
+function actualizarIntro(dt) {
+  intro.t += dt; const k = Math.min(1, intro.t / intro.dur), e = k * k * (3 - 2 * k);
+  const z = intro.z, desde = _v1.set(z.x + Math.cos(k * 1.2) * 40, 55 - k * 10, z.z + Math.sin(k * 1.2) * 40);
+  const hacia = _v2.set(J.pos.x - Math.sin(J.yaw) * 3, J.pos.y + 2.2, J.pos.z - Math.cos(J.yaw) * 3);
+  camara.position.lerpVectors(desde, hacia, e * e);
+  camara.lookAt(_v3.lerpVectors(_v4.set(z.x, 0, z.z), _v5.set(J.pos.x, 1.5, J.pos.z), e));
+  camara.fov = 60; camara.updateProjectionMatrix();
+  J.pj.raiz.visible = true; J.pj.raiz.position.copy(J.pos); J.pj.raiz.rotation.y = J.yaw; J.pj.animar(dt, 0);
+  if (k >= 1) terminarIntro();
+}
+function terminarIntro() { if (!intro) return; intro = null; $("#intro").classList.add("oculto"); estadoJuego = "jugando"; enJuego(true); }
+
 /* ============================================================ bucle principal */
 const _fw = new THREE.Vector3(), _rt = new THREE.Vector3(), _cam = new THREE.Vector3(), _mira = new THREE.Vector3();
 let camDist = 2.6;
@@ -1763,17 +2021,24 @@ function actualizarCamara(dt) {
   // destellos
   if (tDestello > 0) { tDestello -= dt; if (tDestello <= 0) { vista.destello.visible = false; J.pj.destello.visible = false; vista.luz.intensity = 0; } }
   // sombra sigue al jugador
-  luzSol.target.position.set(J.pos.x, 0, J.pos.z); luzSol.position.copy(J.pos).addScaledVector(sol, 120);
+  luzSol.target.position.set(J.pos.x, 0, J.pos.z); luzSol.position.copy(J.pos).addScaledVector(dirLuz, 120);
   // mira (se abre al moverse)
   const ab = 1 + clamp(J.vel / 5, 0, 1) * 1.2 + J.retroceso * 1.4 - vista.ads * 0.7;
   H.mira.style.transform = "scale(" + ab.toFixed(2) + ")"; H.mira.style.opacity = 1; H.mira.classList.toggle("punto", J.cam === "1p" && vista.ads > 0.6 && !A.mira); H.mira.style.display = mira ? "none" : "";
 }
+const PUNTO_MENU = new THREE.Vector3();
 let estadoJuego = "menu", ultimo = performance.now(), tMini = 0, tBand = 0, rehenHerido = 0;
 function bucle(ahora) {
   requestAnimationFrame(bucle);
-  let dt = Math.min(0.05, (ahora - ultimo) / 1000); ultimo = ahora;
-  leerControl(dt);
+  let dtReal = Math.min(0.05, (ahora - ultimo) / 1000); ultimo = ahora;
+  if (tLenta > 0) { tLenta -= dtReal; if (tLenta <= 0) escalaT = 1; }
+  const dt = dtReal * escalaT;
+  leerControl(dtReal);
+  actualizarLlamas(dtReal, ahora / 1000); actualizarFX(dt, ahora / 1000); actualizarClima(dt);
+  if (tGuardarXP > 0 && (tGuardarXP -= dtReal) <= 0) guardarPROG();
+  if (estadoJuego === "intro") { actualizarIntro(dtReal); for (const e of ENEMIGOS) e.actualizar(0); }
   if (estadoJuego === "jugando") {
+    actualizarCasquillos(dt); actualizarNumeros(dtReal);
     actualizarJugador(dt);
     for (const e of [...ENEMIGOS]) e.actualizar(dt);
     if (REHEN) REHEN.actualizar(dt);
@@ -1787,9 +2052,13 @@ function bucle(ahora) {
     // humo de incendios
     for (const f of fuegos) if ((f.t -= dt) <= 0) { f.t = 0.35; if (f.p.distanceTo(J.pos) < 150) chispa(f.p, 1, "humo"); }
   } else if (estadoJuego === "menu") {
-    // cámara que da vueltas en el menú
-    const a = ahora / 12000; camara.position.set(BASE.x + Math.cos(a) * 60, 34, BASE.z + Math.sin(a) * 60); camara.lookAt(BASE.x, 2, BASE.z);
-    luzSol.target.position.set(BASE.x, 0, BASE.z); luzSol.position.set(BASE.x, 0, BASE.z).addScaledVector(sol, 120);
+    // menú de cine: tu soldado en la base con la cámara girando lento
+    const P = PUNTO_MENU.set(BASE.x + 2, 0, BASE.z + 8), a = Math.sin(ahora / 7000) * 0.7 + 0.4;
+    J.pj.raiz.visible = true; J.pj.raiz.position.copy(P); J.pj.raiz.rotation.y = 0.5; J.pj.apunte = Math.sin(ahora / 2500) * 0.08; J.pj.animar(dt, 0);
+    camara.position.set(P.x + Math.sin(a + 0.5) * 3.6, 1.45 + Math.sin(ahora / 5000) * 0.2, P.z + Math.cos(a + 0.5) * 3.6);
+    _d.set(P.x - camara.position.x, 0, P.z - camara.position.z).normalize(); _rt.set(-_d.z, 0, _d.x);
+    camara.lookAt(P.x - _rt.x * 1.3, 1.2, P.z - _rt.z * 1.3); camara.fov = 45; camara.updateProjectionMatrix();
+    luzSol.target.position.set(BASE.x, 0, BASE.z); luzSol.position.set(BASE.x, 0, BASE.z).addScaledVector(dirLuz, 120);
     for (const e of ENEMIGOS) e.pj.mixer.update(dt);
   }
   if (estadoJuego === "jugando") actualizarCamara(dt);
@@ -1805,13 +2074,15 @@ function bucle(ahora) {
 }
 
 /* ============================================================ menús */
-const menus = ["#mPrincipal", "#mMisiones", "#mAjustes", "#mControles", "#mPausa", "#mFin"];
+const menus = ["#mPrincipal", "#mMisiones", "#mAjustes", "#mControles", "#mPausa", "#mFin", "#mArmeria"];
 function mostrar(id) { for (const m of menus) $(m).classList.toggle("oculto", m !== id); }
 function enJuego(on) { $("#hud").classList.toggle("oculto", !on); $("#ctl").classList.toggle("oculto", !on); }
 function menuPrincipal() {
   estadoJuego = "menu"; enJuego(false); mostrar("#mPrincipal"); document.exitPointerLock?.();
   $("#mpProg").textContent = MAPAS[MAPA_ID] + " · " + (PROG[PK] >= 3 ? "operación completada · " + (PROG.bajas || 0) + " hostiles eliminados" : "misión " + (PROG[PK] + 1) + " de 3");
   $("#mpMapa").textContent = "ESCENARIO: " + MAPAS[MAPA_ID].toUpperCase();
+  $("#mpHora").textContent = "HORA: " + HORAS[HORA].toUpperCase(); $("#mpClima").textContent = "CLIMA: " + (LLUVIA ? "LLUVIA" : "DESPEJADO");
+  const r = rangoDe(PROG.xp); $("#mpRango").textContent = RANGOS[r][0].toUpperCase() + " · " + PROG.xp + " XP";
   $("#mpJugar").textContent = PROG[PK] > 0 && PROG[PK] < 3 ? "CONTINUAR" : "JUGAR";
 }
 let volverA = "#mPrincipal";
@@ -1819,7 +2090,8 @@ function jugar(mi) {
   iniciarAudio();
   mostrar(null); enJuego(true); estadoJuego = "jugando";
   J.pos.set(BASE.x, 0, BASE.z + 3); J.yaw = Math.PI * 0.75; J.pitch = 0; J.vida = 100; J.muerto = false; llenarMunicion();
-  J.pj.ponerArma(armaAct().id); mostrarVistaArma(); $("#armaN").textContent = armaAct().n;
+  J.pj.ponerArma(armaAct().id); aplicarCamo(J.pj.rifle); mostrarVistaArma(); $("#armaN").textContent = armaAct().n;
+  J.tInicio = performance.now(); J.xpSesion = 0; J.cabezas = 0; J.bajas = 0; J.disparos = 0; J.aciertos = 0; RACHA.racha = 0; pintarXP();
   pintarVida(); pintarBalas(); $("#bCam").textContent = J.cam === "3p" ? "3ª" : "1ª";
   empezarMision(mi);
 }
@@ -1833,9 +2105,13 @@ window.atras = () => {
 function seguir() { mostrar(null); enJuego(true); estadoJuego = "jugando"; ultimo = performance.now(); }
 function finJuego(gano) {
   estadoJuego = "fin"; enJuego(false); mostrar("#mFin"); document.exitPointerLock?.();
-  $("#finT").textContent = gano ? "OPERACIÓN LOBO COMPLETADA" : "FIN";
-  const pres = J.disparos ? Math.round(J.aciertos / J.disparos * 100) : 0;
-  $("#finS").innerHTML = "Hostiles eliminados: <b>" + J.bajas + "</b> · Precisión: <b>" + pres + "%</b><br>La ciudad quedó libre. Podés seguir en paseo libre o repetir misiones.";
+  $("#finT").textContent = gano ? "OPERACIÓN COMPLETADA" : "FIN";
+  const pres = J.disparos ? Math.round(J.aciertos / J.disparos * 100) : 0, min = Math.round((performance.now() - (J.tInicio || performance.now())) / 60000);
+  const r = rangoDe(PROG.xp);
+  $("#finS").innerHTML = '<div class="stats"><div><b>' + J.bajas + '</b>bajas</div><div><b>' + (J.cabezas || 0) + '</b>a la cabeza</div><div><b>' + pres + '%</b>precisión</div><div><b>' + min + ' min</b>tiempo</div><div><b>+' + (J.xpSesion || 0) + '</b>XP</div></div>'
+    + '<div class="rangoFin">' + RANGOS[r][0].toUpperCase() + '</div><div class="barraFin"><i style="width:' + $("#xpI").style.width + '"></i></div>'
+    + MAPAS[MAPA_ID] + ' quedó libre. Seguí en paseo libre, repetí misiones o probá otro escenario.';
+  sonido("rango");
 }
 $("#mpJugar").onclick = () => jugar(PROG[PK] < 3 ? PROG[PK] : null);
 $("#mpMisiones").onclick = () => {
@@ -1846,6 +2122,22 @@ $("#mpMisiones").onclick = () => {
 $("#misLibre").onclick = () => jugar(null);
 $("#mpMapa").onclick = () => { const ks = Object.keys(MAPAS); AJ.mapa = ks[(ks.indexOf(MAPA_ID) + 1) % ks.length]; guardarAJ(); $("#mpMapa").textContent = "Cargando " + MAPAS[AJ.mapa] + "…"; setTimeout(() => location.reload(), 60); };
 $("#misVolver").onclick = menuPrincipal;
+$("#mpHora").onclick = () => { const ks = Object.keys(HORAS); AJ.hora = ks[(ks.indexOf(HORA) + 1) % ks.length]; guardarAJ(); $("#mpHora").textContent = "Cargando…"; setTimeout(() => location.reload(), 60); };
+$("#mpClima").onclick = () => { AJ.clima = LLUVIA ? "despejado" : "lluvia"; guardarAJ(); $("#mpClima").textContent = "Cargando…"; setTimeout(() => location.reload(), 60); };
+$("#mpArmeria").onclick = () => {
+  const L = $("#listaCamo"), r = rangoDe(PROG.xp); L.innerHTML = "";
+  for (const C of CAMOS) {
+    const b = document.createElement("button"), libre = r >= C.r;
+    const mu = C.oro ? "#" + C.oro.toString(16).padStart(6, "0") : "linear-gradient(135deg," + C.c.join(",") + ")";
+    b.className = "camo" + (PROG.camo === C.id ? " on" : ""); b.disabled = !libre;
+    b.innerHTML = '<i style="background:' + mu + '"></i>' + C.n + '<small>' + (libre ? (PROG.camo === C.id ? "equipado" : "disponible") : "🔒 " + RANGOS[C.r][0]) + '</small>';
+    b.onclick = () => { PROG.camo = C.id; guardarPROG(); aplicarCamoTodo(); $("#mpArmeria").onclick(); };
+    L.appendChild(b);
+  }
+  $("#armRango").textContent = RANGOS[r][0] + " · " + PROG.xp + " XP"; mostrar("#mArmeria");
+};
+$("#armVolver").onclick = menuPrincipal;
+$("#intro").onclick = terminarIntro;
 function pintarAjustes() { document.querySelectorAll("#mAjustes .op").forEach(b => b.classList.toggle("on", String(AJ[b.dataset.k]) === b.dataset.v)); }
 $("#mpAjustes").onclick = () => { volverA = "#mPrincipal"; pintarAjustes(); mostrar("#mAjustes"); };
 $("#paAjustes").onclick = () => { volverA = "#mPausa"; pintarAjustes(); mostrar("#mAjustes"); };
@@ -1864,12 +2156,12 @@ const cargaT = $("#cargaT");
 function arrancar() {
   cargaT.textContent = "Construyendo la ciudad…";
   setTimeout(() => {
-    sembrarHumo(); construirMundo(); crearColumnas();
+    sembrarHumo(); construirMundo(); crearColumnas(); crearLlamas(); crearClima();
     cargaT.textContent = "Preparando soldados…";
     new GLTFLoader().parse(soldadoGLB.buffer.slice(soldadoGLB.byteOffset, soldadoGLB.byteOffset + soldadoGLB.byteLength), "", g => {
       SOLDADO = g.scene; ANIMS = g.animations;
       J.pj = new Personaje(null); escena.add(J.pj.raiz);
-      crearVista();
+      crearVista(); aplicarCamoTodo(); pintarXP();
       // unos soldados de guardia en la base (decoración)
       renderer.compile(escena, camara);
       $("#carga").remove();
@@ -1879,5 +2171,5 @@ function arrancar() {
     }, e => { cargaT.textContent = "Error al cargar: " + e; });
   }, 50);
 }
-window.THREE = THREE; window.__J = J; window.__ENEMIGOS = ENEMIGOS; window.__jugar = jugar; window.__camara = camara; window.__dbg = {ent, teclas, empezarMision, get mision() { return mision; }};
+window.THREE = THREE; window.__J = J; window.__ganarXP = ganarXP; window.__explosion = p => explosion(p); window.__ENEMIGOS = ENEMIGOS; window.__jugar = jugar; window.__camara = camara; window.__dbg = {ent, teclas, empezarMision, get mision() { return mision; }};
 arrancar();

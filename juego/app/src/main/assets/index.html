@@ -78,6 +78,45 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
 #carga i{width:180px;height:3px;background:#222;position:relative;overflow:hidden}
 #carga i:after{content:"";position:absolute;inset:0;width:40%;background:#e9c46a;animation:c 1s infinite linear}
 @keyframes c{from{left:-40%}to{left:100%}}
+
+#nums{inset:0}#nums .num{position:absolute;left:0;top:0;display:none;font-weight:900;font-size:17px;color:#fff;text-shadow:0 2px 4px #000;margin:-10px 0 0 -10px}
+#nums .num.cabeza{color:#ffd55a;font-size:21px}#nums .num.muerte{color:#ff4a3a;font-size:22px}
+#racha{left:50%;top:18%;transform:translateX(-50%) scale(.6);opacity:0;text-align:center;font-weight:900;font-size:34px;letter-spacing:3px;color:#ffd55a;text-shadow:0 0 18px rgba(255,140,30,.8),0 3px 6px #000;white-space:nowrap}
+#racha small{display:block;font-size:14px;color:#fff;letter-spacing:2px}
+#racha.pop{animation:pop 2.2s ease-out forwards}
+@keyframes pop{0%{opacity:0;transform:translateX(-50%) scale(2.4)}12%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1.05)}}
+#xpMas{left:50%;top:60%;transform:translateX(-50%);font-weight:800;font-size:14px;color:#e9c46a;text-shadow:0 1px 3px #000;opacity:0}
+#xpMas.pop{animation:sube 1.2s ease-out forwards}@keyframes sube{0%{opacity:0;margin-top:10px}15%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-24px}}
+#xp{left:50%;bottom:4px;transform:translateX(-50%);width:34vw;height:4px;background:rgba(0,0,0,.45);border-radius:2px}
+#xp i{display:block;height:100%;background:linear-gradient(90deg,#c9a24a,#ffe08a);border-radius:2px;transition:width .4s}
+#xp span{position:absolute;left:0;right:0;bottom:7px;text-align:center;font-size:9px;letter-spacing:2px;color:#e9c46a;text-shadow:0 1px 2px #000;font-weight:700}
+#ascenso{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(ellipse at center,rgba(40,30,8,.75),transparent 70%);text-align:center}
+#ascenso.pop{animation:asc 3.6s ease-out forwards}@keyframes asc{0%{opacity:0;transform:scale(1.6)}10%{opacity:1;transform:scale(1)}85%{opacity:1}100%{opacity:0}}
+#ascG{font-size:46px;color:#ffd55a;letter-spacing:-6px;text-shadow:0 0 20px rgba(255,180,40,.9);line-height:1}
+#ascenso b{font-size:16px;letter-spacing:6px;color:#fff;margin-top:6px}#ascT{font-size:38px;font-weight:900;color:#ffd55a;letter-spacing:3px;text-shadow:0 3px 10px #000}
+#ascS{font-size:13px;color:#eee;margin-top:6px;text-shadow:0 1px 3px #000}
+#intro{position:fixed;inset:0}#intro .franja{position:absolute;left:0;right:0;top:0;height:12vh;background:#000;animation:franja .6s ease-out}#intro .franja.abajo{top:auto;bottom:0}
+@keyframes franja{from{height:0}}
+#intro .txt{position:absolute;left:calc(28px + env(safe-area-inset-left));bottom:16vh;max-width:60vw;animation:entra .9s ease-out}
+@keyframes entra{from{opacity:0;transform:translateX(-30px)}}
+#intro small{display:block;color:#e9c46a;letter-spacing:4px;font-size:12px;font-weight:700}
+#intro b{display:block;font-size:34px;font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 3px 10px #000}
+#intro span{display:block;font-size:14px;color:#ddd;text-shadow:0 1px 4px #000;margin-top:4px}
+#intro em{display:block;font-size:11px;color:#aaa;margin-top:10px;font-style:normal;letter-spacing:2px}
+.menu h1{background:linear-gradient(100deg,#c9a24a 20%,#fff3c4 40%,#e9c46a 50%,#c9a24a 70%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:brillo 4s linear infinite}
+@keyframes brillo{from{background-position:120% 0}to{background-position:-120% 0}}
+#mPrincipal{background:linear-gradient(90deg,rgba(0,0,0,.88) 0,rgba(0,0,0,.55) 45%,transparent 70%);align-items:flex-start;padding-left:calc(40px + env(safe-area-inset-left))}
+#mPrincipal .nota{text-align:left}
+.menu button.chico{min-width:0;padding:10px 12px;font-size:13px}
+#listaCamo{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:640px}
+#listaCamo .camo{min-width:0;width:140px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px}
+#listaCamo .camo i{width:100%;height:34px;border-radius:6px;display:block}
+#listaCamo .camo small{font-size:10px;color:#aaa;font-weight:600}
+#listaCamo .camo.on{border:2px solid #e9c46a}
+.stats{display:flex;gap:18px;justify-content:center;margin:6px 0 12px}.stats div{display:flex;flex-direction:column;font-size:11px;color:#aaa;letter-spacing:1px;text-transform:uppercase}
+.stats b{font-size:26px;color:#fff;letter-spacing:0}
+.rangoFin{color:#e9c46a;font-weight:800;letter-spacing:3px;margin-bottom:4px}
+.barraFin{width:280px;height:6px;background:#333;border-radius:3px;margin:0 auto 12px}.barraFin i{display:block;height:100%;background:linear-gradient(90deg,#c9a24a,#ffe08a);border-radius:3px}
 #rotar{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;color:#e9c46a;font-size:18px;text-align:center;padding:30px}
 @media (orientation:portrait){#rotar{display:flex}}
 </style>
@@ -97,6 +136,10 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div id="feed"></div>
   <div id="recarga" class="oculto">RECARGANDO…</div>
   <div id="vida"><i id="vidaI"></i></div>
+  <div id="nums"></div>
+  <div id="racha"></div>
+  <div id="xpMas"></div>
+  <div id="xp"><i id="xpI"></i><span id="xpR"></span></div>
   <div id="telescopio" class="oculto"></div>
   <div id="armaN">Rifle de asalto</div>
   <div id="balas">30 <small>/ 210</small></div>
@@ -118,10 +161,11 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div class="menu oculto" id="mPrincipal">
   <h2>EL LOBO MONTES PRESENTA</h2>
   <h1>OPERACIÓN LOBO</h1>
+  <div class="nota" id="mpRango" style="color:#e9c46a;letter-spacing:2px;font-weight:700"></div>
   <div class="nota" id="mpProg"></div>
   <button class="pri" id="mpJugar">JUGAR</button>
-  <button id="mpMapa">ESCENARIO: CIUDAD</button>
-  <button id="mpMisiones">MISIONES</button>
+  <div class="fila"><button id="mpMapa" class="chico">ESCENARIO: CIUDAD</button><button id="mpHora" class="chico">HORA: DÍA</button><button id="mpClima" class="chico">CLIMA: DESPEJADO</button></div>
+  <div class="fila"><button id="mpMisiones" class="chico">MISIONES</button><button id="mpArmeria" class="chico">ARMERÍA</button></div>
   <button id="mpAjustes">AJUSTES</button>
   <button id="mpControles">CONTROLES</button>
 </div>
@@ -156,6 +200,15 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   • <b>Control Bluetooth:</b> palanca izquierda caminar, derecha mirar, RT disparar, LT apuntar, A saltar, B agacharse, X recargar, Y cámara, LB cambiar arma, RB acción, Start pausa.<br>
   • Mundo abierto: andá donde querás. El rombo dorado ◆ marca tu objetivo.</div>
   <button id="ctVolver">VOLVER</button>
+</div>
+<div id="ascenso" class="oculto"><div id="ascG">▲</div><b>¡ASCENSO!</b><div id="ascT"></div><span id="ascS"></span></div>
+<div id="intro" class="oculto"><div class="franja"></div><div class="franja abajo"></div><div class="txt"><small id="introN"></small><b id="introT"></b><span id="introD"></span><em>Tocá para empezar</em></div></div>
+<div class="menu oculto" id="mArmeria">
+  <h1 style="font-size:28px">ARMERÍA</h1>
+  <div class="nota" id="armRango"></div>
+  <div class="nota">Camuflajes para todas tus armas. Subí de rango para desbloquear más.</div>
+  <div id="listaCamo"></div>
+  <button id="armVolver">VOLVER</button>
 </div>
 <div class="menu oculto" id="mPausa">
   <h1 style="font-size:30px">PAUSA</h1>
