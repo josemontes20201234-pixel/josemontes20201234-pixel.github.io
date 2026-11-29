@@ -22,6 +22,18 @@ import tMadera from './recursos/madera.jpg';
 import tSaco from './recursos/saco.jpg';
 import tMetal from './recursos/metal.jpg';
 import tHoyo from './recursos/hoyo.png';
+import tArena from './recursos/arena.jpg';
+import tArenaN from './recursos/arena_n.jpg';
+import tAdobe from './recursos/adobe.jpg';
+import tAdobeN from './recursos/adobe_n.jpg';
+import tPasto from './recursos/pasto.jpg';
+import tPastoN from './recursos/pasto_n.jpg';
+import tLamina from './recursos/lamina.jpg';
+import tLaminaN from './recursos/lamina_n.jpg';
+import tMalla from './recursos/malla.png';
+import tAguaN from './recursos/agua_n.jpg';
+import tFollaje from './recursos/follaje.png';
+import tMata from './recursos/mata.png';
 
 /* ============================================================ utilidades */
 const $ = s => document.querySelector(s);
@@ -34,9 +46,19 @@ const rr = (a, b) => a + (b - a) * R();
 const Ralea = Math.random;
 const raleaE = (a, b) => a + (b - a) * Ralea();
 const leer = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k) || "{}")); } catch (e) { return d; } };
-const AJ = leer("lobo_aj", {cam: "3p", calidad: "media", sens: "1", dif: "1", sonido: "1", vib: "1"});
+const AJ = leer("lobo_aj", {cam: "3p", calidad: "media", sens: "1", dif: "1", sonido: "1", vib: "1", mapa: "ciudad", infinita: "1", sinRecarga: "1"});
+const MAPAS = {ciudad: "Ciudad en ruinas", desierto: "Desierto", selva: "Selva", base: "Base militar"};
+const MAPA_ID = MAPAS[AJ.mapa] ? AJ.mapa : "ciudad";
+// ambiente de cada escenario
+const AMB = {
+  ciudad: {niebla: 0xb8ab94, dens: 0.0095, elev: 19, azi: 215, turb: 12, sol: 0xffd6a8, solI: 2.8, cieloH: 0xcfdbe6, sueloH: 0x4f4234, hemiI: 0.5},
+  desierto: {niebla: 0xd8c39b, dens: 0.0105, elev: 38, azi: 200, turb: 16, sol: 0xfff0d8, solI: 3.2, cieloH: 0xe3e6e8, sueloH: 0x9a7a52, hemiI: 0.6},
+  selva: {niebla: 0x8d9a86, dens: 0.019, elev: 48, azi: 160, turb: 7, sol: 0xfff1d0, solI: 2.2, cieloH: 0xc8d8c8, sueloH: 0x2f3b22, hemiI: 0.65},
+  base: {niebla: 0xaeb4b8, dens: 0.0085, elev: 28, azi: 230, turb: 8, sol: 0xffe6c4, solI: 2.7, cieloH: 0xd6e0ea, sueloH: 0x55524c, hemiI: 0.55},
+}[MAPA_ID];
 const PROG = leer("lobo_prog", {mision: 0, bajas: 0});
 const guardarAJ = () => { try { localStorage.setItem("lobo_aj", JSON.stringify(AJ)); } catch (e) {} };
+const PK = MAPA_ID === "ciudad" ? "mision" : "mision_" + MAPA_ID; PROG[PK] = PROG[PK] || 0;
 const guardarPROG = () => { try { localStorage.setItem("lobo_prog", JSON.stringify(PROG)); } catch (e) {} };
 const vibrar = ms => { if (AJ.vib !== "1") return; try { if (window.Android && Android.vibrar) Android.vibrar(ms); else if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
 const ESMOVIL = matchMedia("(pointer:coarse)").matches || "ontouchstart" in window;
@@ -54,8 +76,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.autoClear = false;
 
 const escena = new THREE.Scene();
-const COLOR_NIEBLA = new THREE.Color(0xb8ab94);
-escena.fog = new THREE.FogExp2(COLOR_NIEBLA, 0.0095);
+const COLOR_NIEBLA = new THREE.Color(AMB.niebla);
+escena.fog = new THREE.FogExp2(COLOR_NIEBLA, AMB.dens);
 const camara = new THREE.PerspectiveCamera(70, 1, 0.05, 700);
 escena.add(camara);
 const escenaArma = new THREE.Scene();          // arma de 1ª persona (se dibuja encima, sin atravesar paredes)
@@ -73,8 +95,8 @@ const sol = new THREE.Vector3();
 {
   const cielo = new Sky(); cielo.scale.setScalar(4000);
   const u = cielo.material.uniforms;
-  u.turbidity.value = 12; u.rayleigh.value = 2.2; u.mieCoefficient.value = 0.008; u.mieDirectionalG.value = 0.88;
-  sol.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 19), THREE.MathUtils.degToRad(215));
+  u.turbidity.value = AMB.turb; u.rayleigh.value = 2.2; u.mieCoefficient.value = 0.008; u.mieDirectionalG.value = 0.88;
+  sol.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - AMB.elev), THREE.MathUtils.degToRad(AMB.azi));
   u.sunPosition.value.copy(sol);
   escena.add(cielo);
   const pm = new THREE.PMREMGenerator(renderer);
@@ -84,8 +106,8 @@ const sol = new THREE.Vector3();
   escena.environmentIntensity = 0.55;
   escenaArma.environment = null;
 }
-const hemi = new THREE.HemisphereLight(0xcfdbe6, 0x4f4234, 0.5); escena.add(hemi);
-const luzSol = new THREE.DirectionalLight(0xffd6a8, 2.8);
+const hemi = new THREE.HemisphereLight(AMB.cieloH, AMB.sueloH, AMB.hemiI); escena.add(hemi);
+const luzSol = new THREE.DirectionalLight(AMB.sol, AMB.solI);
 luzSol.castShadow = !!CAL.sombra;
 luzSol.shadow.mapSize.set(CAL.sm, CAL.sm);
 Object.assign(luzSol.shadow.camera, {left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 240});
@@ -103,6 +125,7 @@ function tex(src, srgb = true) {
   return t;
 }
 const T = {conc: tex(tConcreto), concN: tex(tConcretoN, false), calle: tex(tCalle), asfN: tex(tAsfaltoN, false), acera: tex(tAcera), aceraN: tex(tAceraN, false), tierra: tex(tTierra), fach: tex(tFachada), fachN: tex(tFachadaN, false), fachL: tex(tFachadaL), fachLN: tex(tFachadaLN, false), ladN: tex(tLadrilloN, false), techo: tex(tTecho), madera: tex(tMadera), saco: tex(tSaco), metal: tex(tMetal)};
+Object.assign(T, {arena: tex(tArena), arenaN: tex(tArenaN, false), adobe: tex(tAdobe), adobeN: tex(tAdobeN, false), pasto: tex(tPasto), pastoN: tex(tPastoN, false), lamina: tex(tLamina), laminaN: tex(tLaminaN, false), malla: tex(tMalla), aguaN: tex(tAguaN, false), follaje: tex(tFollaje), mata: tex(tMata)});
 const nrm = (t, k = 1) => ({normalMap: t, normalScale: new THREE.Vector2(k, k)});
 const M = {
   suelo: new THREE.MeshStandardMaterial({map: T.tierra, roughness: 1, ...nrm(T.concN, 0.6)}),
@@ -133,6 +156,30 @@ const M = {
   baranda: new THREE.MeshStandardMaterial({color: 0x2a2826, roughness: 0.6, metalness: 0.7}),
   charco: new THREE.MeshStandardMaterial({color: 0x1a1c1e, roughness: 0.04, metalness: 0.9, transparent: true, opacity: 0.85}),
   hollin: new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false}),
+  arena: new THREE.MeshStandardMaterial({map: T.arena, roughness: 1, ...nrm(T.arenaN, 0.8)}),
+  adobe: new THREE.MeshStandardMaterial({map: T.adobe, roughness: 0.95, ...nrm(T.adobeN, 1.3)}),
+  techoAdobe: new THREE.MeshStandardMaterial({map: T.arena, color: 0xc9b393, roughness: 1}),
+  pasto: new THREE.MeshStandardMaterial({map: T.pasto, roughness: 1, ...nrm(T.pastoN, 0.9)}),
+  barro: new THREE.MeshStandardMaterial({map: T.tierra, color: 0x8a7458, roughness: 0.75}),
+  agua: new THREE.MeshStandardMaterial({color: 0x3c4a3a, roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.88, ...nrm(T.aguaN, 0.6)}),
+  hojaS: new THREE.MeshStandardMaterial({map: T.follaje, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, color: 0xc8d8b8}),
+  hojaS2: new THREE.MeshStandardMaterial({map: T.follaje, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, color: 0xe8f0c8}),
+  mata: new THREE.MeshStandardMaterial({map: T.mata, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9}),
+  camino: new THREE.MeshStandardMaterial({map: T.arena, color: 0xc4ab88, roughness: 1}),
+  troncoS: new THREE.MeshStandardMaterial({map: T.madera, color: 0x5a4a38, roughness: 1}),
+  palma: new THREE.MeshStandardMaterial({color: 0x56692e, roughness: 0.85, side: THREE.DoubleSide, flatShading: true}),
+  roca: new THREE.MeshStandardMaterial({map: T.conc, color: 0x8b847a, roughness: 1, flatShading: true}),
+  lamina: new THREE.MeshStandardMaterial({map: T.lamina, color: 0x9ea39a, roughness: 0.6, metalness: 0.45, ...nrm(T.laminaN, 1)}),
+  laminaV: new THREE.MeshStandardMaterial({map: T.lamina, color: 0x6b7552, roughness: 0.6, metalness: 0.4, ...nrm(T.laminaN, 1)}),
+  cont1: new THREE.MeshStandardMaterial({map: T.lamina, color: 0x9c3a2c, roughness: 0.6, metalness: 0.4, ...nrm(T.laminaN, 1)}),
+  cont2: new THREE.MeshStandardMaterial({map: T.lamina, color: 0x2f5b86, roughness: 0.6, metalness: 0.4, ...nrm(T.laminaN, 1)}),
+  cont3: new THREE.MeshStandardMaterial({map: T.lamina, color: 0x5f6e3a, roughness: 0.6, metalness: 0.4, ...nrm(T.laminaN, 1)}),
+  cont4: new THREE.MeshStandardMaterial({map: T.lamina, color: 0xb07a2a, roughness: 0.6, metalness: 0.4, ...nrm(T.laminaN, 1)}),
+  malla: new THREE.MeshStandardMaterial({map: T.malla, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xb0b0b0, metalness: 0.6, roughness: 0.5}),
+  tanque: new THREE.MeshStandardMaterial({map: T.metal, color: 0x5d6447, roughness: 0.7, metalness: 0.35}),
+  oscuro: new THREE.MeshStandardMaterial({color: 0x0d0c0b, roughness: 1}),
+  alambre: new THREE.MeshStandardMaterial({color: 0x6a6660, roughness: 0.5, metalness: 0.8}),
+  crater: new THREE.MeshStandardMaterial({color: 0x1d1a17, roughness: 1, transparent: true, opacity: 0.8, depthWrite: false}),
 };
 for (const k of ["suelo", "calle", "acera", "fach", "fachL", "techo", "conc", "escombro", "saco", "madera", "cornisa"]) M[k].envMapIntensity = 0.55;
 
@@ -240,11 +287,24 @@ function terminarLotes() {
     for (let i = 0; i < geos.length; i += 4000) {
       const g = mergeGeometries(geos.slice(i, i + 4000), false); if (!g) continue;
       const m = new THREE.Mesh(g, mat);
-      m.castShadow = ![M.suelo, M.calle, M.acera, M.hollin, M.charco].includes(mat); m.receiveShadow = mat !== M.hollin;
+      m.castShadow = ![M.suelo, M.calle, M.acera, M.hollin, M.charco, M.arena, M.pasto, M.barro, M.agua, M.crater, M.camino].includes(mat); m.receiveShadow = mat !== M.hollin;
       m.matrixAutoUpdate = false; m.updateMatrix(); escena.add(m);
     }
   }
   LOTES.clear();
+  for (const [k, it] of INST) {
+    const m = new THREE.InstancedMesh(it.geo, it.mat, it.mats.length);
+    it.mats.forEach((mm, i) => m.setMatrixAt(i, mm));
+    m.castShadow = it.sombra; m.receiveShadow = true; m.frustumCulled = false;
+    if (it.mat.alphaTest) m.customDepthMaterial = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: it.mat.map, alphaTest: 0.45});
+    escena.add(m);
+  }
+  INST.clear();
+}
+const INST = new Map();
+function instancia(clave, geo, mat, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, sombra = true) {
+  if (!INST.has(clave)) INST.set(clave, {geo, mat, mats: [], sombra});
+  INST.get(clave).mats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz)));
 }
 
 /* ============================================================ la ciudad */
@@ -363,9 +423,9 @@ function arbol(x, z) {
   poner(g, M.hoja, x, 3.6, z, rr(0, 3), 1, 0.8, 1); poner(g, M.hoja, x + 0.6, 3, z + 0.4, rr(0, 3), 0.7, 0.6, 0.7);
   agregarCaja(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 3);
 }
-function muro(x0, z0, x1, z1, h = 2.6) {   // muro de concreto entre dos puntos
+function muro(x0, z0, x1, z1, h = 2.6, mat = M.conc) {   // muro entre dos puntos
   const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0);
-  poner(cajaUV(0.3, h, L, 2.5), M.conc, (x0 + x1) / 2, h / 2, (z0 + z1) / 2, ry);
+  poner(cajaUV(0.3, h, L, 2.5), mat, (x0 + x1) / 2, h / 2, (z0 + z1) / 2, ry);
   agregarCaja(Math.min(x0, x1) - 0.15, Math.max(x0, x1) + 0.15, Math.min(z0, z1) - 0.15, Math.max(z0, z1) + 0.15, h);
   MAPA2D.push([Math.min(x0, x1) - 0.15, Math.min(z0, z1) - 0.15, Math.max(x0, x1) + 0.15, Math.max(z0, z1) + 0.15, 1]);
 }
@@ -376,6 +436,246 @@ function puesto(x, z, mat) {   // puesto de mercado con toldo
   agregarCaja(x - 1.1, x + 1.1, z - 0.7, z + 0.7, 0.85);
 }
 
+/* ---------- utilería de guerra (todos los mapas) */
+function tanque(x, z, ry, destruido = true) {
+  const g = new THREE.Group(), mt = destruido ? M.quemado : M.tanque;
+  const c = (geo, mat, px, py, pz, rx = 0, rry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, rry, rz); g.add(m); };
+  c(cajaUV(3.3, 1.0, 6.6, 1.5), mt, 0, 1.05, 0);
+  c(cajaUV(3.0, 0.5, 1.2, 1.5), mt, 0, 1.0, 3.5, 0.5);
+  for (const sx of [-1, 1]) { c(cajaUV(0.65, 0.95, 6.9, 1), M.llanta, sx * 1.6, 0.48, 0); for (let k = 0; k < 6; k++) c(new THREE.CylinderGeometry(0.36, 0.36, 0.2, 12), M.poste, sx * 1.95, 0.45, -2.6 + k * 1.04, 0, 0, Math.PI / 2); }
+  const torre = destruido ? rr(-0.6, 0.6) : 0;
+  c(new THREE.CylinderGeometry(1.25, 1.45, 0.8, 8), mt, 0, 1.95, -0.3, 0, torre);
+  c(new THREE.CylinderGeometry(0.1, 0.12, 4.2, 8), mt, Math.sin(torre) * 2.4, 2.05 - (destruido ? 0.3 : 0), -0.3 + Math.cos(torre) * 2.4, Math.PI / 2 + (destruido ? 0.12 : -0.03), torre);
+  g.position.set(x, 0, z); g.rotation.y = ry; g.updateMatrixWorld(true);
+  g.traverse(o => { if (o.isMesh) poner(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material, 0, 0, 0); });
+  const cs = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)), hx = 1.95 * cs + 3.4 * sn, hz = 1.95 * sn + 3.4 * cs;
+  agregarCaja(x - hx, x + hx, z - hz, z + hz, 2.3); MAPA2D.push([x - hx, z - hz, x + hx, z + hz, 2]);
+  if (destruido && R() < 0.6) fuegos.push({p: new THREE.Vector3(x, 2.2, z), t: 0});
+}
+function alambrada(x, z, ry, largo = 6) {   // alambre de púas en espiral
+  const g = new THREE.TorusGeometry(0.42, 0.012, 3, 12);
+  for (let k = 0; k < largo / 0.35; k++) { const t = -largo / 2 + k * 0.35; poner(g, M.alambre, x + Math.sin(ry) * t, 0.42, z + Math.cos(ry) * t, ry, 1, 1, 1, 0, rr(-0.3, 0.3)); }
+  for (const t of [-largo / 2, largo / 2]) poner(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), M.madera, x + Math.sin(ry) * t, 0.55, z + Math.cos(ry) * t);
+  const cs = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)), hx = 0.45 * cs + largo / 2 * sn, hz = 0.45 * sn + largo / 2 * cs;
+  agregarCaja(x - hx, x + hx, z - hz, z + hz, 0.85);
+}
+function crater(x, z, r = 2.5) {
+  poner(new THREE.CircleGeometry(r, 16), M.crater, x, 0.035, z, 0, 1, 1, 1, -Math.PI / 2);
+  const g = new THREE.DodecahedronGeometry(0.5, 0);
+  for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28 + rr(-0.3, 0.3); poner(g, M.escombro, x + Math.cos(a) * r, 0, z + Math.sin(a) * r, rr(0, 6), rr(0.5, 1.1), rr(0.3, 0.6), rr(0.5, 1.1)); }
+}
+function contenedor(x, z, ry, y = 0, mat = null) {
+  mat = mat || [M.cont1, M.cont2, M.cont3, M.cont4][Math.floor(R() * 4)];
+  poner(cajaUV(2.44, 2.6, 6.1, 2.6), mat, x, y + 1.3, z, ry);
+  poner(plano(2.3, 2.45, 2.3, 2.45), M.oxido, x + Math.sin(ry) * 3.06, y + 1.3, z + Math.cos(ry) * 3.06, ry);
+  if (y === 0) { const cs = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)), hx = 1.22 * cs + 3.05 * sn, hz = 1.22 * sn + 3.05 * cs; agregarCaja(x - hx, x + hx, z - hz, z + hz, 2.6); MAPA2D.push([x - hx, z - hz, x + hx, z + hz, 2]); }
+  else { for (const c of cajasCerca(x, z, 1)) if (c.x0 <= x && c.x1 >= x && c.z0 <= z && c.z1 >= z && c.y1 >= 2.5 && c.y1 < 3) c.y1 = y + 2.6; }
+}
+function torreVigia(x, z, mat = M.madera) {
+  for (const [a, b] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) poner(new THREE.CylinderGeometry(0.12, 0.15, 7, 6), mat, x + a, 3.5, z + b, 0, 1, 1, 1, a * 0.04, -b * 0.04);
+  poner(cajaUV(3.4, 0.2, 3.4, 2), mat, x, 7, z); poner(cajaUV(3.4, 1.0, 0.1, 2), mat, x, 7.6, z + 1.65); poner(cajaUV(3.4, 1.0, 0.1, 2), mat, x, 7.6, z - 1.65);
+  poner(cajaUV(0.1, 1.0, 3.4, 2), mat, x + 1.65, 7.6, z); poner(cajaUV(0.1, 1.0, 3.4, 2), mat, x - 1.65, 7.6, z);
+  const tch = new THREE.ConeGeometry(2.7, 1.3, 4); tch.rotateY(Math.PI / 4); poner(tch, mat === M.madera ? M.lona : M.lamina, x, 9.4, z);
+  for (const [a, b] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) agregarCaja(x + a - 0.15, x + a + 0.15, z + b - 0.15, z + b + 0.15, 7);
+  MAPA2D.push([x - 1.7, z - 1.7, x + 1.7, z + 1.7, 3]);
+}
+function cerca(x0, z0, x1, z1, h = 2.6) {   // malla ciclón con postes
+  const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0);
+  poner(plano(L, h, 2.5, 2.5), M.malla, (x0 + x1) / 2, h / 2, (z0 + z1) / 2, ry + Math.PI / 2);
+  for (let k = 0; k <= L / 3; k++) { const t = k * 3 / L; poner(new THREE.CylinderGeometry(0.04, 0.04, h + 0.3, 6), M.poste, lerp(x0, x1, t), (h + 0.3) / 2, lerp(z0, z1, t)); }
+  agregarCaja(Math.min(x0, x1) - 0.1, Math.max(x0, x1) + 0.1, Math.min(z0, z1) - 0.1, Math.max(z0, z1) + 0.1, h).bajo = true;   // las balas pasan la malla
+}
+function carpa(x, z, ry = 0) {
+  const g = new THREE.CylinderGeometry(2.2, 2.2, 5, 3, 1, true); g.rotateZ(Math.PI / 2);
+  poner(g, M.lona, x, 1.1, z, ry);
+  const cs = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)), hx = 2.5 * cs + 1.9 * sn, hz = 2.5 * sn + 1.9 * cs;
+  agregarCaja(x - hx, x + hx, z - hz, z + hz, 2.2); MAPA2D.push([x - hx, z - hz, x + hx, z + hz, 3]);
+}
+function roca(x, z, s = 1) { poner(new THREE.DodecahedronGeometry(1, 0), M.roca, x, s * 0.3, z, rr(0, 6), s * rr(1, 1.8), s * rr(0.7, 1.2), s * rr(1, 1.8)); agregarCaja(x - s * 1.2, x + s * 1.2, z - s * 1.2, z + s * 1.2, s); }
+/* ---------- desierto */
+function casaAdobe(cx, cz, w, d, pisos = 1, ruina = false) {
+  const h = pisos * 3.5;
+  poner(plano(w, h, 4, 3.5), M.adobe, cx, h / 2, cz + d / 2, 0); poner(plano(w, h, 4, 3.5), M.adobe, cx, h / 2, cz - d / 2, Math.PI);
+  poner(plano(d, h, 4, 3.5), M.adobe, cx + w / 2, h / 2, cz, Math.PI / 2); poner(plano(d, h, 4, 3.5), M.adobe, cx - w / 2, h / 2, cz, -Math.PI / 2);
+  poner(plano(w, d, 4, 4), M.techoAdobe, cx, h, cz, 0, 1, 1, 1, -Math.PI / 2);
+  // pretil y vigas de madera salientes
+  for (const [a, b, ww, dd] of [[0, d / 2, w, 0.3], [0, -d / 2, w, 0.3], [w / 2, 0, 0.3, d], [-w / 2, 0, 0.3, d]]) poner(cajaUV(ww + 0.1, ruina ? rr(0.2, 0.7) : 0.7, dd + 0.1, 3.5), M.adobe, cx + a, h + 0.35, cz + b);
+  for (let k = 0; k < w / 1.3; k++) poner(new THREE.CylinderGeometry(0.08, 0.08, 0.6, 5), M.troncoS, cx - w / 2 + 0.6 + k * 1.3, h - 0.3, cz + d / 2 + 0.25, 0, 1, 1, 1, Math.PI / 2);
+  poner(plano(1.3, 2.2, 1.3, 2.2), M.oscuro, cx + rr(-w / 4, w / 4), 1.1, cz + d / 2 + 0.02, 0);   // puerta
+  if (R() < 0.12 && !ruina) { poner(new THREE.SphereGeometry(Math.min(w, d) * 0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.techoAdobe, cx, h, cz); }
+  if (ruina) for (let k = 0; k < 4; k++) escombros(cx + rr(-w / 2 - 2, w / 2 + 2), cz + (R() < 0.5 ? -1 : 1) * (d / 2 + rr(0.5, 2)));
+  agregarCaja(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, h + 0.7); MAPA2D.push([cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, 1]);
+}
+function palmera(x, z) {
+  const h = rr(6, 9), inc = rr(-0.25, 0.25), segs = 5;
+  for (let k = 0; k < segs; k++) poner(new THREE.CylinderGeometry(0.17, 0.22, h / segs + 0.05, 7), M.troncoS, x + Math.sin(inc) * k * h / segs * 0.6, (k + 0.5) * h / segs, z, 0, 1, 1, 1, 0, -inc * 0.6);
+  const tx = x + Math.sin(inc) * h * 0.6;
+  for (let k = 0; k < 8; k++) { const a = k / 8 * 6.28 + rr(-0.2, 0.2), g = new THREE.PlaneGeometry(0.9, 3.4, 1, 3); g.translate(0, 1.7, 0); poner(g, M.palma, tx, h, z, a, 1, 1, 1, 1.15 + rr(-0.2, 0.25)); }
+  agregarCaja(x - 0.25, x + 0.25, z - 0.25, z + 0.25, h);
+}
+function construirDesierto() {
+  poner(plano(MAPA * 2 + 300, MAPA * 2 + 300, 6, 6), M.arena, 0, -0.02, 0, 0, 1, 1, 1, -Math.PI / 2);
+  // dunas grandes fuera del área de juego (horizonte)
+  const dg = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  for (let k = 0; k < 40; k++) { const a = k / 40 * 6.28, r = rr(270, 360); poner(dg, M.arena, Math.cos(a) * r, -2, Math.sin(a) * r, rr(0, 3), rr(30, 60), rr(8, 22), rr(20, 40)); }
+  // caminos de tierra apisonada
+  for (let k = 0; k <= MAPA * 2 / PASO; k++) { const c = -MAPA + k * PASO; poner(plano(8, MAPA * 2, 8, 8), M.camino, c, 0.01, 0, 0, 1, 1, 1, -Math.PI / 2); poner(plano(8, MAPA * 2, 8, 8), M.camino, 0, 0.012, c, 0, 1, 1, 1, -Math.PI / 2, Math.PI / 2); }
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+    const cx = centroManzana(i), cz = centroManzana(j);
+    if (Math.hypot(cx - BASE.x, cz - BASE.z) < 5 || ZONAS.some(zn => Math.hypot(cx - zn.x, cz - zn.z) < 5)) continue;
+    const q = R();
+    if (q < 0.2) { for (let k = 0; k < 4; k++) palmera(cx + rr(-15, 15), cz + rr(-15, 15)); for (let k = 0; k < 3; k++) roca(cx + rr(-14, 14), cz + rr(-14, 14), rr(0.6, 1.4)); if (R() < 0.5) tanque(cx + rr(-8, 8), cz + rr(-8, 8), rr(0, 6)); }
+    else {
+      const n = 2 + Math.floor(R() * 4);
+      for (let k = 0; k < n; k++) {
+        const w = rr(6, 11), d = rr(6, 10), ox = rr(-BLOQ / 2 + w / 2 + 1, BLOQ / 2 - w / 2 - 1), oz = rr(-BLOQ / 2 + d / 2 + 1, BLOQ / 2 - d / 2 - 1);
+        const cx2 = cx + ox, cz2 = cz + oz;
+        if (CAJAS.some(c => c.y1 > 2 && cx2 + w / 2 + 1 > c.x0 && cx2 - w / 2 - 1 < c.x1 && cz2 + d / 2 + 1 > c.z0 && cz2 - d / 2 - 1 < c.z1)) continue;
+        casaAdobe(cx2, cz2, w, d, R() < 0.25 ? 2 : 1, R() < 0.3);
+      }
+      if (R() < 0.6) muro(cx - 17, cz + rr(-17, 17), cx + rr(-5, 5), cz + rr(-17, 17), 1.9, M.adobe);
+      if (R() < 0.5) palmera(cx + rr(-17, 17), cz + rr(-17, 17));
+      if (R() < 0.5) barril(cx + rr(-15, 15), cz + rr(-15, 15));
+    }
+  }
+  for (let k = 0; k <= 10; k++) for (let sI = 0; sI < 10; sI++) {
+    const c = -MAPA + k * PASO, t = -MAPA + sI * PASO + PASO / 2;
+    for (const [x, z, eje] of [[c, t, 0], [t, c, 1]]) {
+      if (Math.hypot(x - BASE.x, z - BASE.z) < 26) continue;
+      const q = R();
+      if (q < 0.18) carroQuemado(eje ? x + rr(-12, 12) : x + rr(-2, 2), eje ? z + rr(-2, 2) : z + rr(-12, 12), (eje ? Math.PI / 2 : 0) + rr(-0.6, 0.6));
+      else if (q < 0.26) tanque(x + rr(-3, 3), z + rr(-3, 3), (eje ? Math.PI / 2 : 0) + rr(-0.5, 0.5));
+      else if (q < 0.36) { sacos(x, z, eje ? 0 : Math.PI / 2, 4, 3); alambrada(x + (eje ? 0 : 3), z + (eje ? 3 : 0), eje ? Math.PI / 2 : 0, 5); }
+      else if (q < 0.44) crater(x + rr(-3, 3), z + rr(-3, 3), rr(1.8, 3));
+    }
+  }
+  construirZonas();
+}
+/* ---------- selva */
+const RIO = z => -70 + Math.sin(z / 55) * 35 + Math.sin(z / 23) * 8;
+function choza(x, z, ry = 0) {   // choza de madera sobre pilotes
+  for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) poner(new THREE.CylinderGeometry(0.12, 0.14, 1.3, 6), M.troncoS, x + a, 0.65, z + b);
+  poner(cajaUV(4.6, 0.15, 4.6, 2), M.madera, x, 1.3, z);
+  poner(cajaUV(4.4, 2.2, 4.4, 1.2), M.madera, x, 2.5, z, ry);
+  poner(plano(1, 1.8, 1, 1.8), M.oscuro, x + Math.sin(ry) * 2.22, 2.3, z + Math.cos(ry) * 2.22, ry);
+  const t = new THREE.ConeGeometry(3.6, 2.2, 4); t.rotateY(Math.PI / 4); poner(t, M.palma, x, 4.7, z, ry);
+  agregarCaja(x - 2.3, x + 2.3, z - 2.3, z + 2.3, 3.6); MAPA2D.push([x - 2.3, z - 2.3, x + 2.3, z + 2.3, 3]);
+}
+function arbolSelva(x, z) {
+  const h = rr(9, 16), s = rr(0.8, 1.3);
+  instancia("tronco", GEO_TRONCO, M.troncoS, x, 0, z, rr(0, 6), s, h, s);
+  const k = Math.floor(R() * 2);
+  for (let j = 0; j < 4; j++) { const sc = rr(5, 8.5); instancia("copa" + ((j + k) % 2), GEO_COPA, (j + k) % 2 ? M.hojaS : M.hojaS2, x + rr(-2, 2), h - rr(0, 3.5), z + rr(-2, 2), rr(0, 6), sc, sc * rr(0.55, 0.8), sc); }
+  if (R() < 0.6) { const sc = rr(3, 5); instancia("copa0", GEO_COPA, M.hojaS2, x + rr(-1, 1), h * rr(0.45, 0.65), z + rr(-1, 1), rr(0, 6), sc, sc * 0.6, sc); }
+  agregarCaja(x - 0.4 * s, x + 0.4 * s, z - 0.4 * s, z + 0.4 * s, h);
+}
+const GEO_TRONCO = (() => { const g = new THREE.CylinderGeometry(0.28, 0.45, 1, 7); g.translate(0, 0.5, 0); return g; })();
+const cruzado = (n, horiz) => { const gs = []; for (let k = 0; k < n; k++) { const g = new THREE.PlaneGeometry(1, 1); g.rotateY(k / n * Math.PI); gs.push(g); } if (horiz) for (const y of [-0.15, 0.2]) { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.random() * 3); g.translate(0, y, 0); gs.push(g); } return mergeGeometries(gs); };
+const GEO_COPA = cruzado(3, true);
+const GEO_MATA = (() => { const g = cruzado(3, false); g.translate(0, 0.5, 0); return g; })();
+function construirSelva() {
+  poner(plano(MAPA * 2 + 300, MAPA * 2 + 300, 6, 6), M.pasto, 0, -0.02, 0, 0, 1, 1, 1, -Math.PI / 2);
+  // río serpenteante con orillas de barro
+  for (let z = -MAPA - 40; z < MAPA + 40; z += 6) {
+    const x0 = RIO(z), x1 = RIO(z + 6), L = Math.hypot(x1 - x0, 6), ry = Math.atan2(x1 - x0, 6);
+    poner(plano(24, L + 0.6, 6, 6), M.barro, (x0 + x1) / 2, 0.01, z + 3, ry, 1, 1, 1, -Math.PI / 2);
+    poner(plano(14, L + 0.6, 8, 8), M.agua, (x0 + x1) / 2, 0.05, z + 3, ry, 1, 1, 1, -Math.PI / 2);
+    MAPA2D.push([(x0 + x1) / 2 - 7, z, (x0 + x1) / 2 + 7, z + 6, 4]);
+  }
+  // puentes de madera
+  for (const z of [-150, -20, 110]) { const x = RIO(z); poner(cajaUV(18, 0.25, 3.2, 1.2), M.madera, x, 0.35, z); for (const b of [-1.5, 1.5]) poner(cajaUV(18, 0.1, 0.1, 1), M.madera, x, 1.2, z + b); }
+  // árboles, matas y rocas
+  const libre = (x, z, m) => Math.abs(x - RIO(z)) > 11 && Math.hypot(x - BASE.x, z - BASE.z) > 30 && ZONAS.every(zn => Math.hypot(x - zn.x, z - zn.z) > 26) && Math.abs(x) < MAPA - 3 && Math.abs(z) < MAPA - 3 && (m || !CAMPOS.some(c => Math.hypot(x - c.x, z - c.z) < 14));
+  const CAMPOS = [];
+  for (let k = 0; k < 7; k++) { let x, z; do { x = rr(-210, 210); z = rr(-210, 210); } while (!libre(x, z, true)); CAMPOS.push({x, z}); }
+  for (let k = 0; k < 900; k++) { const x = rr(-MAPA, MAPA), z = rr(-MAPA, MAPA); if (libre(x, z)) arbolSelva(x, z); }
+  for (let k = 0; k < 2600; k++) { const x = rr(-MAPA, MAPA), z = rr(-MAPA, MAPA); if (Math.abs(x - RIO(z)) > 9 && Math.hypot(x - BASE.x, z - BASE.z) > 16) { const sc = rr(1.2, 2.6); instancia("mata", GEO_MATA, M.mata, x, -0.1, z, rr(0, 6), sc, sc * rr(0.6, 1), sc, false); } }
+  for (let k = 0; k < 60; k++) { const x = rr(-MAPA, MAPA), z = rr(-MAPA, MAPA); if (libre(x, z)) roca(x, z, rr(0.8, 2.2)); }
+  // árboles altos en el horizonte (fuera del área)
+  for (let k = 0; k < 220; k++) { const a = R() * 6.28, r = rr(MAPA + 5, MAPA + 90); arbolSelva(Math.cos(a) * r, Math.sin(a) * r); }
+  // campamentos enemigos
+  for (const c of CAMPOS) { choza(c.x + 4, c.z, rr(0, 6)); carpa(c.x - 5, c.z + 3, rr(0, 3)); sacos(c.x, c.z - 7, 0, 4, 3); caja(c.x - 3, c.z - 3); barril(c.x + 1, c.z + 6); if (R() < 0.5) torreVigia(c.x - 8, c.z - 8); }
+  construirZonas();
+}
+/* ---------- base militar */
+function hangar(x, z, w, d, ry = 0) {
+  const h = 9, g = new THREE.Group();
+  const c = (geo, mat, px, py, pz, rx = 0, rry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, rry, 0); g.add(m); };
+  c(cajaUV(0.3, h, d, 3), M.lamina, w / 2, h / 2, 0); c(cajaUV(0.3, h, d, 3), M.lamina, -w / 2, h / 2, 0);
+  c(cajaUV(w, h, 0.3, 3), M.lamina, 0, h / 2, -d / 2);
+  const techo = new THREE.CylinderGeometry(w / 2, w / 2, d, 20, 1, true, Math.PI / 2, Math.PI); techo.rotateX(Math.PI / 2);
+  c(techo, M.lamina, 0, h - 0.3, 0, 0, 0); g.children[g.children.length - 1].scale.y = 0.35;
+  c(plano(w - 6, h - 1, w - 6, h - 1), M.oscuro, 0, (h - 1) / 2, d / 2 + 0.01);
+  c(cajaUV(3, h, 0.3, 3), M.lamina, w / 2 - 1.5, h / 2, d / 2); c(cajaUV(3, h, 0.3, 3), M.lamina, -w / 2 + 1.5, h / 2, d / 2);
+  g.position.set(x, 0, z); g.rotation.y = ry; g.updateMatrixWorld(true);
+  g.traverse(o => { if (o.isMesh) poner(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material, 0, 0, 0); });
+  // colisiones de las paredes (el interior se puede recorrer)
+  const pts = [[w / 2, 0, 0.3, d], [-w / 2, 0, 0.3, d], [0, -d / 2, w, 0.3], [w / 2 - 1.5, d / 2, 3, 0.3], [-w / 2 + 1.5, d / 2, 3, 0.3]];
+  for (const [a, b, ww, dd] of pts) { const cs = Math.cos(ry), sn = Math.sin(ry), px = x + a * cs + b * sn, pz = z - a * sn + b * cs, cw = Math.abs(ww * cs) + Math.abs(dd * sn), cd = Math.abs(ww * sn) + Math.abs(dd * cs); agregarCaja(px - cw / 2, px + cw / 2, pz - cd / 2, pz + cd / 2, h); MAPA2D.push([px - cw / 2, pz - cd / 2, px + cw / 2, pz + cd / 2, 1]); }
+}
+function tanqueComb(x, z) { poner(new THREE.CylinderGeometry(3, 3, 6, 20), M.lamina, x, 3, z); poner(new THREE.CylinderGeometry(3.05, 3.05, 0.3, 20), M.cont3, x, 6, z); agregarCaja(x - 3, x + 3, z - 3, z + 3, 6); MAPA2D.push([x - 3, z - 3, x + 3, z + 3, 1]); }
+function construirBaseMilitar() {
+  poner(plano(MAPA * 2 + 300, MAPA * 2 + 300, 4, 4), M.acera, 0, -0.02, 0, 0, 1, 1, 1, -Math.PI / 2);
+  // pista de aterrizaje y calles
+  poner(plano(30, MAPA * 2, 10, 10), M.calle, 0, 0.01, 120, 0, 1, 1, 1, -Math.PI / 2, Math.PI / 2);
+  MAPA2D.push([-MAPA, 105, MAPA, 135, 5]);
+  for (const c of [-144, -48, 48, 144]) { poner(plano(ANCHO_CALLE, MAPA * 2, 10, 10), M.calle, c, 0.008, 0, 0, 1, 1, 1, -Math.PI / 2); poner(plano(ANCHO_CALLE, MAPA * 2, 10, 10), M.calle, 0, 0.009, c === 144 ? 72 : c, 0, 1, 1, 1, -Math.PI / 2, Math.PI / 2); }
+  // hangares al lado de la pista
+  for (const x of [-200, -150, -100, 60, 110, 200]) hangar(x, 160, 22, 26, Math.PI);
+  // cuarteles y oficinas
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+    const cx = centroManzana(i), cz = centroManzana(j);
+    if (cz > 90 || Math.hypot(cx - BASE.x, cz - BASE.z) < 5 || ZONAS.some(zn => Math.hypot(cx - zn.x, cz - zn.z) < 5)) continue;
+    const q = R();
+    if (q < 0.35) { edificio(cx - 7, cz, 10, 24, 1 + Math.floor(R() * 2), R() < 0.2, false); edificio(cx + 8, cz, 10, 24, 1, R() < 0.2, false); }
+    else if (q < 0.6) { for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) { const x = cx - 8 + a * 8, z = cz - 5 + b * 10; contenedor(x, z, 0); if (R() < 0.4) contenedor(x, z, 0, 2.6); } }
+    else if (q < 0.72) { tanqueComb(cx - 7, cz - 7); tanqueComb(cx + 7, cz + 7); cerca(cx - 15, cz - 15, cx + 15, cz - 15); }
+    else if (q < 0.86) { for (let k = 0; k < 3; k++) tanque(cx - 10 + k * 10, cz + rr(-4, 4), rr(-0.2, 0.2), R() < 0.4); }
+    else { carpa(cx - 6, cz - 5); carpa(cx + 6, cz + 4, 1.5); sacos(cx, cz + 12, 0, 6, 3); caja(cx + 3, cz - 8); }
+  }
+  // perímetro: cerca, torres y alambre
+  for (let k = -MAPA + 10; k < MAPA - 10; k += 40) { torreVigia(k, -MAPA + 8, M.conc); torreVigia(-MAPA + 8, k, M.conc); }
+  for (let k = 0; k < 14; k++) alambrada(rr(-200, 200), rr(-200, 80), R() < 0.5 ? 0 : Math.PI / 2, 6);
+  for (let k = 0; k < 10; k++) { barrera(rr(-200, 200), rr(-200, 200), rr(0, 3)); }
+  construirZonas();
+}
+/* ---------- zonas de misión (adaptadas a cada mapa) */
+function construirZonas() {
+  construirBase();
+  const z0 = ZONAS[0], z1 = ZONAS[1];
+  if (MAPA_ID === "desierto") {
+    const mats = [M.toldo1, M.toldo2, M.toldo3];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) puesto(z0.x - 7 + i * 7, z0.z - 7 + j * 7, mats[(i + j) % 3]);
+    casaAdobe(z0.x - 15, z0.z + 13, 8, 7, 2); casaAdobe(z0.x + 15, z0.z - 13, 9, 7, 1, true); palmera(z0.x + 14, z0.z + 14); tanque(z0.x - 14, z0.z - 14, 0.7);
+    // fuerte de adobe para el rehén
+    muro(z1.x - 16, z1.z - 16, z1.x + 16, z1.z - 16, 3.2, M.adobe); muro(z1.x - 16, z1.z - 16, z1.x - 16, z1.z + 16, 3.2, M.adobe); muro(z1.x + 16, z1.z - 16, z1.x + 16, z1.z + 16, 3.2, M.adobe);
+    muro(z1.x - 16, z1.z + 16, z1.x - 4, z1.z + 16, 3.2, M.adobe); muro(z1.x + 4, z1.z + 16, z1.x + 16, z1.z + 16, 3.2, M.adobe);
+    casaAdobe(z1.x - 6, z1.z - 8, 12, 9, 2); casaAdobe(z1.x + 9, z1.z - 9, 7, 7, 1, true); torreVigia(z1.x + 13, z1.z + 13);
+  } else if (MAPA_ID === "selva") {
+    choza(z0.x - 8, z0.z - 6); choza(z0.x + 8, z0.z + 6, 2); carpa(z0.x + 9, z0.z - 8); carpa(z0.x - 9, z0.z + 8, 1.4); torreVigia(z0.x, z0.z - 14);
+    sacos(z0.x, z0.z + 3, 0, 4, 3); caja(z0.x + 2, z0.z - 2); barril(z0.x - 3, z0.z + 1);
+    for (let k = -16; k <= 16; k += 1.2) for (const [a, b] of [[k, -16], [-16, k], [16, k]]) poner(new THREE.CylinderGeometry(0.16, 0.18, 3.4, 6), M.troncoS, z1.x + a, 1.7, z1.z + b);
+    agregarCaja(z1.x - 16.2, z1.x + 16.2, z1.z - 16.2, z1.z - 15.8, 3.4); agregarCaja(z1.x - 16.2, z1.x - 15.8, z1.z - 16, z1.z + 16, 3.4); agregarCaja(z1.x + 15.8, z1.x + 16.2, z1.z - 16, z1.z + 16, 3.4);
+    choza(z1.x - 6, z1.z - 8); choza(z1.x + 8, z1.z - 8); torreVigia(z1.x + 12, z1.z + 12);
+  } else if (MAPA_ID === "base") {
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 2; b++) { contenedor(z0.x - 12 + a * 8, z0.z - 6 + b * 12, 0); if ((a + b) % 2) contenedor(z0.x - 12 + a * 8, z0.z - 6 + b * 12, 0, 2.6); }
+    tanque(z0.x + 14, z0.z + 14, 0.5, false); barrera(z0.x, z0.z + 18, 0);
+    cerca(z1.x - 16, z1.z - 16, z1.x + 16, z1.z - 16, 3.5); cerca(z1.x - 16, z1.z - 16, z1.x - 16, z1.z + 16, 3.5); cerca(z1.x + 16, z1.z - 16, z1.x + 16, z1.z + 16, 3.5);
+    cerca(z1.x - 16, z1.z + 16, z1.x - 4, z1.z + 16, 3.5); cerca(z1.x + 4, z1.z + 16, z1.x + 16, z1.z + 16, 3.5);
+    edificio(z1.x - 6, z1.z - 8, 14, 9, 2, false, false); torreVigia(z1.x + 13, z1.z + 13, M.conc); torreVigia(z1.x - 13, z1.z + 13, M.conc);
+  }
+  rehenPos = {x: z1.x + 4, z: z1.z + 2};
+  sacos(z1.x + 2, z1.z + 10, 0, 4, 3); sacos(z1.x - 9, z1.z + 6, Math.PI / 2, 3.5, 3); caja(z1.x + 10, z1.z + 5); barril(z1.x - 12, z1.z + 12);
+  construirHelipuerto();
+  for (const s of [-1, 1]) { agregarCaja(-MAPA - 5, MAPA + 5, s * MAPA - 2 + (s > 0 ? 0 : -3), s * MAPA + 2 + (s > 0 ? 3 : 0), 30); agregarCaja(s * MAPA - 2 + (s > 0 ? 0 : -3), s * MAPA + 2 + (s > 0 ? 3 : 0), -MAPA - 5, MAPA + 5, 30); }
+  terminarLotes();
+}
+function construirMundo() {
+  if (MAPA_ID === "desierto") construirDesierto();
+  else if (MAPA_ID === "selva") construirSelva();
+  else if (MAPA_ID === "base") construirBaseMilitar();
+  else construirCiudad();
+}
 function construirCiudad() {
   // suelo, calles, aceras
   poner(plano(MAPA * 2 + 300, MAPA * 2 + 300, 8, 8), M.suelo, 0, -0.02, 0, 0, 1, 1, 1, -Math.PI / 2);
@@ -423,15 +723,15 @@ function construirCiudad() {
       if (R() < 0.45) poste(x + (eje ? rr(-15, 15) : 5.6), z + (eje ? 5.6 : rr(-15, 15)));
     }
   }
+  for (let k = 0; k < 9; k++) { const v = -MAPA + (1 + Math.floor(R() * 9)) * PASO, t = -MAPA + Math.floor(R() * 10) * PASO + PASO / 2; R() < 0.5 ? tanque(v + rr(-2, 2), t, rr(-0.4, 0.4)) : tanque(t, v + rr(-2, 2), Math.PI / 2 + rr(-0.4, 0.4)); }
+  for (let k = 0; k < 40; k++) { const v = -MAPA + Math.floor(R() * 11) * PASO, t = rr(-MAPA + 10, MAPA - 10); R() < 0.5 ? crater(v + rr(-2, 2), t, rr(1.5, 2.8)) : crater(t, v + rr(-2, 2), rr(1.5, 2.8)); }
+  for (let k = 0; k < 16; k++) { const v = -MAPA + (1 + Math.floor(R() * 9)) * PASO, t = -MAPA + Math.floor(R() * 10) * PASO + PASO / 2; if (Math.hypot(v - BASE.x, t - BASE.z) < 30) continue; R() < 0.5 ? (sacos(v, t, 0, 5, 3), alambrada(v, t - 3, Math.PI / 2, 8)) : (sacos(t, v, Math.PI / 2, 5, 3), alambrada(t - 3, v, 0, 8)); }
   for (let k = 0; k < 70; k++) {   // charcos que reflejan el cielo
     const v = -MAPA + Math.floor(R() * 11) * PASO, t = rr(-MAPA + 10, MAPA - 10), g = new THREE.CircleGeometry(1, 18);
     const [x, z] = R() < 0.5 ? [v + rr(-3.5, 3.5), t] : [t, v + rr(-3.5, 3.5)];
     poner(g, M.charco, x, 0.02, z, 0, rr(0.8, 2.2), rr(0.6, 1.4), 1, -Math.PI / 2, rr(0, 3));
   }
-  construirBase(); construirMercado(); construirBodega(); construirHelipuerto();
-  // borde del mapa: muro
-  for (const s of [-1, 1]) { agregarCaja(-MAPA - 5, MAPA + 5, s * MAPA - 2 + (s > 0 ? 0 : -3), s * MAPA + 2 + (s > 0 ? 3 : 0), 30); agregarCaja(s * MAPA - 2 + (s > 0 ? 0 : -3), s * MAPA + 2 + (s > 0 ? 3 : 0), -MAPA - 5, MAPA + 5, 30); }
-  terminarLotes();
+  construirMercado(); construirBodega(); construirZonas();
 }
 let caja_municion = null, bandera = null;
 function construirBase() {
@@ -477,10 +777,8 @@ function construirBodega() {
   muro(x - 16, z + 16, x - 4, z + 16); muro(x + 4, z + 16, x + 16, z + 16);
   edificio(x - 6, z - 7, 14, 10, 2, false, false);
   edificio(x + 9, z - 9, 8, 8, 1, true, true);
-  sacos(x + 2, z + 10, 0, 4, 3); sacos(x - 9, z + 6, Math.PI / 2, 3.5, 3);
-  caja(x + 10, z + 5); caja(x + 11, z + 6.2, 0.8); barril(x - 12, z + 12); barril(x + 12, z + 12);
+  caja(x + 11, z + 6.2, 0.8); barril(x + 12, z + 12);
   carroQuemado(x + 8, z + 26, 1.2);
-  rehenPos = {x: x + 4, z: z + 2};
 }
 let heliPos = null;
 function construirHelipuerto() {
@@ -500,26 +798,69 @@ function construirHelipuerto() {
 /* ============================================================ arma (procedural) */
 const MAT_ARMA = new THREE.MeshStandardMaterial({map: T.metal, color: 0x1c1c1b, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.35});
 const MAT_ARMA2 = new THREE.MeshStandardMaterial({color: 0x3a372f, roughness: 0.85, metalness: 0.1, envMapIntensity: 0.4});
-function crearRifle() {   // mira hacia +Z, empuñadura en el origen
+const MAT_MADERA_ARMA = new THREE.MeshStandardMaterial({map: T.madera, color: 0x7a5a3a, roughness: 0.7});
+const MAT_VERDE_ARMA = new THREE.MeshStandardMaterial({color: 0x3d4a2c, roughness: 0.75, metalness: 0.2});
+// cad: segundos entre tiros · dmg: daño · mag: cargador · res: reserva · disp: dispersión (cadera / mira) · zoom: campo de visión al apuntar
+const ARMAS = [
+  {id: "rifle", n: "Rifle de asalto", cad: 0.1, auto: 1, dmg: [28, 36], cab: 100, mag: 30, res: 240, disp: 0.022, dispA: 0.004, rec: 0.011, zoom: 42, recT: 2.1, ads: 0.128, son: [3200, 0.22, 0.55]},
+  {id: "subfusil", n: "Subfusil", cad: 0.062, auto: 1, dmg: [17, 23], cab: 60, mag: 35, res: 280, disp: 0.03, dispA: 0.008, rec: 0.006, zoom: 50, recT: 1.7, ads: 0.115, son: [4400, 0.14, 0.42]},
+  {id: "escopeta", n: "Escopeta", cad: 0.85, auto: 0, dmg: [13, 17], cab: 22, mag: 7, res: 56, perd: 9, rango: 45, disp: 0.075, dispA: 0.055, rec: 0.05, zoom: 55, recT: 2.6, ads: 0.085, son: [1700, 0.45, 0.85]},
+  {id: "francotirador", n: "Francotirador", cad: 1.25, auto: 0, dmg: [92, 110], cab: 250, mag: 5, res: 40, rango: 450, disp: 0.07, dispA: 0, rec: 0.05, zoom: 13, mira: 1, recT: 2.8, ads: 0.14, son: [2500, 0.65, 0.9]},
+  {id: "pistola", n: "Pistola", cad: 0.15, auto: 0, dmg: [24, 30], cab: 90, mag: 12, res: 96, disp: 0.018, dispA: 0.006, rec: 0.02, zoom: 55, recT: 1.4, ads: 0.075, son: [3900, 0.15, 0.45]},
+  {id: "ametralladora", n: "Ametralladora", cad: 0.075, auto: 1, dmg: [30, 38], cab: 100, mag: 100, res: 300, disp: 0.034, dispA: 0.012, rec: 0.009, zoom: 45, recT: 3.8, lento: 0.75, ads: 0.13, son: [2400, 0.26, 0.62]},
+  {id: "lanzagranadas", n: "Lanzagranadas", cad: 0.9, auto: 0, proy: "lanza", mag: 1, res: 12, rec: 0.06, zoom: 50, recT: 1.8, ads: 0.11, son: [500, 0.35, 0.7]},
+  {id: "granada", n: "Granadas", cad: 0.9, auto: 0, proy: "granada", mag: 1, res: 6, rec: 0, zoom: 70, recT: 0.5, ads: 0.05, son: null},
+];
+const ARMA = Object.fromEntries(ARMAS.map(a => [a.id, a]));
+function crearArma(id = "rifle") {   // mira hacia +Z, empuñadura en el origen
   const g = new THREE.Group();
   const p = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
-  p(new THREE.BoxGeometry(0.06, 0.09, 0.42), MAT_ARMA, 0, 0.04, 0.12);                 // cajón de mecanismos
-  p(new THREE.BoxGeometry(0.07, 0.07, 0.3), MAT_ARMA2, 0, 0.045, 0.45);                // guardamanos
-  p(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), MAT_ARMA, 0, 0.05, 0.72, Math.PI / 2);  // cañón
-  p(new THREE.CylinderGeometry(0.02, 0.02, 0.07, 8), MAT_ARMA, 0, 0.05, 0.89, Math.PI / 2);    // bocacha
-  p(new THREE.BoxGeometry(0.045, 0.16, 0.08), MAT_ARMA, 0, -0.07, 0.22, -0.25);        // cargador
-  p(new THREE.BoxGeometry(0.04, 0.12, 0.05), MAT_ARMA2, 0, -0.06, 0.0, 0.3);           // empuñadura
-  p(new THREE.BoxGeometry(0.05, 0.1, 0.28), MAT_ARMA2, 0, 0.0, -0.2);                  // culata
-  p(new THREE.BoxGeometry(0.025, 0.02, 0.36), MAT_ARMA, 0, 0.095, 0.2);                // riel
-  g.userData.mira = p(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 10), MAT_ARMA, 0, 0.125, 0.14, Math.PI / 2); // mira
-  for (let k = 0; k < 6; k++) p(new THREE.BoxGeometry(0.075, 0.012, 0.025), MAT_ARMA, 0, 0.082, 0.33 + k * 0.045);   // ranuras del guardamanos
-  p(new THREE.BoxGeometry(0.008, 0.04, 0.05), MAT_ARMA, 0.034, 0.04, 0.06);            // expulsión
-  p(new THREE.BoxGeometry(0.03, 0.025, 0.04), MAT_ARMA, 0, 0.11, 0.58);               // mira delantera
-  p(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 8), MAT_ARMA2, 0, -0.035, 0.38, Math.PI / 2 - 0.4); // empuñadura delantera
-  p(new THREE.BoxGeometry(0.052, 0.035, 0.1), MAT_ARMA2, 0, -0.045, -0.33);             // cantonera
-  const boca = new THREE.Object3D(); boca.position.set(0, 0.05, 0.93); g.add(boca); g.userData.boca = boca;
+  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), C = (r, l, n = 8) => new THREE.CylinderGeometry(r, r, l, n);
+  let boca = 0.93, bocaY = 0.05;
+  if (id === "rifle") {
+    p(B(0.06, 0.09, 0.42), MAT_ARMA, 0, 0.04, 0.12); p(B(0.07, 0.07, 0.3), MAT_ARMA2, 0, 0.045, 0.45);
+    p(C(0.012, 0.32), MAT_ARMA, 0, 0.05, 0.72, Math.PI / 2); p(C(0.02, 0.07), MAT_ARMA, 0, 0.05, 0.89, Math.PI / 2);
+    p(B(0.045, 0.16, 0.08), MAT_ARMA, 0, -0.07, 0.22, -0.25); p(B(0.04, 0.12, 0.05), MAT_ARMA2, 0, -0.06, 0.0, 0.3);
+    p(B(0.05, 0.1, 0.28), MAT_ARMA2, 0, 0.0, -0.2); p(B(0.025, 0.02, 0.36), MAT_ARMA, 0, 0.095, 0.2);
+    g.userData.mira = p(C(0.022, 0.13, 10), MAT_ARMA, 0, 0.125, 0.14, Math.PI / 2);
+    for (let k = 0; k < 6; k++) p(B(0.075, 0.012, 0.025), MAT_ARMA, 0, 0.082, 0.33 + k * 0.045);
+    p(B(0.03, 0.025, 0.04), MAT_ARMA, 0, 0.11, 0.58); p(C(0.014, 0.05), MAT_ARMA2, 0, -0.035, 0.38, Math.PI / 2 - 0.4); p(B(0.052, 0.035, 0.1), MAT_ARMA2, 0, -0.045, -0.33);
+  } else if (id === "subfusil") {
+    p(B(0.055, 0.085, 0.3), MAT_ARMA, 0, 0.04, 0.1); p(C(0.026, 0.22, 10), MAT_ARMA, 0, 0.045, 0.38, Math.PI / 2);   // silenciador
+    p(B(0.035, 0.2, 0.05), MAT_ARMA, 0, -0.09, 0.17, -0.12); p(B(0.04, 0.11, 0.05), MAT_ARMA2, 0, -0.055, 0.0, 0.3);
+    p(B(0.012, 0.05, 0.22), MAT_ARMA, 0.02, 0.03, -0.14); p(B(0.012, 0.05, 0.22), MAT_ARMA, -0.02, 0.03, -0.14); p(B(0.05, 0.07, 0.02), MAT_ARMA, 0, 0.03, -0.25);
+    g.userData.mira = p(B(0.03, 0.04, 0.05), MAT_ARMA, 0, 0.11, 0.08); boca = 0.5; bocaY = 0.045;
+  } else if (id === "escopeta") {
+    p(B(0.055, 0.08, 0.3), MAT_ARMA, 0, 0.03, 0.08); p(C(0.016, 0.6), MAT_ARMA, 0, 0.055, 0.5, Math.PI / 2); p(C(0.014, 0.5), MAT_ARMA, 0, 0.018, 0.45, Math.PI / 2);
+    p(C(0.024, 0.16, 10), MAT_MADERA_ARMA, 0, 0.018, 0.4, Math.PI / 2);   // corredera
+    p(B(0.045, 0.11, 0.06), MAT_MADERA_ARMA, 0, -0.05, -0.02, 0.35); p(B(0.05, 0.11, 0.32), MAT_MADERA_ARMA, 0, -0.01, -0.24, 0.08);
+    g.userData.mira = p(B(0.01, 0.015, 0.01), MAT_ARMA, 0, 0.075, 0.78); boca = 0.81; bocaY = 0.055;
+  } else if (id === "francotirador") {
+    p(B(0.06, 0.08, 0.38), MAT_VERDE_ARMA, 0, 0.03, 0.1); p(C(0.014, 0.62), MAT_ARMA, 0, 0.05, 0.6, Math.PI / 2); p(C(0.024, 0.08), MAT_ARMA, 0, 0.05, 0.93, Math.PI / 2);
+    g.userData.mira = p(C(0.03, 0.32, 12), MAT_ARMA, 0, 0.125, 0.1, Math.PI / 2); p(C(0.038, 0.06, 12), MAT_ARMA, 0, 0.125, 0.27, Math.PI / 2); p(C(0.034, 0.05, 12), MAT_ARMA, 0, 0.125, -0.06, Math.PI / 2);
+    p(B(0.04, 0.1, 0.06), MAT_ARMA, 0, -0.07, 0.12); p(B(0.06, 0.13, 0.38), MAT_VERDE_ARMA, 0, -0.02, -0.25); p(C(0.012, 0.06), MAT_ARMA, 0.045, 0.06, 0.02, 0);
+    for (const sx of [-1, 1]) { const b = p(C(0.008, 0.22), MAT_ARMA, sx * 0.04, -0.06, 0.62); b.rotation.z = sx * 0.4; }
+    boca = 0.97;
+  } else if (id === "pistola") {
+    p(B(0.032, 0.04, 0.2), MAT_ARMA, 0, 0.05, 0.08); p(B(0.03, 0.03, 0.18), MAT_ARMA2, 0, 0.018, 0.07);
+    p(B(0.03, 0.12, 0.05), MAT_ARMA2, 0, -0.04, -0.005, 0.25); g.userData.mira = p(B(0.008, 0.01, 0.01), MAT_ARMA, 0, 0.075, 0.17); boca = 0.19; bocaY = 0.055;
+  } else if (id === "ametralladora") {
+    p(B(0.08, 0.11, 0.45), MAT_ARMA, 0, 0.04, 0.1); p(C(0.016, 0.5), MAT_ARMA, 0, 0.05, 0.55, Math.PI / 2); p(C(0.028, 0.3, 10), MAT_ARMA2, 0, 0.05, 0.45, Math.PI / 2);
+    p(B(0.11, 0.12, 0.14), MAT_VERDE_ARMA, -0.06, -0.06, 0.12); p(B(0.04, 0.12, 0.05), MAT_ARMA2, 0, -0.07, -0.02, 0.3); p(B(0.06, 0.12, 0.28), MAT_ARMA2, 0, 0.0, -0.25);
+    p(B(0.02, 0.05, 0.16), MAT_ARMA, 0, 0.12, 0.12); g.userData.mira = p(B(0.03, 0.03, 0.06), MAT_ARMA, 0, 0.11, 0.0);
+    for (const sx of [-1, 1]) { const b = p(C(0.009, 0.26), MAT_ARMA, sx * 0.05, -0.07, 0.7); b.rotation.z = sx * 0.35; }
+    boca = 0.81;
+  } else if (id === "lanzagranadas") {
+    p(C(0.045, 0.62, 14), MAT_VERDE_ARMA, 0, 0.06, 0.2, Math.PI / 2); p(C(0.052, 0.06, 14), MAT_ARMA, 0, 0.06, 0.5, Math.PI / 2);
+    p(B(0.04, 0.12, 0.05), MAT_ARMA2, 0, -0.04, 0.0, 0.3); p(B(0.04, 0.1, 0.05), MAT_ARMA2, 0, -0.03, 0.26, 0.2); p(B(0.05, 0.08, 0.2), MAT_ARMA2, 0, 0.02, -0.2);
+    g.userData.mira = p(B(0.02, 0.05, 0.03), MAT_ARMA, 0, 0.12, 0.12); boca = 0.53; bocaY = 0.06;
+  } else {   // granada en la mano
+    g.userData.mira = p(new THREE.SphereGeometry(0.04, 10, 8), MAT_VERDE_ARMA, 0, 0.02, 0.05); p(C(0.012, 0.04), MAT_ARMA, 0, 0.07, 0.05); boca = 0.06; bocaY = 0.02;
+  }
+  const b = new THREE.Object3D(); b.position.set(0, bocaY, boca); g.add(b); g.userData.boca = b;
   return g;
 }
+const crearRifle = () => crearArma("rifle");
 // destello del disparo
 const texDestello = (() => {
   const cv = document.createElement("canvas"); cv.width = cv.height = 64; const c = cv.getContext("2d");
@@ -588,6 +929,11 @@ class Personaje {
     b.updateMatrixWorld(true);
   }
   bocaMundo(v) { return this.rifle.userData.boca.getWorldPosition(v); }
+  ponerArma(id) {
+    if (!this.conArma) return;
+    this.raiz.remove(this.rifle); this.rifle = crearArma(id); this.raiz.add(this.rifle);
+    this.rifle.userData.boca.add(this.destello);
+  }
 }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -679,13 +1025,19 @@ function iniciarAudio() {
     const g = AC.createGain(); g.gain.value = 0.05; v.connect(f).connect(g).connect(mezcla); v.start();
   } catch (e) { AC = null; }
 }
-function sonido(tipo, dist = 0) {
+function sonido(tipo, dist = 0, extra = null) {
   if (!AC || AJ.sonido !== "1") return;
   const t = AC.currentTime, vol = clamp(1 - dist / 140, 0.04, 1);
   const g = AC.createGain(); g.connect(mezcla);
-  if (tipo === "disparo") {
-    const s = AC.createBufferSource(); s.buffer = ruidoB; const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = dist > 5 ? 1400 - Math.min(dist, 100) * 9 : 3200;
-    s.connect(f).connect(g); g.gain.setValueAtTime(0.55 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + (dist > 5 ? 0.35 : 0.22)); s.start(t, Math.random() * 0.5); s.stop(t + 0.4);
+  if (tipo === "explosion") {
+    const s = AC.createBufferSource(); s.buffer = ruidoB; const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 500;
+    s.connect(f).connect(g); g.gain.setValueAtTime(0.9 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.4); s.start(t); s.stop(t + 1.5);
+    const o = AC.createOscillator(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(25, t + 0.6);
+    const g2 = AC.createGain(); g2.gain.setValueAtTime(0.9 * vol, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.7); o.connect(g2).connect(mezcla); o.start(t); o.stop(t + 0.75);
+  } else if (tipo === "disparo") {
+    const [fr, du, vo] = extra || [3200, 0.22, 0.55];
+    const s = AC.createBufferSource(); s.buffer = ruidoB; const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = dist > 5 ? 1400 - Math.min(dist, 100) * 9 : fr;
+    s.connect(f).connect(g); g.gain.setValueAtTime(vo * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + (dist > 5 ? 0.35 : du)); s.start(t, Math.random() * 0.5); s.stop(t + du + 0.2);
     const o = AC.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
     const g2 = AC.createGain(); g2.gain.setValueAtTime(0.5 * vol, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.14); o.connect(g2).connect(mezcla); o.start(t); o.stop(t + 0.15);
   } else if (tipo === "click" || tipo === "recarga") {
@@ -718,23 +1070,43 @@ function sonidoHeli(on, vol = 0.3) {
 const J = {
   pos: new THREE.Vector3(BASE.x, 0, BASE.z + 3), vy: 0, yaw: Math.PI, pitch: 0, vida: 100, tHerido: 9,
   cargador: 30, reserva: 210, recargando: 0, tDisparo: 0, apuntando: false, agachado: false, vel: 0, enSuelo: true,
-  retroceso: 0, cam: AJ.cam, pj: null, muerto: false, bajas: 0, disparos: 0, aciertos: 0,
+  retroceso: 0, cam: AJ.cam, pj: null, muerto: false, bajas: 0, disparos: 0, aciertos: 0, armaI: 0, mun: {}, temblor: 0, soltoGatillo: true,
 };
+const armaAct = () => ARMAS[J.armaI];
+function llenarMunicion() { for (const a of ARMAS) J.mun[a.id] = {c: a.mag, r: a.res}; }
+llenarMunicion();
+const INFINITA = () => AJ.infinita === "1", SIN_RECARGA = () => AJ.sinRecarga === "1";
+function cambiarArma(paso = 1) {
+  J.armaI = (J.armaI + paso + ARMAS.length) % ARMAS.length; J.recargando = 0; H.recarga.classList.add("oculto"); J.tDisparo = 0.35;
+  const A = armaAct(); J.pj.ponerArma(A.id); mostrarVistaArma(); pintarBalas(); sonido("click");
+  $("#armaN").textContent = A.n;
+}
 const vista = {arma: null, brazos: null, bob: 0, ads: 0, destello: null, luz: null};
 function crearVista() {
   const g = new THREE.Group();
-  const r = crearRifle(); g.add(r); vista.arma = r; r.userData.mira.visible = false;
-  r.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.metalness = 0.1; o.material.roughness = 0.6; o.material.color.multiplyScalar(4.5); o.castShadow = false; } });
+  vista.armas = {};
+  for (const A of ARMAS) {
+    const r = crearArma(A.id); r.visible = false; g.add(r); vista.armas[A.id] = r;
+    if (A.id !== "granada" && r.userData.mira && A.id !== "francotirador") r.userData.mira.visible = A.id !== "rifle";
+    r.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.metalness = 0.1; o.material.roughness = 0.6; o.material.color.multiplyScalar(o.material.map === T.metal ? 4.5 : 1.6); o.castShadow = false; } });
+  }
   const piel = new THREE.MeshStandardMaterial({color: 0x2b2a24, roughness: 0.9});
   const manga = new THREE.MeshStandardMaterial({color: 0x5a5440, roughness: 1});
-  const mano = (x, y, z, rx, ry) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.42, 8), manga); b.position.set(x, y, z); b.rotation.set(rx, ry, 0); g.add(b); const m = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), piel); m.scale.set(1, 0.8, 1.4); g.add(m); return m; };
-  const m1 = mano(0.05, -0.18, -0.12, 1.2, 0.3); m1.position.set(0, -0.04, 0.0);
-  const m2 = mano(-0.08, -0.1, 0.25, 1.35, -0.5); m2.position.set(0, 0.0, 0.42);
-  g.children[1].position.set(0.08, -0.15, -0.15); g.children[3].position.set(-0.1, -0.07, 0.24);
-  vista.destello = crearDestello(); vista.destello.scale.setScalar(0.28); r.userData.boca.add(vista.destello);
+  const brazo = (x, y, z, rx, ry) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.42, 8), manga); b.position.set(x, y, z); b.rotation.set(rx, ry, 0); g.add(b); };
+  brazo(0.08, -0.15, -0.15, 1.2, 0.3); brazo(-0.1, -0.07, 0.24, 1.35, -0.5);
+  const m1 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), piel); m1.scale.set(1, 0.8, 1.4); m1.position.set(0, -0.04, 0); g.add(m1);
+  vista.mano2 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), piel); vista.mano2.scale.set(1, 0.8, 1.4); vista.mano2.position.set(0, 0, 0.42); g.add(vista.mano2);
+  vista.destello = crearDestello(); vista.destello.scale.setScalar(0.28);
   vista.luz = new THREE.PointLight(0xffb560, 0, 8); escena.add(vista.luz);
-  g.rotation.y = Math.PI;   // el rifle apunta a +Z; la cámara mira a -Z
+  g.rotation.y = Math.PI;   // las armas apuntan a +Z; la cámara mira a -Z
   vista.grupo = g; escenaArma.add(g); camArma.add(g); escenaArma.add(camArma);
+  mostrarVistaArma();
+}
+function mostrarVistaArma() {
+  const A = armaAct();
+  for (const k in vista.armas) vista.armas[k].visible = k === A.id;
+  vista.arma = vista.armas[A.id]; vista.arma.userData.boca.add(vista.destello);
+  vista.mano2.position.z = A.id === "pistola" ? 0.04 : A.id === "granada" ? 0.05 : A.id === "subfusil" ? 0.3 : 0.42;
 }
 
 /* ============================================================ enemigos */
@@ -913,17 +1285,23 @@ let tAviso = 0, tGolpe = 0;
 function aviso(t, s, dur = 3) { H.avisoT.textContent = t; H.avisoS.textContent = s || ""; H.aviso.style.opacity = 1; tAviso = dur; }
 function feed(t) { const d = document.createElement("div"); d.textContent = t; H.feed.prepend(d); setTimeout(() => d.remove(), 4000); while (H.feed.children.length > 4) H.feed.lastChild.remove(); }
 function marcarGolpe(muerte) { H.golpe.className = muerte ? "muerte" : ""; H.golpe.style.opacity = 1; tGolpe = 0.18; }
-function pintarBalas() { H.balas.innerHTML = J.cargador + " <small>/ " + J.reserva + "</small>"; H.balas.style.color = J.cargador <= 5 ? "#ff6b5a" : "#fff"; }
+function pintarBalas() {
+  const A = armaAct(), m = J.mun[A.id]; if (!m) return;
+  H.balas.innerHTML = SIN_RECARGA() ? "∞" : m.c + " <small>/ " + (INFINITA() ? "∞" : m.r) + "</small>";
+  H.balas.style.color = !SIN_RECARGA() && m.c <= Math.ceil(A.mag / 6) ? "#ff6b5a" : "#fff";
+}
 function pintarVida() { H.vida.style.width = Math.max(0, J.vida) + "%"; H.sangre.style.opacity = clamp((70 - J.vida) / 60, 0, 0.85); }
 function dibujarMini() {
   const c = H.mini, W = 264, esc = 1.7, cx = W / 2;
   c.clearRect(0, 0, W, W); c.save(); c.beginPath(); c.arc(cx, cx, cx, 0, 7); c.clip();
-  c.fillStyle = "rgba(60,54,44,.75)"; c.fillRect(0, 0, W, W);
+  c.fillStyle = {ciudad: "rgba(60,54,44,.75)", desierto: "rgba(150,124,86,.8)", selva: "rgba(38,58,32,.85)", base: "rgba(70,72,72,.8)"}[MAPA_ID]; c.fillRect(0, 0, W, W);
   c.translate(cx, cx); c.rotate(J.yaw + Math.PI); c.scale(esc, esc); c.translate(-J.pos.x, -J.pos.z);
   // calles
-  c.fillStyle = "rgba(25,25,25,.9)";
-  for (let k = 0; k <= 10; k++) { const v = -MAPA + k * PASO; c.fillRect(v - 5, -MAPA, 10, MAPA * 2); c.fillRect(-MAPA, v - 5, MAPA * 2, 10); }
-  for (const [x0, z0, x1, z1, t] of MAPA2D) { if (Math.abs(x0 - J.pos.x) > 90 || Math.abs(z0 - J.pos.z) > 90) continue; c.fillStyle = t === 1 ? "#9a917f" : t === 2 ? "#5b4636" : "#6d6a45"; c.fillRect(x0, z0, x1 - x0, z1 - z0); }
+  if (MAPA_ID === "ciudad" || MAPA_ID === "desierto") {
+    c.fillStyle = MAPA_ID === "ciudad" ? "rgba(25,25,25,.9)" : "rgba(120,96,66,.9)";
+    for (let k = 0; k <= 10; k++) { const v = -MAPA + k * PASO; c.fillRect(v - 5, -MAPA, 10, MAPA * 2); c.fillRect(-MAPA, v - 5, MAPA * 2, 10); }
+  }
+  for (const [x0, z0, x1, z1, t] of MAPA2D) { if (Math.abs(x0 - J.pos.x) > 90 || Math.abs(z0 - J.pos.z) > 90) continue; c.fillStyle = ["", "#9a917f", "#5b4636", "#6d6a45", "#3f6f8f", "#222"][t]; c.fillRect(x0, z0, x1 - x0, z1 - z0); }
   // base
   c.fillStyle = "rgba(90,160,255,.9)"; c.beginPath(); c.arc(BASE.x, BASE.z, 3, 0, 7); c.fill();
   // enemigos que te ven o están cerca
@@ -953,11 +1331,24 @@ function marcaObjetivo() {
 }
 
 /* ============================================================ misiones */
-const MISIONES = [
-  {n: "Limpieza del mercado", d: "Hostiles tomaron el mercado del oeste. Eliminalos a todos."},
-  {n: "Rescate en la bodega", d: "Hay un civil retenido en la bodega del sur. Sacalo vivo y traelo a la Base Lobo."},
-  {n: "Extracción", d: "Llegá al helipuerto del noreste y resistí hasta que llegue el helicóptero."},
-];
+const MISIONES = {
+  ciudad: [
+    {n: "Limpieza del mercado", d: "Hostiles tomaron el mercado del oeste. Eliminalos a todos."},
+    {n: "Rescate en la bodega", d: "Hay un civil retenido en la bodega del sur. Sacalo vivo y traelo a la Base Lobo."},
+    {n: "Extracción", d: "Llegá al helipuerto del noreste y resistí hasta que llegue el helicóptero."}],
+  desierto: [
+    {n: "Toma del pueblo", d: "El enemigo ocupó la plaza del pueblo. Limpiala."},
+    {n: "Rescate en el fuerte", d: "Un civil está preso en el fuerte de adobe. Sacalo y traelo a la base."},
+    {n: "Extracción en las dunas", d: "Llegá al helipuerto y aguantá hasta que llegue el helicóptero."}],
+  selva: [
+    {n: "Campamento en la selva", d: "Hay un campamento enemigo escondido entre los árboles. Acabalo."},
+    {n: "Rescate en la empalizada", d: "Tienen a un civil en una empalizada de troncos. Rescatalo."},
+    {n: "Extracción en el claro", d: "Llegá al claro y resistí hasta que llegue el helicóptero."}],
+  base: [
+    {n: "Patio de contenedores", d: "El enemigo se hizo fuerte entre los contenedores. Sacalos."},
+    {n: "Rescate en la prisión", d: "Un civil está detrás de la malla de la prisión. Liberalo."},
+    {n: "Extracción en la pista", d: "Llegá al helipuerto y aguantá hasta que llegue el helicóptero."}],
+}[MAPA_ID];
 let mision = null;       // {i, fase, ...}
 let objetivo = null;     // {x,z}
 let patrullas = [];      // grupos libres
@@ -970,7 +1361,7 @@ function limpiarMision() {
 }
 function empezarMision(i) {
   limpiarMision(); objetivo = null;
-  if (i === null || i >= MISIONES.length) { mision = null; H.obj.textContent = "PASEO LIBRE"; H.objD.textContent = PROG.mision >= 3 ? "Operación completada. La ciudad es tuya." : "Andá donde querás"; return; }
+  if (i === null || i >= MISIONES.length) { mision = null; H.obj.textContent = "PASEO LIBRE"; H.objD.textContent = PROG[PK] >= 3 ? "Operación completada. El escenario es tuyo." : "Andá donde querás"; return; }
   mision = {i, fase: 0, t: 0};
   const z = ZONAS[i];
   H.obj.textContent = "MISIÓN " + (i + 1) + " · " + MISIONES[i].n;
@@ -1004,8 +1395,8 @@ function completarMision() {
   const i = mision.i;
   sonido("mision"); vibrar(120);
   aviso("MISIÓN CUMPLIDA", MISIONES[i].n, 4);
-  if (PROG.mision <= i) { PROG.mision = i + 1; guardarPROG(); }
-  J.reserva = Math.max(J.reserva, 210);
+  if (PROG[PK] <= i) { PROG[PK] = i + 1; guardarPROG(); }
+  for (const a of ARMAS) J.mun[a.id].r = Math.max(J.mun[a.id].r, a.res);
   pintarBalas();
   const sig = i + 1;
   mision = null; objetivo = null;
@@ -1055,8 +1446,8 @@ function actualizarMision(dt) {
     textoMision();
   }
   // caja de munición de la base
-  if (Math.hypot(J.pos.x - caja_municion.x, J.pos.z - caja_municion.z) < 2.4 && (J.reserva < 210 || J.cargador < 30) && !accionActual)
-    accionActual = {t: "TOMAR MUNICIÓN", dur: 0.6, f: () => { J.reserva = 240; J.vida = 100; pintarVida(); pintarBalas(); sonido("recarga"); feed("+ Munición y vida"); }};
+  if (Math.hypot(J.pos.x - caja_municion.x, J.pos.z - caja_municion.z) < 2.4 && (J.vida < 100 || ARMAS.some(a => J.mun[a.id].r < a.res || J.mun[a.id].c < a.mag)) && !accionActual)
+    accionActual = {t: "TOMAR MUNICIÓN", dur: 0.6, f: () => { llenarMunicion(); J.vida = 100; pintarVida(); pintarBalas(); sonido("recarga"); feed("+ Munición y vida"); }};
   // patrullas libres
   patrullas = patrullas.filter(g => g.vivos().length > 0 || (g.t -= dt) > -45);
   while (patrullas.length < 4) crearPatrulla();
@@ -1083,57 +1474,113 @@ function fallarMision(motivo) { const i = mision.i; aviso("MISIÓN FALLIDA", mot
 
 /* ============================================================ disparo del jugador */
 const rayo = new THREE.Vector3(), origen = new THREE.Vector3();
+function bocaJugador(v) {
+  if (J.cam === "3p" && !(armaAct().mira && vista.ads > 0.6)) return J.pj.bocaMundo(v);
+  vista.arma.userData.boca.getWorldPosition(v); return v.applyMatrix4(camArma.matrixWorldInverse).applyMatrix4(camara.matrixWorld);
+}
 function dispararJugador() {
+  const A = armaAct(), m = J.mun[A.id];
   if (J.recargando > 0 || J.muerto) return;
-  if (J.cargador <= 0) { sonido("click"); if (J.reserva > 0) recargar(); J.tDisparo = 0.25; return; }
-  J.cargador--; J.disparos++; pintarBalas();
-  sonido("disparo"); vibrar(18); alertar(J.pos, 38);
-  // dispersión
+  if (m.c <= 0 && !SIN_RECARGA()) { sonido("click"); if (m.r > 0 || INFINITA()) recargar(); J.tDisparo = 0.25; return; }
+  if (!SIN_RECARGA()) m.c--;
+  J.disparos++; pintarBalas();
+  if (A.son) sonido("disparo", 0, A.son);
+  vibrar(A.proy ? 30 : A.id === "escopeta" || A.id === "francotirador" ? 45 : 18); alertar(J.pos, A.id === "subfusil" ? 22 : 38);
+  const boca = bocaJugador(_v3);
+  if (A.proy) { lanzarProyectil(A, boca); J.pitch += A.rec; return; }
+  // destello
+  if (J.cam === "3p" && !(A.mira && vista.ads > 0.6)) { J.pj.destello.visible = true; J.pj.destello.material.rotation = Ralea() * 6; } else { vista.destello.visible = true; vista.destello.material.rotation = Ralea() * 6; }
+  tDestello = 0.045; vista.luz.position.copy(boca); vista.luz.intensity = A.id === "subfusil" ? 1 : 3;
   const mov = clamp(J.vel / 5, 0, 1);
-  const disp = (J.apuntando ? 0.004 : 0.022) + mov * (J.apuntando ? 0.01 : 0.03) + J.retroceso * 0.02 + (J.enSuelo ? 0 : 0.05);
-  camara.getWorldDirection(rayo);
-  rayo.x += raleaE(-disp, disp); rayo.y += raleaE(-disp, disp); rayo.z += raleaE(-disp, disp); rayo.normalize();
-  origen.copy(camara.position);
-  if (J.cam === "3p") { // empezar el rayo a la altura del jugador para no pegarle a cosas detrás de él
-    const t = _v1.subVectors(J.pos, origen).dot(rayo); if (t > 0) origen.addScaledVector(rayo, t);
+  const disp = (J.apuntando ? A.dispA : A.disp) + mov * (J.apuntando ? 0.01 : 0.03) + J.retroceso * 0.02 + (J.enSuelo ? 0 : 0.05);
+  const MAX = A.rango || 220;
+  let golpes = 0, murio = false, cabezaMuerte = false;
+  for (let k = 0; k < (A.perd || 1); k++) {
+    camara.getWorldDirection(rayo);
+    rayo.x += raleaE(-disp, disp); rayo.y += raleaE(-disp, disp); rayo.z += raleaE(-disp, disp); rayo.normalize();
+    origen.copy(camara.position);
+    if (J.cam === "3p" && !(A.mira && vista.ads > 0.6)) { const t = _v1.subVectors(J.pos, origen).dot(rayo); if (t > 0) origen.addScaledVector(rayo, t); }
+    const h = rayoMundo(origen, rayo, MAX);
+    let mejor = h.t, quien = null, cabeza = false;
+    for (const e of ENEMIGOS) {
+      if (e.estado === "muerto") continue;
+      const ox = origen.x - e.pos.x, oz = origen.z - e.pos.z;
+      const a = rayo.x * rayo.x + rayo.z * rayo.z, b = 2 * (ox * rayo.x + oz * rayo.z), c = ox * ox + oz * oz - 0.33 * 0.33;
+      const disc = b * b - 4 * a * c; if (disc < 0) continue;
+      const t = (-b - Math.sqrt(disc)) / (2 * a); if (t < 0 || t > mejor) continue;
+      const y = origen.y + rayo.y * t - e.pos.y; if (y < 0 || y > 1.85) continue;
+      mejor = t; quien = e; cabeza = y > 1.52;
+    }
+    const fin = _v2.copy(origen).addScaledVector(rayo, Math.min(mejor, MAX));
+    if (k < 3) traza(boca, fin);
+    if (quien) {
+      golpes++;
+      const dmg = (cabeza ? A.cab : raleaE(A.dmg[0], A.dmg[1])) * (A.rango && A.id === "escopeta" ? clamp(1.3 - mejor / A.rango, 0.2, 1.3) : 1);
+      if (quien.herir(dmg, cabeza)) { murio = true; cabezaMuerte = cabezaMuerte || cabeza; }
+    } else if (mejor < MAX) {
+      const n = normalCaja(fin, h.caja); hoyo(fin, n); fin.addScaledVector(n, 0.05);
+      if (k < 4) chispa(fin, 3, h.caja && h.caja !== "suelo" && h.caja.y1 < 2 ? "chispa" : "polvo");
+    }
   }
-  const MAX = 220;
-  const h = rayoMundo(origen, rayo, MAX);
-  let mejor = h.t, quien = null, cabeza = false;
-  for (const e of ENEMIGOS) {
-    if (e.estado === "muerto") continue;
-    // cilindro vertical del enemigo
-    const ox = origen.x - e.pos.x, oz = origen.z - e.pos.z;
-    const a = rayo.x * rayo.x + rayo.z * rayo.z, b = 2 * (ox * rayo.x + oz * rayo.z), c = ox * ox + oz * oz - 0.33 * 0.33;
-    const disc = b * b - 4 * a * c; if (disc < 0) continue;
-    const t = (-b - Math.sqrt(disc)) / (2 * a); if (t < 0 || t > mejor) continue;
-    const y = origen.y + rayo.y * t - e.pos.y; if (y < 0 || y > 1.85) continue;
-    mejor = t; quien = e; cabeza = y > 1.52;
-  }
-  const fin = _v2.copy(origen).addScaledVector(rayo, Math.min(mejor, MAX));
-  // destello y traza desde la boca del arma
-  const boca = _v3;
-  if (J.cam === "3p") { J.pj.bocaMundo(boca); J.pj.destello.visible = true; J.pj.destello.material.rotation = Ralea() * 6; }
-  else { vista.arma.userData.boca.getWorldPosition(boca); boca.applyMatrix4(camArma.matrixWorldInverse).applyMatrix4(camara.matrixWorld); vista.destello.visible = true; vista.destello.material.rotation = Ralea() * 6; }
-  tDestello = 0.045; vista.luz.position.copy(boca); vista.luz.intensity = 3;
-  traza(boca, fin);
-  if (quien) {
-    J.aciertos++;
-    const murio = quien.herir(cabeza ? 100 : raleaE(28, 36), cabeza);
-    marcarGolpe(murio); sonido("impacto"); if (murio && cabeza) feed("🎯 ¡Tiro a la cabeza!");
-  } else if (mejor < MAX) {
-    const n = normalCaja(fin, h.caja); hoyo(fin, n); fin.addScaledVector(n, 0.05);
-    chispa(fin, 3, h.caja && h.caja !== "suelo" && h.caja.y1 < 2 ? "chispa" : "polvo");
-  }
+  if (golpes) { J.aciertos++; marcarGolpe(murio); sonido("impacto"); if (murio && cabezaMuerte) feed("🎯 ¡Tiro a la cabeza!"); }
   // retroceso
-  J.retroceso = Math.min(1, J.retroceso + 0.25);
-  J.pitch += (J.apuntando ? 0.006 : 0.011); J.yaw += raleaE(-0.004, 0.004);
-  if (REHEN && REHEN.sigue) { /* no le pega al rehén: el rayo usa sólo enemigos */ }
+  J.retroceso = Math.min(1, J.retroceso + (A.auto ? 0.25 : 0.6));
+  J.pitch += (J.apuntando ? A.rec * 0.55 : A.rec); J.yaw += raleaE(-0.004, 0.004) * (A.rec / 0.011);
+}
+/* ---------- granadas y lanzagranadas */
+const PROY = [];
+const geoProy = new THREE.SphereGeometry(0.06, 10, 8);
+function lanzarProyectil(A, boca) {
+  const m = new THREE.Mesh(geoProy, MAT_VERDE_ARMA); m.castShadow = true; m.position.copy(boca); escena.add(m);
+  camara.getWorldDirection(_d);
+  const v = _d.clone().multiplyScalar(A.proy === "lanza" ? 48 : 19); v.y += A.proy === "lanza" ? 1.2 : 4.5;
+  PROY.push({m, v, t: A.proy === "lanza" ? 6 : 2.4, tipo: A.proy});
+  if (A.proy === "granada") feed("💣 ¡Granada!");
+}
+function actualizarProyectiles(dt) {
+  for (let i = PROY.length - 1; i >= 0; i--) {
+    const q = PROY[i]; q.t -= dt; q.v.y -= 9.8 * dt;
+    const paso = q.v.length() * dt;
+    let explota = q.t <= 0;
+    if (!explota && paso > 0) {
+      _d.copy(q.v).normalize();
+      const h = rayoMundo(q.m.position, _d, paso + 0.08);
+      let golpeE = false;
+      if (q.tipo === "lanza") for (const e of ENEMIGOS) if (e.estado !== "muerto" && Math.hypot(e.pos.x - q.m.position.x, e.pos.z - q.m.position.z) < 0.6 && q.m.position.y - e.pos.y < 1.9) golpeE = true;
+      if (h.t <= paso + 0.08 || golpeE) {
+        if (q.tipo === "lanza") explota = true;
+        else { const n = normalCaja(_v1.copy(q.m.position).addScaledVector(_d, h.t), h.caja); const vn = q.v.dot(n); q.v.addScaledVector(n, -1.7 * vn).multiplyScalar(0.45); sonido("click"); }
+      } else q.m.position.addScaledVector(q.v, dt);
+    }
+    if (explota) { explosion(q.m.position.clone()); escena.remove(q.m); PROY.splice(i, 1); }
+  }
+}
+const texExpl = texDestello;
+const explosiones = [];
+for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: texExpl, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true})); s.visible = false; escena.add(s); explosiones.push({s, t: 0}); }
+const luzExpl = new THREE.PointLight(0xffa040, 0, 30); escena.add(luzExpl);
+let iExpl = 0;
+function explosion(p) {
+  const e = explosiones[iExpl++ % explosiones.length]; e.s.position.copy(p).y += 0.6; e.s.visible = true; e.t = 0.45;
+  luzExpl.position.copy(p).y += 1.5; luzExpl.intensity = 60;
+  chispa(p, 14, "chispa"); chispa(p, 8, "humo"); chispa(p, 8, "polvo");
+  sonido("explosion", p.distanceTo(J.pos)); vibrar(120);
+  const R0 = 7.5;
+  for (const en of [...ENEMIGOS]) { if (en.estado === "muerto") continue; const d = en.pos.distanceTo(p); if (d < R0) { const murio = en.herir(170 * (1 - d / R0) + 20, false); if (murio) marcarGolpe(true); } }
+  const dj = J.pos.distanceTo(p); if (dj < R0 * 0.8) herirJugador(60 * (1 - dj / (R0 * 0.8)), p);
+  J.temblor = Math.max(J.temblor, clamp(1 - dj / 40, 0, 1) * 0.6);
+  alertar(p, 45);
+}
+function actualizarExplosiones(dt) {
+  for (const e of explosiones) if (e.s.visible) { e.t -= dt; const k = 1 - e.t / 0.45; e.s.scale.setScalar(2 + k * 8); e.s.material.opacity = Math.max(0, e.t / 0.45); if (e.t <= 0) e.s.visible = false; }
+  if (luzExpl.intensity > 0) luzExpl.intensity = Math.max(0, luzExpl.intensity - dt * 200);
+  J.temblor = Math.max(0, J.temblor - dt * 1.2);
 }
 let tDestello = 0;
 function recargar() {
-  if (J.recargando > 0 || J.cargador >= 30 || J.reserva <= 0) return;
-  J.recargando = 2.1; sonido("recarga"); H.recarga.classList.remove("oculto");
+  const A = armaAct(), m = J.mun[A.id];
+  if (SIN_RECARGA() || J.recargando > 0 || m.c >= A.mag || (m.r <= 0 && !INFINITA())) return;
+  J.recargando = A.recT; sonido("recarga"); H.recarga.classList.remove("oculto");
 }
 function herirJugador(d, desde) {
   if (J.muerto) return;
@@ -1144,7 +1591,7 @@ function morirJugador() {
   J.muerto = true; J.vida = 0; pintarVida(); aviso("CAÍSTE EN COMBATE", "Volvés a la Base Lobo…", 3);
   const m = mision ? mision.i : null;
   setTimeout(() => {
-    J.muerto = false; J.vida = 100; J.pos.set(BASE.x, 0, BASE.z + 3); J.cargador = 30; J.reserva = Math.max(J.reserva, 150); pintarVida(); pintarBalas();
+    J.muerto = false; J.vida = 100; J.pos.set(BASE.x, 0, BASE.z + 3); llenarMunicion(); pintarVida(); pintarBalas();
     for (const e of ENEMIGOS) if (e.estado === "combate" && Math.hypot(e.pos.x - BASE.x, e.pos.z - BASE.z) < 60) { e.estado = "patrulla"; }
     if (m !== null) empezarMision(m);
   }, 3000);
@@ -1171,6 +1618,7 @@ ctl.addEventListener("pointerdown", ev => {
     else if (b.id === "bSaltar") { if (J.enSuelo) { J.vy = 4.6; J.enSuelo = false; } t.tipo = "boton"; }
     else if (b.id === "bAgachar") { J.agachado = !J.agachado; b.classList.toggle("on", J.agachado); t.tipo = "boton"; }
     else if (b.id === "bCam") { cambiarCam(); t.tipo = "boton"; }
+    else if (b.id === "bArma") { cambiarArma(1); t.tipo = "boton"; }
     else if (b.id === "bPausa") { pausar(); t.tipo = "boton"; }
     else if (b.id === "bAccion") { accionPulsada = true; t.tipo = "accion"; }
   } else if (ev.clientX < innerWidth * 0.42) {
@@ -1206,7 +1654,7 @@ const teclas = {};
 addEventListener("keydown", e => {
   teclas[e.code] = true;
   if (estadoJuego !== "jugando") return;
-  if (e.code === "KeyR") recargar(); if (e.code === "KeyV") cambiarCam(); if (e.code === "KeyC") J.agachado = !J.agachado;
+  if (e.code === "KeyR") recargar(); if (e.code === "KeyQ") cambiarArma(1); if (/^Digit[1-8]$/.test(e.code)) cambiarArma(Number(e.code.slice(5)) - 1 - J.armaI); if (e.code === "KeyV") cambiarCam(); if (e.code === "KeyC") J.agachado = !J.agachado;
   if (e.code === "Space" && J.enSuelo) { J.vy = 4.6; J.enSuelo = false; } if (e.code === "KeyE") accionPulsada = true; if (e.code === "Escape") pausar();
 });
 addEventListener("keyup", e => { teclas[e.code] = false; if (e.code === "KeyE") accionPulsada = false; });
@@ -1233,6 +1681,7 @@ function leerControl(dt) {
   if (nuevo(1)) J.agachado = !J.agachado;
   if (nuevo(2)) recargar();
   if (nuevo(3)) cambiarCam();
+  if (nuevo(4)) cambiarArma(1);
   if (nuevo(9)) pausar();
   accionPulsada = b(5) || (accionPulsada && !padAntes[5] ? accionPulsada : false);
   padAntes = gp.buttons.map((_, i) => b(i));
@@ -1253,7 +1702,7 @@ function actualizarJugador(dt) {
   if (teclas.KeyW) mz = -1; if (teclas.KeyS) mz = 1; if (teclas.KeyA) mx = -1; if (teclas.KeyD) mx = 1; if (teclas.ShiftLeft && mz < 0) corre = true;
   const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   if (J.apuntando || J.agachado) corre = false;
-  const vmax = corre ? 6.2 : J.apuntando ? 2.2 : J.agachado ? 1.8 : 3.4;
+  const vmax = (corre ? 6.2 : J.apuntando ? 2.2 : J.agachado ? 1.8 : 3.4) * (armaAct().lento || 1) * (armaAct().id === "pistola" ? 1.08 : 1);
   _fw.set(Math.sin(J.yaw), 0, Math.cos(J.yaw)); _rt.set(-Math.cos(J.yaw), 0, Math.sin(J.yaw));
   const antes = _v1.copy(J.pos);
   J.pos.addScaledVector(_fw, -mz * vmax * dt).addScaledVector(_rt, mx * vmax * dt);
@@ -1263,13 +1712,15 @@ function actualizarJugador(dt) {
   J.vel = lerp(J.vel, antes.distanceTo(J.pos) / Math.max(dt, 1e-4), Math.min(1, dt * 12));
   // disparo
   J.tDisparo -= dt;
-  if ((ent.fuego || corre && false) && J.tDisparo <= 0) { dispararJugador(); J.tDisparo = 0.1; }
+  const A = armaAct();
+  if (!ent.fuego) J.soltoGatillo = true;
+  if (ent.fuego && J.tDisparo <= 0 && (A.auto || J.soltoGatillo)) { dispararJugador(); J.tDisparo = A.cad; J.soltoGatillo = false; }
   J.retroceso = Math.max(0, J.retroceso - dt * 2.5);
-  if (J.recargando > 0) { J.recargando -= dt; if (J.recargando <= 0) { const n = Math.min(30 - J.cargador, J.reserva); J.cargador += n; J.reserva -= n; pintarBalas(); H.recarga.classList.add("oculto"); } }
+  if (J.recargando > 0) { J.recargando -= dt; if (J.recargando <= 0) { const A = armaAct(), m = J.mun[A.id], n = INFINITA() ? A.mag - m.c : Math.min(A.mag - m.c, m.r); m.c += n; if (!INFINITA()) m.r -= n; pintarBalas(); H.recarga.classList.add("oculto"); } }
   // vida se regenera
   J.tHerido += dt; if (J.tHerido > 4 && J.vida < 100) { J.vida = Math.min(100, J.vida + 14 * dt); pintarVida(); }
   // munición del piso
-  for (let i = PICKS.length - 1; i >= 0; i--) { const p = PICKS[i]; p.m.rotation.y += dt; p.t -= dt; if (p.t <= 0 || Math.hypot(p.m.position.x - J.pos.x, p.m.position.z - J.pos.z) < 1.2) { if (p.t > 0) { J.reserva += 30; pintarBalas(); feed("+30 balas"); sonido("click"); } escena.remove(p.m); PICKS.splice(i, 1); } }
+  for (let i = PICKS.length - 1; i >= 0; i--) { const p = PICKS[i]; p.m.rotation.y += dt; p.t -= dt; if (p.t <= 0 || Math.hypot(p.m.position.x - J.pos.x, p.m.position.z - J.pos.z) < 1.2) { if (p.t > 0) { for (const a of ARMAS) J.mun[a.id].r += Math.ceil(a.res / 8); pintarBalas(); feed("+ Munición"); sonido("click"); } escena.remove(p.m); PICKS.splice(i, 1); } }
   // personaje
   J.pj.raiz.position.copy(J.pos); J.pj.raiz.rotation.y = J.yaw; J.pj.apunte = -J.pitch * 0.9;
   J.pj.raiz.position.y = J.pos.y - (J.agachado ? 0.35 : 0);
@@ -1277,19 +1728,22 @@ function actualizarJugador(dt) {
 }
 function actualizarCamara(dt) {
   const ads = J.apuntando ? 1 : 0; vista.ads = lerp(vista.ads, ads, Math.min(1, dt * 12));
-  camara.fov = lerp(70, J.cam === "1p" ? 42 : 50, vista.ads); camara.updateProjectionMatrix();
+  const A = armaAct(), mira = A.mira && vista.ads > 0.6;   // francotirador: vista por la mira telescópica
+  camara.fov = mira ? A.zoom : lerp(70, J.cam === "1p" ? A.zoom : Math.max(A.zoom, 50), vista.ads); camara.updateProjectionMatrix();
+  $("#telescopio").classList.toggle("oculto", !mira);
   const alto = J.agachado ? 1.05 : 1.62;
   const cabeza = _v1.set(J.pos.x, J.pos.y + alto, J.pos.z);
   _mira.set(Math.sin(J.yaw) * Math.cos(J.pitch), Math.sin(J.pitch), Math.cos(J.yaw) * Math.cos(J.pitch));
-  if (J.cam === "1p" || J.muerto && false) {
-    J.pj.raiz.visible = false; vista.grupo.visible = true;
+  if (J.cam === "1p" || mira) {
+    J.pj.raiz.visible = false; vista.grupo.visible = !mira;
     vista.bob += dt * J.vel * 2.2;
     camara.position.copy(cabeza);
     camara.lookAt(_v2.copy(cabeza).add(_mira));
     // arma de 1ª persona
     const b = Math.sin(vista.bob) * 0.012 * (1 - vista.ads), b2 = Math.abs(Math.cos(vista.bob)) * 0.01 * (1 - vista.ads);
-    const rec = J.recargando > 0 ? Math.sin(Math.min(1, (2.1 - J.recargando) / 2.1) * Math.PI) : 0;
-    vista.grupo.position.set(lerp(0.15, 0, vista.ads) + b, lerp(-0.17, -0.128, vista.ads) - b2 - rec * 0.25 - J.retroceso * 0.01, lerp(-0.3, -0.2, vista.ads) + J.retroceso * 0.04);
+    const rec = J.recargando > 0 ? Math.sin(Math.min(1, (A.recT - J.recargando) / A.recT) * Math.PI) : 0;
+    const zc = A.id === "pistola" ? -0.34 : A.id === "granada" ? -0.32 : A.id === "subfusil" ? -0.27 : -0.3;
+    vista.grupo.position.set(lerp(0.15, 0, vista.ads) + b, lerp(-0.17, -A.ads, vista.ads) - b2 - rec * 0.25 - J.retroceso * 0.01, lerp(zc, zc + 0.1, vista.ads) + J.retroceso * 0.04);
     vista.grupo.rotation.set(rec * 0.6 + J.retroceso * 0.05, Math.PI + lerp(0.04, 0, vista.ads), rec * 0.4);
     camArma.fov = lerp(62, 50, vista.ads); camArma.updateProjectionMatrix();
   } else {
@@ -1305,13 +1759,14 @@ function actualizarCamara(dt) {
     camara.position.copy(piv).addScaledVector(atras, camDist);
     camara.lookAt(_v4.copy(piv).add(_mira));
   }
+  if (J.temblor > 0) { camara.position.x += raleaE(-1, 1) * J.temblor * 0.15; camara.position.y += raleaE(-1, 1) * J.temblor * 0.15; }
   // destellos
   if (tDestello > 0) { tDestello -= dt; if (tDestello <= 0) { vista.destello.visible = false; J.pj.destello.visible = false; vista.luz.intensity = 0; } }
   // sombra sigue al jugador
   luzSol.target.position.set(J.pos.x, 0, J.pos.z); luzSol.position.copy(J.pos).addScaledVector(sol, 120);
   // mira (se abre al moverse)
   const ab = 1 + clamp(J.vel / 5, 0, 1) * 1.2 + J.retroceso * 1.4 - vista.ads * 0.7;
-  H.mira.style.transform = "scale(" + ab.toFixed(2) + ")"; H.mira.style.opacity = 1; H.mira.classList.toggle("punto", J.cam === "1p" && vista.ads > 0.6);
+  H.mira.style.transform = "scale(" + ab.toFixed(2) + ")"; H.mira.style.opacity = 1; H.mira.classList.toggle("punto", J.cam === "1p" && vista.ads > 0.6 && !A.mira); H.mira.style.display = mira ? "none" : "";
 }
 let estadoJuego = "menu", ultimo = performance.now(), tMini = 0, tBand = 0, rehenHerido = 0;
 function bucle(ahora) {
@@ -1323,7 +1778,7 @@ function bucle(ahora) {
     for (const e of [...ENEMIGOS]) e.actualizar(dt);
     if (REHEN) REHEN.actualizar(dt);
     actualizarMision(dt);
-    actualizarEfectos(dt);
+    actualizarEfectos(dt); actualizarProyectiles(dt); actualizarExplosiones(dt);
     if ((tMini -= dt) <= 0) { tMini = 0.1; dibujarMini(); }
     if (tAviso > 0 && (tAviso -= dt) <= 0) H.aviso.style.opacity = 0;
     if (tGolpe > 0 && (tGolpe -= dt) <= 0) H.golpe.style.opacity = 0;
@@ -1355,14 +1810,16 @@ function mostrar(id) { for (const m of menus) $(m).classList.toggle("oculto", m 
 function enJuego(on) { $("#hud").classList.toggle("oculto", !on); $("#ctl").classList.toggle("oculto", !on); }
 function menuPrincipal() {
   estadoJuego = "menu"; enJuego(false); mostrar("#mPrincipal"); document.exitPointerLock?.();
-  $("#mpProg").textContent = PROG.mision >= 3 ? "Operación completada · " + (PROG.bajas || 0) + " hostiles eliminados" : "Progreso: misión " + (PROG.mision + 1) + " de 3";
-  $("#mpJugar").textContent = PROG.mision > 0 && PROG.mision < 3 ? "CONTINUAR" : "JUGAR";
+  $("#mpProg").textContent = MAPAS[MAPA_ID] + " · " + (PROG[PK] >= 3 ? "operación completada · " + (PROG.bajas || 0) + " hostiles eliminados" : "misión " + (PROG[PK] + 1) + " de 3");
+  $("#mpMapa").textContent = "ESCENARIO: " + MAPAS[MAPA_ID].toUpperCase();
+  $("#mpJugar").textContent = PROG[PK] > 0 && PROG[PK] < 3 ? "CONTINUAR" : "JUGAR";
 }
 let volverA = "#mPrincipal";
 function jugar(mi) {
   iniciarAudio();
   mostrar(null); enJuego(true); estadoJuego = "jugando";
-  J.pos.set(BASE.x, 0, BASE.z + 3); J.yaw = Math.PI * 0.75; J.pitch = 0; J.vida = 100; J.muerto = false; J.cargador = 30; J.reserva = Math.max(J.reserva, 210);
+  J.pos.set(BASE.x, 0, BASE.z + 3); J.yaw = Math.PI * 0.75; J.pitch = 0; J.vida = 100; J.muerto = false; llenarMunicion();
+  J.pj.ponerArma(armaAct().id); mostrarVistaArma(); $("#armaN").textContent = armaAct().n;
   pintarVida(); pintarBalas(); $("#bCam").textContent = J.cam === "3p" ? "3ª" : "1ª";
   empezarMision(mi);
 }
@@ -1380,18 +1837,19 @@ function finJuego(gano) {
   const pres = J.disparos ? Math.round(J.aciertos / J.disparos * 100) : 0;
   $("#finS").innerHTML = "Hostiles eliminados: <b>" + J.bajas + "</b> · Precisión: <b>" + pres + "%</b><br>La ciudad quedó libre. Podés seguir en paseo libre o repetir misiones.";
 }
-$("#mpJugar").onclick = () => jugar(PROG.mision < 3 ? PROG.mision : null);
+$("#mpJugar").onclick = () => jugar(PROG[PK] < 3 ? PROG[PK] : null);
 $("#mpMisiones").onclick = () => {
   const L = $("#listaMis"); L.innerHTML = "";
-  MISIONES.forEach((m, i) => { const b = document.createElement("button"); b.innerHTML = (i + 1) + ". " + m.n + (PROG.mision > i ? " ✓" : ""); b.disabled = i > PROG.mision; b.onclick = () => jugar(i); L.appendChild(b); });
+  MISIONES.forEach((m, i) => { const b = document.createElement("button"); b.innerHTML = (i + 1) + ". " + m.n + (PROG[PK] > i ? " ✓" : ""); b.disabled = i > PROG[PK]; b.onclick = () => jugar(i); L.appendChild(b); });
   mostrar("#mMisiones");
 };
 $("#misLibre").onclick = () => jugar(null);
+$("#mpMapa").onclick = () => { const ks = Object.keys(MAPAS); AJ.mapa = ks[(ks.indexOf(MAPA_ID) + 1) % ks.length]; guardarAJ(); $("#mpMapa").textContent = "Cargando " + MAPAS[AJ.mapa] + "…"; setTimeout(() => location.reload(), 60); };
 $("#misVolver").onclick = menuPrincipal;
 function pintarAjustes() { document.querySelectorAll("#mAjustes .op").forEach(b => b.classList.toggle("on", String(AJ[b.dataset.k]) === b.dataset.v)); }
 $("#mpAjustes").onclick = () => { volverA = "#mPrincipal"; pintarAjustes(); mostrar("#mAjustes"); };
 $("#paAjustes").onclick = () => { volverA = "#mPausa"; pintarAjustes(); mostrar("#mAjustes"); };
-document.querySelectorAll("#mAjustes .op").forEach(b => b.onclick = () => { AJ[b.dataset.k] = b.dataset.v; if (b.dataset.k === "cam") J.cam = b.dataset.v; guardarAJ(); pintarAjustes(); if (b.dataset.k === "sonido" && b.dataset.v === "1") iniciarAudio(); });
+document.querySelectorAll("#mAjustes .op").forEach(b => b.onclick = () => { AJ[b.dataset.k] = b.dataset.v; if (b.dataset.k === "cam") J.cam = b.dataset.v; guardarAJ(); pintarAjustes(); if (b.dataset.k === "sonido" && b.dataset.v === "1") iniciarAudio(); pintarBalas(); });
 $("#ajVolver").onclick = () => mostrar(volverA);
 $("#mpControles").onclick = () => mostrar("#mControles");
 $("#ctVolver").onclick = menuPrincipal;
@@ -1406,7 +1864,7 @@ const cargaT = $("#cargaT");
 function arrancar() {
   cargaT.textContent = "Construyendo la ciudad…";
   setTimeout(() => {
-    construirCiudad(); sembrarHumo(); crearColumnas();
+    sembrarHumo(); construirMundo(); crearColumnas();
     cargaT.textContent = "Preparando soldados…";
     new GLTFLoader().parse(soldadoGLB.buffer.slice(soldadoGLB.byteOffset, soldadoGLB.byteOffset + soldadoGLB.byteLength), "", g => {
       SOLDADO = g.scene; ANIMS = g.animations;

@@ -51,6 +51,12 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
 #bSaltar{width:50px;height:50px;right:calc(44px + env(safe-area-inset-right));bottom:170px}
 #bAgachar{width:50px;height:50px;right:calc(104px + env(safe-area-inset-right));bottom:200px}
 #bCam{width:46px;height:46px;right:calc(18px + env(safe-area-inset-right));top:52px;font-size:11px}
+#bArma{width:56px;height:56px;right:calc(196px + env(safe-area-inset-right));bottom:46px;font-size:11px}
+#armaN{right:calc(18px + env(safe-area-inset-right));bottom:52px;font-size:12px;font-weight:700;color:#e9c46a;text-shadow:0 1px 3px #000;letter-spacing:1px;text-transform:uppercase}
+#telescopio{inset:0;background:radial-gradient(circle at center,transparent 0,transparent 33vh,#000 33.5vh)}
+#telescopio:before,#telescopio:after{content:"";position:absolute;background:#000;left:50%;top:50%}
+#telescopio:before{width:1px;height:66vh;margin:-33vh 0 0 -.5px}
+#telescopio:after{height:1px;width:66vh;margin:-.5px 0 0 -33vh}
 #bPausa{width:40px;height:40px;right:calc(72px + env(safe-area-inset-right));top:52px;font-size:16px}
 #bAccion{left:50%;bottom:22%;transform:translateX(-50%);border-radius:12px;padding:12px 20px;background:rgba(201,162,74,.85);color:#111;font-weight:800;font-size:15px;border:0;overflow:hidden}
 #bAccion i{position:absolute;left:0;bottom:0;height:4px;background:#111;width:0}
@@ -91,6 +97,8 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div id="feed"></div>
   <div id="recarga" class="oculto">RECARGANDO…</div>
   <div id="vida"><i id="vidaI"></i></div>
+  <div id="telescopio" class="oculto"></div>
+  <div id="armaN">Rifle de asalto</div>
   <div id="balas">30 <small>/ 210</small></div>
 </div>
 <div id="ctl" class="oculto">
@@ -102,6 +110,7 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div class="bt" id="bSaltar">⤒</div>
   <div class="bt" id="bAgachar">▼</div>
   <div class="bt" id="bCam">3ª</div>
+  <div class="bt" id="bArma">ARMA<br>⇄</div>
   <div class="bt" id="bPausa">❚❚</div>
   <div class="bt oculto" id="bAccion"><span id="bAccionT"></span><i id="bAccionP"></i></div>
 </div>
@@ -111,6 +120,7 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   <h1>OPERACIÓN LOBO</h1>
   <div class="nota" id="mpProg"></div>
   <button class="pri" id="mpJugar">JUGAR</button>
+  <button id="mpMapa">ESCENARIO: CIUDAD</button>
   <button id="mpMisiones">MISIONES</button>
   <button id="mpAjustes">AJUSTES</button>
   <button id="mpControles">CONTROLES</button>
@@ -128,6 +138,8 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div class="fila"><label>Sensibilidad</label><button class="op" data-k="sens" data-v="0.6">Baja</button><button class="op" data-k="sens" data-v="1">Media</button><button class="op" data-k="sens" data-v="1.5">Alta</button></div>
   <div class="fila"><label>Dificultad</label><button class="op" data-k="dif" data-v="0.7">Fácil</button><button class="op" data-k="dif" data-v="1">Normal</button><button class="op" data-k="dif" data-v="1.4">Veterano</button></div>
   <div class="fila"><label>Sonido</label><button class="op" data-k="sonido" data-v="1">Sí</button><button class="op" data-k="sonido" data-v="0">No</button></div>
+  <div class="fila"><label>Munición ilimitada</label><button class="op" data-k="infinita" data-v="1">Sí</button><button class="op" data-k="infinita" data-v="0">No</button></div>
+  <div class="fila"><label>Sin recargar</label><button class="op" data-k="sinRecarga" data-v="1">Sí</button><button class="op" data-k="sinRecarga" data-v="0">No</button></div>
   <div class="fila"><label>Vibración</label><button class="op" data-k="vib" data-v="1">Sí</button><button class="op" data-k="vib" data-v="0">No</button></div>
   <div class="nota">Los gráficos se aplican al volver a abrir el juego.</div>
   <button id="ajVolver">VOLVER</button>
@@ -139,9 +151,9 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   • <b>Derecha de la pantalla:</b> arrastrá para mirar y apuntar.<br>
   • <b>✹</b> disparar (podés arrastrar el dedo encima para seguir apuntando). Hay otro ✹ a la izquierda para disparar con la otra mano.<br>
   • <b>MIRA</b> apuntar con precisión · <b>↻</b> recargar · <b>⤒</b> saltar · <b>▼</b> agacharse.<br>
-  • <b>3ª / 1ª</b> cambia entre tercera y primera persona.<br>
+  • <b>3ª / 1ª</b> cambia entre tercera y primera persona. <b>ARMA ⇄</b> cambia de arma (8 armas).<br>
   • Botón dorado del centro: acciones (liberar rehén, munición, subir al helicóptero).<br>
-  • <b>Control Bluetooth:</b> palanca izquierda caminar, derecha mirar, RT disparar, LT apuntar, A saltar, B agacharse, X recargar, Y cámara, RB acción, Start pausa.<br>
+  • <b>Control Bluetooth:</b> palanca izquierda caminar, derecha mirar, RT disparar, LT apuntar, A saltar, B agacharse, X recargar, Y cámara, LB cambiar arma, RB acción, Start pausa.<br>
   • Mundo abierto: andá donde querás. El rombo dorado ◆ marca tu objetivo.</div>
   <button id="ctVolver">VOLVER</button>
 </div>
