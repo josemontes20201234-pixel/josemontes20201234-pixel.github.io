@@ -79,6 +79,8 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
 #carga i:after{content:"";position:absolute;inset:0;width:40%;background:#e9c46a;animation:c 1s infinite linear}
 @keyframes c{from{left:-40%}to{left:100%}}
 
+#radio{left:calc(160px + env(safe-area-inset-left));top:14px;max-width:38vw;background:rgba(10,14,8,.72);border-left:3px solid #8fd16a;padding:6px 10px;font-size:12px;color:#e8f0dc;border-radius:4px;line-height:1.35}
+#radio b{display:block;font-size:10px;letter-spacing:3px;color:#8fd16a}
 #nums{inset:0}#nums .num{position:absolute;left:0;top:0;display:none;font-weight:900;font-size:17px;color:#fff;text-shadow:0 2px 4px #000;margin:-10px 0 0 -10px}
 #nums .num.cabeza{color:#ffd55a;font-size:21px}#nums .num.muerte{color:#ff4a3a;font-size:22px}
 #racha{left:50%;top:18%;transform:translateX(-50%) scale(.6);opacity:0;text-align:center;font-weight:900;font-size:34px;letter-spacing:3px;color:#ffd55a;text-shadow:0 0 18px rgba(255,140,30,.8),0 3px 6px #000;white-space:nowrap}
@@ -152,6 +154,7 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div id="vida"><i id="vidaI"></i></div>
   <div id="nums"></div>
   <div id="racha"></div>
+  <div id="radio" class="oculto"></div>
   <div id="xpMas"></div>
   <div id="xp"><i id="xpI"></i><span id="xpR"></span></div>
   <div id="telescopio" class="oculto"></div>
@@ -196,6 +199,7 @@ canvas#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div class="fila"><label>Sensibilidad</label><button class="op" data-k="sens" data-v="0.6">Baja</button><button class="op" data-k="sens" data-v="1">Media</button><button class="op" data-k="sens" data-v="1.5">Alta</button></div>
   <div class="fila"><label>Dificultad</label><button class="op" data-k="dif" data-v="0.7">Fácil</button><button class="op" data-k="dif" data-v="1">Normal</button><button class="op" data-k="dif" data-v="1.4">Veterano</button></div>
   <div class="fila"><label>Sonido</label><button class="op" data-k="sonido" data-v="1">Sí</button><button class="op" data-k="sonido" data-v="0">No</button></div>
+  <div class="fila"><label>Música</label><button class="op" data-k="musica" data-v="1">Sí</button><button class="op" data-k="musica" data-v="0">No</button></div>
   <div class="fila"><label>Munición ilimitada</label><button class="op" data-k="infinita" data-v="1">Sí</button><button class="op" data-k="infinita" data-v="0">No</button></div>
   <div class="fila"><label>Sin recargar</label><button class="op" data-k="sinRecarga" data-v="1">Sí</button><button class="op" data-k="sinRecarga" data-v="0">No</button></div>
   <div class="fila"><label>Vibración</label><button class="op" data-k="vib" data-v="1">Sí</button><button class="op" data-k="vib" data-v="0">No</button></div>

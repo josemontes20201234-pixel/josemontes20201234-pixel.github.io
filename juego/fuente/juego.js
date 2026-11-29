@@ -33,6 +33,7 @@ import tLaminaN from './recursos/lamina_n.jpg';
 import tMalla from './recursos/malla.png';
 import tAguaN from './recursos/agua_n.jpg';
 import tFollaje from './recursos/follaje.png';
+import SND from './recursos/sonidos/indice.js';
 import tMata from './recursos/mata.png';
 
 /* ============================================================ utilidades */
@@ -46,7 +47,7 @@ const rr = (a, b) => a + (b - a) * R();
 const Ralea = Math.random;
 const raleaE = (a, b) => a + (b - a) * Ralea();
 const leer = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k) || "{}")); } catch (e) { return d; } };
-const AJ = leer("lobo_aj", {cam: "3p", calidad: "media", sens: "1", dif: "1", sonido: "1", vib: "1", mapa: "ciudad", infinita: "1", sinRecarga: "1"});
+const AJ = leer("lobo_aj", {cam: "3p", calidad: "media", sens: "1", dif: "1", sonido: "1", musica: "1", vib: "1", mapa: "ciudad", infinita: "1", sinRecarga: "1"});
 const MAPAS = {ciudad: "Ciudad en ruinas", desierto: "Desierto", selva: "Selva", base: "Base militar"};
 const MAPA_ID = MAPAS[AJ.mapa] ? AJ.mapa : "ciudad";
 // ambiente de cada escenario
@@ -882,6 +883,7 @@ function crearDestello() {
 /* ============================================================ personajes */
 let SOLDADO = null, ANIMS = null;
 const huesoN = ["mixamorigRightArm", "mixamorigRightForeArm", "mixamorigRightHand", "mixamorigLeftArm", "mixamorigLeftForeArm", "mixamorigLeftHand", "mixamorigSpine2", "mixamorigHead"];
+const RAG_H = ["Spine", "Spine1", "Spine2", "Neck", "Head", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm", "LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg"];
 class Personaje {
   constructor(tinte = null, conArma = true) {
     this.raiz = new THREE.Group();
@@ -891,7 +893,8 @@ class Personaje {
     this.modelo.traverse(o => {
       if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; if (tinte) { o.material = o.material.clone(); o.material.color.multiply(new THREE.Color(tinte)); } }
     });
-    this.h = {}; this.modelo.traverse(o => { if (huesoN.includes(o.name)) this.h[o.name] = o; });
+    this.h = {}; this.hh = {};
+    this.modelo.traverse(o => { if (huesoN.includes(o.name)) this.h[o.name] = o; if (o.isBone) this.hh[o.name.replace("mixamorig", "")] = o; });
     this.mixer = new THREE.AnimationMixer(this.modelo);
     this.acc = {quieto: this.mixer.clipAction(ANIMS[0]), caminar: this.mixer.clipAction(ANIMS[3]), correr: this.mixer.clipAction(ANIMS[1])};
     for (const a of Object.values(this.acc)) { a.play(); a.setEffectiveWeight(0); }
@@ -901,28 +904,61 @@ class Personaje {
     if (conArma) { this.rifle = crearRifle(); this.raiz.add(this.rifle); this.destello = crearDestello(); this.rifle.userData.boca.add(this.destello); }
     this.apunte = 0;       // inclinación del arma (radianes)
     this.fase = Ralea() * 10;
+    this.agache = 0; this.agacheObj = 0;     // 0 de pie · 1 agachado
+    this.golpe = 0; this.golpeLado = 1;      // sacudida al recibir un tiro
+    this.recarga = 0;                        // 0..1 progreso del cambio de cargador (0 = no recarga)
+    this.giro = 0; this.rel = 0;             // dirección de las piernas respecto al torso
+    this.rag = null;
   }
-  // vel en m/s → mezcla de animaciones
-  animar(dt, vel) {
+  // vel en m/s → mezcla de animaciones; rel = ángulo del movimiento respecto a donde mira
+  animar(dt, vel, rel = 0) {
+    if (this.rag) return;
     const obj = vel < 0.25 ? "quieto" : vel < 3.6 ? "caminar" : "correr";
     for (const k in this.pesos) { this.pesos[k] = lerp(this.pesos[k], k === obj ? 1 : 0, Math.min(1, dt * 8)); this.acc[k].setEffectiveWeight(this.pesos[k]); }
-    this.acc.caminar.timeScale = clamp(vel / 1.6, 0.6, 1.8); this.acc.correr.timeScale = clamp(vel / 5, 0.8, 1.3);
+    // de espaldas: la animación corre al revés y las piernas giran lo que falta
+    let a = rel, atras = false;
+    if (vel > 0.25) { if (a > Math.PI / 2 + 0.2) { a -= Math.PI; atras = true; } else if (a < -Math.PI / 2 - 0.2) { a += Math.PI; atras = true; } } else a = 0;
+    this.giro = lerp(this.giro, clamp(a, -1.25, 1.25), Math.min(1, dt * 8));
+    const s = atras ? -1 : 1;
+    this.acc.caminar.timeScale = s * clamp(vel / 1.6, 0.6, 1.8); this.acc.correr.timeScale = s * clamp(vel / 5, 0.8, 1.3);
+    this.agache = lerp(this.agache, this.agacheObj, Math.min(1, dt * 9));
     this.mixer.update(dt);
+    this.poseCuerpo(dt);
     this.raiz.updateMatrixWorld(true);
     if (this.conArma) this.poseArma();
   }
+  poseCuerpo(dt) {
+    const H = this.hh, k = this.agache, g = this.giro;
+    // piernas hacia donde camina, torso hacia donde apunta
+    if (Math.abs(g) > 0.01) { H.Hips.rotation.y += g; H.Spine.rotation.y -= g * 0.45; H.Spine1.rotation.y -= g * 0.3; H.Spine2.rotation.y -= g * 0.25; }
+    // agachado
+    this.modelo.position.y = -0.46 * k;
+    if (k > 0.01) {
+      for (const l of ["Left", "Right"]) { H[l + "UpLeg"].rotation.x -= 1.3 * k; H[l + "Leg"].rotation.x += 2.05 * k; H[l + "Foot"].rotation.x -= 0.55 * k; }
+      H.Spine.rotation.x += 0.22 * k;
+    }
+    // sacudida por impacto
+    if (this.golpe > 0) {
+      this.golpe = Math.max(0, this.golpe - dt);
+      const s = Math.sin((1 - this.golpe / 0.32) * Math.PI) * 0.4;
+      H.Spine1.rotation.x -= s; H.Spine2.rotation.z += s * 0.5 * this.golpeLado; H.Head.rotation.x -= s * 0.8;
+    }
+  }
+  sacudir() { this.golpe = 0.32; this.golpeLado = Ralea() < 0.5 ? -1 : 1; }
   // brazos sosteniendo el rifle (se sobreescribe la animación)
   poseArma() {
-    const p = this.apunte, cp = Math.cos(p), sp = Math.sin(p);
-    // puntos en el espacio local del personaje (+Z adelante, -X a la derecha), girados por la inclinación alrededor del hombro
-    const piv = [0, 1.42, 0];
-    const L = (x, y, z) => { const yy = y - piv[1], zz = z - piv[2]; return _v1.set(x, piv[1] + yy * cp + zz * sp, piv[2] - yy * sp + zz * cp); };
-    this.rifle.position.copy(L(-0.12, 1.4, 0.2));
-    this.rifle.rotation.set(-p, 0, 0);
+    const p = this.apunte, cp = Math.cos(p), sp = Math.sin(p), b = -0.46 * this.agache;
+    const piv = [0, 1.42 + b, 0];
+    const L = (x, y, z) => { y += b; const yy = y - piv[1], zz = z - piv[2]; return _v1.set(x, piv[1] + yy * cp + zz * sp, piv[2] - yy * sp + zz * cp); };
+    const r = this.recarga > 0 ? Math.sin(Math.min(1, this.recarga) * Math.PI) : 0;
+    this.rifle.position.copy(L(-0.12, 1.4 - r * 0.12, 0.2 - r * 0.05));
+    this.rifle.rotation.set(-p + r * 0.35, 0, r * 0.5);
     this.alinear("mixamorigRightArm", "mixamorigRightForeArm", L(-0.3, 1.15, 0.05));
-    this.alinear("mixamorigRightForeArm", "mixamorigRightHand", L(-0.13, 1.32, 0.2));
-    this.alinear("mixamorigLeftArm", "mixamorigLeftForeArm", L(0.08, 1.2, 0.28));
-    this.alinear("mixamorigLeftForeArm", "mixamorigLeftHand", L(-0.1, 1.38, 0.55));
+    this.alinear("mixamorigRightForeArm", "mixamorigRightHand", L(-0.13, 1.32 - r * 0.12, 0.2 - r * 0.05));
+    this.alinear("mixamorigLeftArm", "mixamorigLeftForeArm", L(0.12 + r * 0.05, 1.12 - r * 0.1, 0.22 - r * 0.1));
+    // en la recarga la mano izquierda baja al cinturón y vuelve con el cargador
+    const lx = lerp(-0.1, 0.16, r), ly = lerp(1.38, 0.98, r), lz = lerp(0.55, 0.12, r);
+    this.alinear("mixamorigLeftForeArm", "mixamorigLeftHand", L(lx, ly, lz));
   }
   alinear(nB, nC, puntoLocal) {
     const b = this.h[nB], c = this.h[nC]; if (!b || !c) return;
@@ -935,6 +971,47 @@ class Personaje {
     b.quaternion.copy(_q3.multiply(_q2));
     b.updateMatrixWorld(true);
   }
+  // ── muñeco de trapo: el cuerpo cae con gravedad, rebota y las articulaciones quedan sueltas ──
+  iniciarRag(fuerza = 1, adelante = false) {
+    const huesos = RAG_H.map(n => {
+      const o = this.hh[n];
+      const blando = n.includes("Arm") ? 1.4 : n.includes("Leg") ? 0.9 : 0.55;
+      const meta = new THREE.Vector3(raleaE(-0.6, 0.6), raleaE(-0.5, 0.5), raleaE(-0.9, 0.9)).multiplyScalar(blando);
+      if (n.endsWith("Leg") && !n.includes("Up")) meta.x = raleaE(0.4, 1.3);         // rodillas dobladas
+      if (n.includes("UpLeg")) meta.x = raleaE(-0.9, -0.2);
+      if (n === "Head" || n === "Neck") meta.x = raleaE(-0.5, 0.6);
+      return {o, base: o.quaternion.clone(), a: new THREE.Vector3(), v: new THREE.Vector3(raleaE(-3, 3), raleaE(-3, 3), raleaE(-3, 3)).multiplyScalar(fuerza), meta};
+    });
+    this.rag = {ang: 0, w: (adelante ? -1 : 1) * (1.2 + fuerza * 1.6), dir: adelante ? -1 : 1, quieto: false, huesos, giro: raleaE(-1, 1) * fuerza, rebotes: 0};
+    if (this.conArma) this.rifle.visible = false;
+  }
+  actualizarRag(dt, enAire = false) {
+    const R = this.rag; if (!R || R.quieto) return;
+    const lim = Math.PI / 2 * 0.97;
+    // péndulo invertido: entre más inclinado, más rápido cae
+    R.w += R.dir * (2.5 + 13 * Math.abs(Math.sin(R.ang))) * dt;
+    R.ang += R.w * dt;
+    if (!enAire && Math.abs(R.ang) >= lim) {
+      R.ang = R.dir * lim;
+      if (Math.abs(R.w) > 1.2 && R.rebotes < 2) { R.w = -R.w * 0.28; R.rebotes++; for (const h of R.huesos) h.v.addScalar(raleaE(-1, 1) * 9); }
+      else R.w = 0;
+    }
+    if (enAire) this.raiz.rotation.y += R.giro * dt * 4;
+    this.modelo.rotation.x = -R.ang;
+    const k = Math.min(1, Math.abs(R.ang) / lim);
+    this.modelo.position.y = 0.13 * k;
+    // articulaciones: resortes flojos hacia una postura floja (rebotan al golpear el suelo)
+    let mov = Math.abs(R.w);
+    for (const h of R.huesos) {
+      const meta = _v5.copy(h.meta).multiplyScalar(0.35 + 0.65 * k);
+      h.v.addScaledVector(_v4.subVectors(meta, h.a), 38 * dt).multiplyScalar(Math.exp(-5.5 * dt));
+      h.a.addScaledVector(h.v, dt);
+      h.o.quaternion.copy(h.base).multiply(_q1.setFromEuler(_e1.set(h.a.x, h.a.y, h.a.z)));
+      mov += h.v.length() * 0.1;
+    }
+    if (k >= 0.99 && mov < 0.05 && !enAire) R.quieto = true;
+  }
+  revivir() { this.rag = null; this.modelo.rotation.x = 0; this.modelo.position.y = 0; if (this.conArma) this.rifle.visible = true; }
   bocaMundo(v) { return this.rifle.userData.boca.getWorldPosition(v); }
   ponerArma(id) {
     if (!this.conArma) return;
@@ -942,6 +1019,7 @@ class Personaje {
     this.rifle.userData.boca.add(this.destello);
   }
 }
+const _e1 = new THREE.Euler();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 
@@ -1028,12 +1106,75 @@ function iniciarAudio() {
     mezcla = AC.createGain(); mezcla.gain.value = 0.8; mezcla.connect(AC.destination);
     ruidoB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = ruidoB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // viento de fondo
-    const v = AC.createBufferSource(); v.buffer = ruidoB; v.loop = true; const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 380;
-    const g = AC.createGain(); g.gain.value = 0.05; v.connect(f).connect(g).connect(mezcla); v.start();
-    if (LLUVIA) { const ll = AC.createBufferSource(); ll.buffer = ruidoB; ll.loop = true; const fl = AC.createBiquadFilter(); fl.type = "highpass"; fl.frequency.value = 1200; const gl = AC.createGain(); gl.gain.value = 0.13; ll.connect(fl).connect(gl).connect(mezcla); ll.start(); }
+    cargarSonidos();
+    if (false) { const ll = AC.createBufferSource(); ll.buffer = ruidoB; ll.loop = true; const fl = AC.createBiquadFilter(); fl.type = "highpass"; fl.frequency.value = 1200; const gl = AC.createGain(); gl.gain.value = 0.13; ll.connect(fl).connect(gl).connect(mezcla); ll.start(); }
   } catch (e) { AC = null; }
 }
+/* ---------- motor de sonidos grabados (muestras) con posición en el espacio */
+const BUF = {};
+let musicaT = null, musicaC = null, ambiente = null, lluviaS = null;
+async function cargarSonidos() {
+  for (const [k, u8] of Object.entries(SND)) { try { BUF[k] = await AC.decodeAudioData(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength)); } catch (e) {} }
+  ambiente = tocar(MAPA_ID === "selva" ? "selva" : "viento", {vol: MAPA_ID === "selva" ? 0.35 : 0.25, loop: true});
+  if (LLUVIA) lluviaS = tocar("lluvia", {vol: 0.4, loop: true});
+  if (AJ.musica === "1") { musicaT = tocar("musica_tension", {vol: 0.18, loop: true}); musicaC = tocar("musica_combate", {vol: 0, loop: true}); }
+}
+function tocar(nombre, o = {}) {
+  const b = BUF[nombre]; if (!AC || !b || AJ.sonido !== "1") return null;
+  const s = AC.createBufferSource(); s.buffer = b; s.loop = !!o.loop; s.playbackRate.value = o.rate || 1;
+  let n = s; const g = AC.createGain(); g.gain.value = o.vol ?? 1;
+  if (o.lp) { const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = o.lp; n.connect(f); n = f; }
+  if (o.pan && AC.createStereoPanner) { const pn = AC.createStereoPanner(); pn.pan.value = o.pan; n.connect(pn); n = pn; }
+  n.connect(g).connect(mezcla);
+  if (o.dur) s.start(0, o.desde || 0, o.dur); else s.start(0, o.desde || 0);
+  return {s, g};
+}
+// suena en un punto del mundo: volumen, filtro y lado según dónde está
+function tocarEn(nombre, p, o = {}) {
+  const d = p.distanceTo(camara.position), alc = o.alcance || 120;
+  if (d > alc * 1.6) return null;
+  camara.getWorldDirection(_dA); _rA.set(-_dA.z, 0, _dA.x).normalize();
+  _pA.subVectors(p, camara.position).normalize();
+  return tocar(nombre, {...o, vol: (o.vol ?? 1) * clamp(1 - d / (alc * 1.6), 0.03, 1) / (1 + d / 25), lp: d > 12 ? Math.max(700, 9000 - d * 70) : null, pan: clamp(_pA.dot(_rA), -1, 1) * 0.75});
+}
+const _dA = new THREE.Vector3(), _rA = new THREE.Vector3(), _pA = new THREE.Vector3();
+const SONIDO_ARMA = {rifle: "rifle", subfusil: "subfusil", escopeta: "escopeta", francotirador: "franco", pistola: "pistola", ametralladora: "ametra", lanzagranadas: "lanza"};
+let tVoz = 0;
+function voz(nombre, p, texto) {   // gritos de los enemigos (con espera para que no hablen todos a la vez)
+  if (tVoz > 0) return; tVoz = 2.5;
+  tocarEn(nombre + "_" + Math.floor(Ralea() * 2), p, {vol: 1.4, alcance: 60});
+}
+let tRadio = 0;
+function radio(nombre, texto) {
+  tocar(nombre, {vol: 1.1});
+  const r = $("#radio"); r.innerHTML = "<b>HALCÓN</b>" + texto; r.classList.remove("oculto"); tRadio = Math.max(3.5, texto.length / 14);
+}
+let tPaso = 0;
+function sonidosJugador(dt) {
+  if (!AC) return;
+  if (tVoz > 0) tVoz -= dt; if (tGranadaE > 0) tGranadaE -= dt;
+  if (tRadio > 0 && (tRadio -= dt) <= 0) $("#radio").classList.add("oculto");
+  if (J.enSuelo && J.vel > 0.6 && !J.muerto) {
+    tPaso -= dt * J.vel;
+    if (tPaso <= 0) { tPaso = J.vel > 4.5 ? 1.25 : 0.9; tocar(MAPA_ID === "selva" || MAPA_ID === "desierto" ? "pasos_tierra" : "pasos", {desde: Math.floor(Ralea() * 4) * 0.5, dur: 0.18, vol: J.agachado ? 0.25 : 0.55, rate: raleaE(0.9, 1.1)}); }
+  }
+  // música: tensión o combate según si te están atacando
+  if (musicaC && AJ.musica !== "1") { musicaC.g.gain.value = 0; musicaT.g.gain.value = 0; }
+  else if (musicaC) {
+    const peleando = ENEMIGOS.some(e => e.estado === "combate" && e.pos.distanceTo(J.pos) < 70);
+    musicaC.g.gain.value = lerp(musicaC.g.gain.value, peleando ? 0.26 : 0, Math.min(1, dt * 0.8));
+    musicaT.g.gain.value = lerp(musicaT.g.gain.value, peleando ? 0.05 : 0.16, Math.min(1, dt * 0.8));
+  }
+}
 function sonido(tipo, dist = 0, extra = null) {
+  if (BUF.rifle) {   // con muestras cargadas
+    if (tipo === "disparo") { if (!dist) { const A = armaAct(); return tocar(SONIDO_ARMA[A.id] || "rifle", {rate: raleaE(0.95, 1.05), vol: 0.9}); } return; }
+    if (tipo === "explosion") return tocar(dist < 70 ? "explosion" : "explosion_lejos", {vol: clamp(1.6 - dist / 120, 0.2, 1.3), lp: dist > 25 ? 2000 : null});
+    if (tipo === "impacto") return tocar("hit", {vol: 0.5});
+    if (tipo === "baja") return tocar("baja", {vol: 0.45});
+    if (tipo === "recarga") { const A = armaAct(); return tocar(A.id === "escopeta" ? "recarga_escopeta" : "recarga", {rate: A.recT ? clamp(1.9 / A.recT, 0.6, 1.5) : 1, vol: 0.8}); }
+    if (tipo === "click") return tocar("seguro", {vol: 0.6});
+  }
   if (!AC || AJ.sonido !== "1") return;
   const t = AC.currentTime, vol = clamp(1 - dist / 140, 0.04, 1);
   const g = AC.createGain(); g.connect(mezcla);
@@ -1076,6 +1217,7 @@ function sonido(tipo, dist = 0, extra = null) {
 let heliSon = null;
 function sonidoHeli(on, vol = 0.3) {
   if (!AC) return;
+  if (BUF.heli) { if (on && !heliSon) { const t = tocar("heli", {loop: true, vol: 0}); heliSon = t; } if (heliSon) heliSon.g.gain.value = on ? vol * 2.2 : 0; return; }
   if (on && !heliSon) {
     const s = AC.createBufferSource(); s.buffer = ruidoB; s.loop = true; const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 200;
     const g = AC.createGain(); g.gain.value = 0; const lfo = AC.createOscillator(); lfo.frequency.value = 11; const lg = AC.createGain(); lg.gain.value = 0.15;
@@ -1128,68 +1270,133 @@ function mostrarVistaArma() {
 }
 
 /* ============================================================ enemigos */
-const ENEMIGOS = [];
 const TINTE_ENEMIGO = 0xa46f5a, TINTE_REHEN = 0x7d9cc0;
+// tipos de enemigo
+const TIPOS = {
+  soldado: {vida: 100, arma: "rifle", tinte: TINTE_ENEMIGO, vel: 1, escala: 1, xp: 0},
+  franco:  {vida: 80, arma: "francotirador", tinte: 0x6f7650, vel: 0.9, escala: 1, xp: 40},
+  pesado:  {vida: 320, arma: "ametralladora", tinte: 0x46464e, vel: 0.62, escala: 1.13, xp: 80},
+  rapido:  {vida: 70, arma: "escopeta", tinte: 0x9a5a40, vel: 1.6, escala: 0.97, xp: 30},
+};
+function tipoAzar(sinFranco = false) { const r = Ralea(); return r < 0.13 ? "rapido" : r < 0.23 ? "pesado" : (r < 0.36 && !sinFranco) ? "franco" : "soldado"; }
+const texBrillo = texDestello;
+let tGranadaE = 0;              // espera global entre granadas enemigas
+// busca un obstáculo bajo (sacos, barreras, cajas, carros) cerca para cubrirse del jugador
+function buscarCobertura(p, desde, max = 15) {
+  let mejor = null, md = 1e9;
+  for (const c of cajasCerca(p.x, p.z, max)) {
+    if (c.y1 < 0.75 || c.y1 > 1.5 || c.y0 > 0.1) continue;
+    const cx = (c.x0 + c.x1) / 2, cz = (c.z0 + c.z1) / 2;
+    let dx = cx - desde.x, dz = cz - desde.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    if (dl < 6) continue;
+    const ext = Math.abs(dx) * (c.x1 - c.x0) / 2 + Math.abs(dz) * (c.z1 - c.z0) / 2;
+    const q = {x: cx + dx * (ext + 0.55), z: cz + dz * (ext + 0.55)};
+    const d = Math.hypot(q.x - p.x, q.z - p.z);
+    if (d < md && d < max) { md = d; mejor = q; }
+  }
+  return mejor;
+}
+// desvío local cuando algo bloquea el camino: prueba 12 direcciones y escoge la libre que más acerca
+function desvio(p, meta) {
+  let mejor = null, md = 1e9;
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * 6.283, dx = Math.sin(a), dz = Math.cos(a);
+    _v4.set(p.x, 0.5, p.z); _d.set(dx, 0, dz);
+    if (rayoMundo(_v4, _d, 4.5).t < 4.4) continue;
+    const q = {x: p.x + dx * 4, z: p.z + dz * 4}, d = Math.hypot(meta.x - q.x, meta.z - q.z);
+    if (d < md) { md = d; mejor = q; }
+  }
+  return mejor;
+}
+const ENEMIGOS = [];
 class Enemigo {
   constructor(x, z, opc = {}) {
-    this.pj = new Personaje(TINTE_ENEMIGO); escena.add(this.pj.raiz);
+    this.tipo = TIPOS[opc.tipo] ? opc.tipo : "soldado"; const T = this.T = TIPOS[this.tipo];
+    this.pj = new Personaje(T.tinte); escena.add(this.pj.raiz);
+    if (T.arma !== "rifle") this.pj.ponerArma(T.arma);
+    this.pj.raiz.scale.setScalar(T.escala);
     this.pos = this.pj.raiz.position.set(x, 0, z); this.yaw = Ralea() * 6.28;
-    this.vida = 100; this.estado = opc.estado || "patrulla"; this.casa = {x, z}; this.radio = opc.radio || 14;
+    this.vida = this.vidaMax = T.vida; this.estado = opc.estado || "patrulla"; this.casa = {x, z}; this.radio = this.tipo === "franco" ? 3 : (opc.radio || 14);
     this.mision = opc.mision ?? null; this.grupo = opc.grupo ?? null;
     this.meta = null; this.tEspera = raleaE(0, 3); this.tVista = Ralea() * 0.3; this.veo = false; this.ultimo = null; this.tPerdido = 0;
     this.tDisparo = raleaE(0.5, 1.5); this.rafaga = 0; this.tMov = 0; this.dirLat = Ralea() < 0.5 ? -1 : 1; this.vel = 0;
     this.tMuerto = 0; this.atascado = 0; this.prev = new THREE.Vector3(x, 0, z);
+    this.balas = 30; this.tRecarga = 0; this.cobertura = null; this.tCob = 0; this.asomado = false; this.rol = null; this.tRol = 0;
+    this.tGranada = raleaE(6, 14); this.tApunta = 0; this.desv = null;
+    if (this.tipo === "franco") { this.brillo = new THREE.Sprite(new THREE.SpriteMaterial({map: texBrillo, color: 0xfff2c0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true})); this.brillo.visible = false; escena.add(this.brillo); }
     if (opc.alerta) { this.estado = "combate"; this.ultimo = J.pos.clone(); }
     ENEMIGOS.push(this);
   }
-  cabeza(v) { return v.set(this.pos.x, this.pos.y + 1.6, this.pos.z); }
+  cabeza(v) { return v.set(this.pos.x, this.pos.y + 1.6 * this.T.escala - 0.46 * this.pj.agache, this.pos.z); }
+  entrarCombate(visto) {
+    if (this.estado === "combate") return;
+    this.estado = "combate"; this.ultimo = J.pos.clone(); this.tDisparo = raleaE(0.6, 1.2);
+    if (visto) voz(Ralea() < 0.5 ? "e0" : "e8", this.pos);
+    // algunos soldados rodean por el lado
+    if (this.tipo === "soldado" && Ralea() < 0.3) { this.rol = "flanco"; this.tRol = 12; this.dirLat = Ralea() < 0.5 ? -1 : 1; setTimeout(() => voz("e6", this.pos), 1200); }
+    if (this.tipo === "rapido") this.rol = "asalto";
+  }
   herir(d, cabeza, desde = null, explosivo = false) {
     if (this.estado === "muerto") return false;
     this.vida -= d; chispa(_v5.set(this.pos.x, this.pos.y + (cabeza ? 1.65 : 1.2), this.pos.z), 4, "sangre");
     numeroDanio(_v5.set(this.pos.x, this.pos.y + (cabeza ? 1.9 : 1.5), this.pos.z), d, this.vida <= 0 ? "muerte" : cabeza ? "cabeza" : "");
-    if (this.estado !== "combate") { this.estado = "combate"; this.ultimo = J.pos.clone(); alertar(this.pos, 28); }
+    if (this.estado !== "combate") { this.entrarCombate(false); alertar(this.pos, 28); }
     if (this.vida <= 0) {
       const o = desde || J.pos;
-      this.yaw = Math.atan2(o.x - this.pos.x, o.z - this.pos.z); this.pj.raiz.rotation.y = this.yaw;   // cae de espaldas, lejos del disparo
+      this.yaw = Math.atan2(o.x - this.pos.x, o.z - this.pos.z); this.pj.raiz.rotation.y = this.yaw;   // cae lejos del disparo
       if (explosivo) { this.vuelo = new THREE.Vector3(this.pos.x - o.x, 0, this.pos.z - o.z).normalize().multiplyScalar(raleaE(3, 6)); this.vuelo.y = raleaE(5, 8); }
+      this.pj.iniciarRag(explosivo ? 2.2 : cabeza ? 1.3 : 1, !explosivo && Ralea() < 0.3);
       this.morir(); registrarBaja(this, cabeza, explosivo); return true;
     }
+    this.pj.sacudir();
+    if (Ralea() < 0.4) voz("e3", this.pos);
+    // herido: el soldado busca dónde cubrirse
+    if (this.tipo === "soldado" && !this.cobertura && this.vida < this.vidaMax * 0.7) this.irACobertura();
     return false;
   }
+  irACobertura() {
+    const c = buscarCobertura(this.pos, J.pos);
+    if (c) { this.cobertura = c; this.tCob = 0; this.rol = null; voz("e2", this.pos); }
+  }
   morir() {
-    this.estado = "muerto"; this.tMuerto = 0; this.pj.rifle.visible = false;
+    this.estado = "muerto"; this.tMuerto = 0; this.pj.destello.visible = false;
+    if (this.brillo) this.brillo.visible = false;
     J.bajas++; PROG.bajas = (PROG.bajas || 0) + 1;
+    if (this.T.xp) ganarXP(this.T.xp, this.tipo === "pesado" ? "Pesado abatido" : this.tipo === "franco" ? "Francotirador abatido" : "Asaltante abatido");
     if (Ralea() < 0.6) soltarMunicion(this.pos.x, this.pos.z);
+    for (const o of ENEMIGOS) if (o !== this && o.estado === "combate" && o.pos.distanceTo(this.pos) < 25) { setTimeout(() => voz("e7", o.pos), 500); break; }
     alMorirEnemigo(this);
   }
   actualizar(dt) {
     const pj = this.pj;
     if (this.estado === "muerto") {
       this.tMuerto += dt;
-      const k = Math.min(1, this.tMuerto / (this.vuelo ? 0.9 : 0.55));
-      pj.modelo.rotation.x = -k * k * Math.PI / 2 * (this.vuelo ? 1.25 : 1); pj.modelo.position.y = 0.15 * k;
       if (this.vuelo) { this.vuelo.y -= 16 * dt; this.pos.addScaledVector(this.vuelo, dt); chocar(this.pos, 0.3); if (this.pos.y <= 0) { this.pos.y = 0; this.vuelo = null; } }
-      if (this.tMuerto < 0.6) pj.animar(dt * 0.3, 0);
+      pj.actualizarRag(dt, !!this.vuelo);
       if (this.tMuerto > 25) { this.quitar(); }
       return;
     }
     const dJ = Math.hypot(J.pos.x - this.pos.x, J.pos.z - this.pos.z);
     const lejos = dJ > 130;
-    pj.raiz.visible = dJ < 160;
+    const franco = this.tipo === "franco", pesado = this.tipo === "pesado", rapido = this.tipo === "rapido";
+    pj.raiz.visible = dJ < (franco ? 200 : 160);
     // vista (cada 0.3 s)
     if ((this.tVista -= dt) <= 0) {
       this.tVista = 0.3;
       this.veo = false;
-      if (!J.muerto && dJ < 70) {
+      const maxV = franco ? 125 : 70;
+      if (!J.muerto && dJ < maxV) {
         const ang = Math.abs(angDif(this.yaw, Math.atan2(J.pos.x - this.pos.x, J.pos.z - this.pos.z)));
-        const alcance = this.estado === "combate" ? 70 : J.agachado ? 26 : 45;
+        const alcance = this.estado === "combate" ? maxV : (franco ? 95 : J.agachado ? 26 : 45);
         if (dJ < alcance && (ang < 1.15 || dJ < 9 || this.estado === "combate") && hayVista(this.cabeza(_v1), _v2.set(J.pos.x, J.pos.y + (J.agachado ? 1.0 : 1.5), J.pos.z))) {
           this.veo = true; this.ultimo = J.pos.clone(); this.tPerdido = 0;
-          if (this.estado !== "combate") { this.estado = "combate"; this.tDisparo = raleaE(0.6, 1.2); alertar(this.pos, 25); }
+          if (this.estado !== "combate") { this.entrarCombate(true); alertar(this.pos, 25); }
         }
       }
     }
-    let mx = 0, mz = 0, rapidez = 0;
+    let mx = 0, mz = 0, rapidez = 0, agachar = 0;
+    const V = this.T.vel;
+    if (this.tRecarga > 0) { this.tRecarga -= dt; pj.recarga = 1 - this.tRecarga / 2.4; if (this.tRecarga <= 0) { pj.recarga = 0; this.balas = pesado ? 100 : rapido ? 7 : franco ? 5 : 30; } }
     if (this.estado === "patrulla") {
       if (!this.meta) {
         if ((this.tEspera -= dt) <= 0) { const a = Ralea() * 6.28, r = Ralea() * this.radio; this.meta = {x: this.casa.x + Math.cos(a) * r, z: this.casa.z + Math.sin(a) * r}; }
@@ -1199,29 +1406,58 @@ class Enemigo {
         else { mx = dx / d; mz = dz / d; rapidez = 1.4; }
       }
     } else if (this.estado === "combate") {
-      if (!this.veo) { this.tPerdido += dt; if (this.tPerdido > 12) { this.estado = "patrulla"; this.casa = {x: this.pos.x, z: this.pos.z}; } }
+      if (!this.veo) { this.tPerdido += dt; if (this.tPerdido > 14) { this.estado = "patrulla"; this.casa = {x: this.pos.x, z: this.pos.z}; this.cobertura = null; this.rol = null; } }
       const obj = this.ultimo || J.pos;
       const dx = obj.x - this.pos.x, dz = obj.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
-      if (this.veo) {
-        if ((this.tMov -= dt) <= 0) { this.tMov = raleaE(1, 2.5); this.dirLat = Ralea() < 0.5 ? -1 : 1; this.quieto = Ralea() < 0.45; }
-        if (d > 32) { mx = dx / d; mz = dz / d; rapidez = 3.2; }
+      let meta = null;
+      if (this.cobertura) {
+        // ir a la cobertura y alternar entre esconderse y asomarse a disparar
+        const cx = this.cobertura.x - this.pos.x, cz = this.cobertura.z - this.pos.z, cd = Math.hypot(cx, cz);
+        if (cd > 0.5) { meta = this.cobertura; rapidez = 3.6; }
+        else {
+          this.tCob -= dt;
+          if (this.tCob <= 0) { this.asomado = !this.asomado; this.tCob = this.asomado ? raleaE(1.6, 3) : raleaE(1, 2.2); }
+          agachar = this.asomado && this.tRecarga <= 0 ? 0 : 1;
+          if (d < 6 || (this.tPerdido > 6)) this.cobertura = null;     // el jugador lo rodeó
+        }
+      } else if (this.rol === "flanco" && (this.tRol -= dt) > 0) {
+        // rodear: llegar a un punto al costado del jugador
+        const a = Math.atan2(this.pos.x - obj.x, this.pos.z - obj.z) + this.dirLat * 1.2;
+        meta = {x: obj.x + Math.sin(a) * 16, z: obj.z + Math.cos(a) * 16}; rapidez = 4.2;
+        if (Math.hypot(meta.x - this.pos.x, meta.z - this.pos.z) < 2) this.rol = null;
+      } else if (rapido) {
+        // asaltante: corre directo en zigzag y dispara de cerca
+        if (d > 5) { mx = dx / d; mz = dz / d; const z = Math.sin(performance.now() / 300 + this.pj.fase) * 0.7; mx += -dz / d * z; mz += dx / d * z; rapidez = 4.6; }
+        else if (this.veo) { mx = -dz / d * this.dirLat; mz = dx / d * this.dirLat; rapidez = 2.5; }
+      } else if (franco) {
+        // francotirador: se queda quieto lejos; si el jugador se acerca, se aleja
+        if (this.veo && d < 22) { mx = -dx / d; mz = -dz / d; rapidez = 3; }
+        else if (!this.veo && this.tPerdido > 4 && d < 90) { meta = obj; rapidez = 2.2; }
+      } else if (this.veo) {
+        if ((this.tMov -= dt) <= 0) {
+          this.tMov = raleaE(1, 2.5); this.dirLat = Ralea() < 0.5 ? -1 : 1; this.quieto = Ralea() < 0.45;
+          if (!pesado && Ralea() < 0.35) this.irACobertura();
+        }
+        if (d > (pesado ? 18 : 32)) { mx = dx / d; mz = dz / d; rapidez = 3.2; }
         else if (d < 7) { mx = -dx / d; mz = -dz / d; rapidez = 2; }
         else if (!this.quieto) { mx = -dz / d * this.dirLat; mz = dx / d * this.dirLat; rapidez = 1.8; }
-      } else if (d > 2) { mx = dx / d; mz = dz / d; rapidez = 3.4; }
-      // mirar al jugador (o al último lugar visto)
-      const yObj = Math.atan2(dx, dz);
-      this.yaw += angDif(this.yaw, yObj) * Math.min(1, dt * 6);
-      // apuntar arma (inclinación)
-      pj.apunte = lerp(pj.apunte, Math.atan2((J.pos.y + 1.3) - (this.pos.y + 1.4), d), dt * 5);
-      // disparar
-      if (this.veo && !J.muerto) {
-        this.tDisparo -= dt;
-        if (this.tDisparo <= 0) {
-          if (this.rafaga <= 0) this.rafaga = 2 + Math.floor(Ralea() * 4);
-          this.disparar(dJ);
-          this.rafaga--; this.tDisparo = this.rafaga > 0 ? 0.11 : raleaE(0.9, 2.0) / Number(AJ.dif);
-        }
+      } else if (d > 2) {
+        // no lo ve: si está cerca de donde lo vio por última vez, le tira una granada
+        if (this.tipo === "soldado" && this.tPerdido > 2 && d > 8 && d < 28 && (this.tGranada -= dt) <= 0 && tGranadaE <= 0) this.lanzarGranada(obj, d);
+        meta = obj; rapidez = 3.4;
       }
+      if (meta) {
+        // si algo bloquea, toma un desvío
+        if (this.desv) { if (Math.hypot(this.desv.x - this.pos.x, this.desv.z - this.pos.z) < 0.8) this.desv = null; else meta = this.desv; }
+        const ex = meta.x - this.pos.x, ez = meta.z - this.pos.z, el = Math.hypot(ex, ez) || 1; mx = ex / el; mz = ez / el;
+      }
+      // mirar al jugador (o al último lugar visto)
+      const yObj = (meta && !this.veo) ? Math.atan2(mx, mz) : Math.atan2(dx, dz);
+      this.yaw += angDif(this.yaw, yObj) * Math.min(1, dt * 6);
+      pj.apunte = lerp(pj.apunte, Math.atan2((J.pos.y + 1.3) - (this.pos.y + 1.4 - agachar * 0.46), d), dt * 5);
+      // disparar
+      if (this.veo && !J.muerto && !agachar && this.tRecarga <= 0) this.combate(dt, dJ);
+      else this.tApunta = 0;
     }
     if (this.estado === "patrulla" && (mx || mz)) this.yaw += angDif(this.yaw, Math.atan2(mx, mz)) * Math.min(1, dt * 4);
     // separarse de otros enemigos
@@ -1229,31 +1465,81 @@ class Enemigo {
       const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < 1.5 && d2 > 0.0001) { const d = Math.sqrt(d2); mx += dx / d * 0.8; mz += dz / d * 0.8; rapidez = Math.max(rapidez, 1); }
     }
+    rapidez *= V * (agachar ? 0 : 1);
     this.prev.copy(this.pos);
     const ml = Math.hypot(mx, mz);
     if (ml > 0.01) { this.pos.x += mx / ml * rapidez * dt; this.pos.z += mz / ml * rapidez * dt; }
     chocar(this.pos, 0.4);
     const real = this.prev.distanceTo(this.pos) / Math.max(dt, 1e-4);
-    if (rapidez > 0.5 && real < rapidez * 0.3) { this.atascado += dt; if (this.estado === "combate" && this.atascado > 0.6) { this.dirLat *= -1; this.tMov = 1; this.atascado = 0; } }
+    if (rapidez > 0.5 && real < rapidez * 0.3) {
+      this.atascado += dt;
+      if (this.estado === "combate" && this.atascado > 0.5) {
+        this.atascado = 0;
+        const m = this.cobertura || this.ultimo || J.pos, q = desvio(this.pos, m);
+        if (q) this.desv = q; else { this.dirLat *= -1; this.tMov = 1; }
+        if (this.cobertura && Ralea() < 0.4) this.cobertura = null;
+      }
+    } else this.atascado = Math.max(0, this.atascado - dt);
     this.vel = lerp(this.vel, real, Math.min(1, dt * 10));
     pj.raiz.rotation.y = this.yaw;
-    if (!lejos) pj.animar(dt, this.vel); else pj.mixer.update(0);
+    pj.agacheObj = agachar;
+    const rel = real > 0.3 ? angDif(0, Math.atan2(this.pos.x - this.prev.x, this.pos.z - this.prev.z) - this.yaw) : 0;
+    if (!lejos) pj.animar(dt, this.vel / this.T.escala, rel); else pj.mixer.update(0);
     if (pj.destello.visible && (this.tDest -= dt) <= 0) pj.destello.visible = false;
+    if (this.brillo) {
+      // destello de la mira del francotirador: avisa que te está apuntando
+      this.brillo.visible = this.tApunta > 0 && dJ > 12;
+      if (this.brillo.visible) { this.cabeza(this.brillo.position); this.brillo.position.y -= 0.05; const s = (0.35 + dJ * 0.018) * (0.7 + 0.3 * Math.sin(performance.now() / 70)); this.brillo.scale.setScalar(s); }
+    }
+  }
+  combate(dt, dJ) {
+    this.tDisparo -= dt;
+    if (this.tipo === "franco") {
+      // apunta 1.8 s (con brillo) y dispara un tiro fuerte
+      this.tApunta += dt;
+      if (this.tApunta > 1.8 / Math.sqrt(Number(AJ.dif))) { this.tApunta = -raleaE(1.2, 2.4); this.disparar(dJ); }
+      return;
+    }
+    if (this.tDisparo > 0) return;
+    if (this.rafaga <= 0) { this.rafaga = this.tipo === "pesado" ? 8 + Math.floor(Ralea() * 8) : this.tipo === "rapido" ? 1 : 2 + Math.floor(Ralea() * 4); if (this.tipo === "pesado" && Ralea() < 0.25) voz("e5", this.pos); }
+    if (this.tipo === "rapido" && dJ > 22) return;
+    this.disparar(dJ);
+    this.rafaga--; this.balas--;
+    if (this.balas <= 0) { this.tRecarga = 2.4; this.rafaga = 0; voz("e4", this.pos); tocarEn("recarga", this.pos, {vol: 0.5, alcance: 25}); if (this.tipo === "soldado" && !this.cobertura) this.irACobertura(); }
+    const cad = this.tipo === "pesado" ? 0.085 : this.tipo === "rapido" ? 0 : 0.11;
+    this.tDisparo = this.rafaga > 0 ? cad : (this.tipo === "rapido" ? raleaE(0.8, 1.2) : raleaE(0.9, 2.0)) / Number(AJ.dif);
+  }
+  lanzarGranada(obj, d) {
+    this.tGranada = raleaE(14, 22); tGranadaE = 7;
+    voz("e1", this.pos); this.pj.sacudir();
+    const boca = _v1.set(this.pos.x, 1.7, this.pos.z), t = clamp(d / 14, 0.9, 1.6);
+    const destino = _v2.set(obj.x + raleaE(-2, 2), 0.1, obj.z + raleaE(-2, 2));
+    const v = new THREE.Vector3((destino.x - boca.x) / t, (destino.y - boca.y + 0.5 * 9.8 * t * t) / t, (destino.z - boca.z) / t);
+    const m = new THREE.Mesh(geoProy, MAT_VERDE_ARMA); m.castShadow = true; m.position.copy(boca); m.scale.setScalar(1.3); escena.add(m);
+    PROY.push({m, v, t: t + 1.1, tipo: "granada", enemigo: true});
+    setTimeout(() => { if (estadoJuego === "jugando") feed("⚠ ¡Granada enemiga!"); }, 300);
   }
   disparar(dJ) {
     const boca = this.pj.bocaMundo(_v1);
     this.pj.destello.visible = true; this.pj.destello.material.rotation = Ralea() * 6; this.tDest = 0.05;
-    sonido("disparo", dJ);
-    let prob = (0.3 - dJ * 0.005 - (J.vel > 2 ? 0.1 : 0) - (J.agachado ? 0.08 : 0)) * Number(AJ.dif);
-    prob = clamp(prob, 0.04, 0.45);
+    const tp = this.tipo;
+    const snd = tp === "franco" ? "franco" : tp === "pesado" ? "ametra" : tp === "rapido" ? "escopeta" : (dJ > 45 ? "lejano" : "rifle");
+    tocarEn(snd, this.pos, {rate: raleaE(0.92, 1.05), vol: 0.8, alcance: tp === "franco" ? 220 : 160});
+    let prob, dano;
+    if (tp === "franco") { prob = 0.55 - (J.vel > 2 ? 0.2 : 0) - (J.agachado ? 0.1 : 0); dano = raleaE(32, 45); }
+    else if (tp === "rapido") { prob = dJ < 12 ? 0.75 : 0.35; dano = raleaE(18, 28) * clamp(1.3 - dJ / 18, 0.3, 1); }
+    else if (tp === "pesado") { prob = 0.2 - dJ * 0.003 - (J.vel > 2 ? 0.06 : 0); dano = raleaE(5, 8); }
+    else { prob = 0.3 - dJ * 0.005 - (J.vel > 2 ? 0.1 : 0) - (J.agachado ? 0.08 : 0); dano = raleaE(6, 10); }
+    prob = clamp(prob * Number(AJ.dif), 0.04, tp === "franco" ? 0.75 : 0.8);
     const pech = _v2.set(J.pos.x, J.pos.y + (J.agachado ? 0.9 : 1.3), J.pos.z);
-    if (Ralea() < prob && hayVista(boca, pech)) { traza(boca, pech); herirJugador(raleaE(6, 10), this.pos); }
-    else { pech.x += raleaE(-1.5, 1.5); pech.y += raleaE(-0.6, 1.2); pech.z += raleaE(-1.5, 1.5); _d.subVectors(pech, boca).normalize(); const h = rayoMundo(boca, _d, 90); const fin = _v3.copy(boca).addScaledVector(_d, Math.min(h.t, 90)); traza(boca, fin); if (h.t < 90) chispa(fin, 2, "polvo"); }
+    if (Ralea() < prob && hayVista(boca, pech)) { traza(boca, pech); herirJugador(dano, this.pos); if (tp === "franco") { J.temblor = Math.max(J.temblor, 0.35); tocar("imp_carne", {vol: 0.9}); } }
+    else { pech.x += raleaE(-1.5, 1.5); pech.y += raleaE(-0.6, 1.2); pech.z += raleaE(-1.5, 1.5); _d.subVectors(pech, boca).normalize(); const h = rayoMundo(boca, _d, 90); const fin = _v3.copy(boca).addScaledVector(_d, Math.min(h.t, 90)); traza(boca, fin); if (h.t < 90) { chispa(fin, 2, "polvo"); if (fin.distanceTo(J.pos) < 6) tocarEn("imp_concreto", fin, {vol: 0.6, alcance: 30}); }
+      const cab = _v4.set(J.pos.x, J.pos.y + 1.5, J.pos.z), tt = clamp(_v5.subVectors(cab, boca).dot(_d), 0, Math.min(h.t, 90)), cerca = _v5.copy(boca).addScaledVector(_d, tt); if (cerca.distanceTo(cab) < 2.2 && Ralea() < 0.6) tocarEn(Ralea() < 0.3 ? "rebote" : "zumbido", cerca, {vol: 0.9, alcance: 20}); }
   }
-  quitar() { escena.remove(this.pj.raiz); const i = ENEMIGOS.indexOf(this); if (i >= 0) ENEMIGOS.splice(i, 1); }
+  quitar() { escena.remove(this.pj.raiz); if (this.brillo) escena.remove(this.brillo); const i = ENEMIGOS.indexOf(this); if (i >= 0) ENEMIGOS.splice(i, 1); }
 }
 function alertar(p, r) {
-  for (const e of ENEMIGOS) if (e.estado === "patrulla" && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < r) { e.estado = "combate"; e.ultimo = J.pos.clone(); e.tDisparo = raleaE(0.8, 1.6); }
+  for (const e of ENEMIGOS) if (e.estado === "patrulla" && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < r) { e.entrarCombate(false); e.tDisparo = raleaE(0.8, 1.6); }
 }
 // rehén
 let REHEN = null;
@@ -1390,19 +1676,20 @@ function empezarMision(i) {
   mision = {i, fase: 0, t: 0};
   const z = ZONAS[i];
   H.obj.textContent = "MISIÓN " + (i + 1) + " · " + MISIONES[i].n;
-  if (estadoJuego === "jugando" && !window.__sinIntro) iniciarIntro(i); else aviso("MISIÓN " + (i + 1), MISIONES[i].n, 3.5);
+  if (estadoJuego === "jugando" && !window.__sinIntro) iniciarIntro(i); else { aviso("MISIÓN " + (i + 1), MISIONES[i].n, 3.5); radio("r_m" + i, RADIOS[i]); }
   if (i === 0) {
-    for (let k = 0; k < 8; k++) new Enemigo(z.x + raleaE(-13, 13), z.z + raleaE(-12, 12), {mision: 0, radio: 9});
+    for (let k = 0; k < 8; k++) new Enemigo(z.x + raleaE(-13, 13), z.z + raleaE(-12, 12), {mision: 0, radio: 9, tipo: tipoAzar(true)});
+    for (let k = 0; k < 2; k++) { const a = Ralea() * 6.28; const e = new Enemigo(z.x + Math.cos(a) * 34, z.z + Math.sin(a) * 34, {mision: 0, tipo: "franco"}); chocar(e.pos, 0.5); }
     objetivo = {x: z.x, z: z.z};
   } else if (i === 1) {
     const pts = [[-8, 10], [6, 12], [-10, -1], [10, 2], [0, -14], [-3, 5]];
-    for (const [a, b] of pts) new Enemigo(z.x + a, z.z + b, {mision: 1, radio: 5});
-    for (let k = 0; k < 3; k++) new Enemigo(z.x + raleaE(-25, 25), z.z + 26 + raleaE(0, 8), {mision: 1, radio: 15});
+    for (const [a, b] of pts) new Enemigo(z.x + a, z.z + b, {mision: 1, radio: 5, tipo: tipoAzar(true)});
+    for (let k = 0; k < 3; k++) new Enemigo(z.x + raleaE(-25, 25), z.z + 26 + raleaE(0, 8), {mision: 1, radio: 15, tipo: tipoAzar()});
     REHEN = new Rehen(rehenPos.x, rehenPos.z); REHEN.yaw = Math.PI;
     objetivo = {x: rehenPos.x, z: rehenPos.z};
   } else if (i === 2) {
     objetivo = {x: z.x, z: z.z};
-    for (let k = 0; k < 4; k++) new Enemigo(z.x + raleaE(-14, 14), z.z + raleaE(-14, 14), {mision: 2, radio: 10});
+    for (let k = 0; k < 4; k++) new Enemigo(z.x + raleaE(-14, 14), z.z + raleaE(-14, 14), {mision: 2, radio: 10, tipo: tipoAzar()});
   }
 }
 function textoMision() {
@@ -1419,7 +1706,7 @@ function alMorirEnemigo(e) {
 function completarMision() {
   const i = mision.i;
   sonido("mision"); vibrar(120); camaraLenta(1.6, 0.22); ganarXP(500, "Misión cumplida");
-  aviso("MISIÓN CUMPLIDA", MISIONES[i].n + " · +500 XP", 4);
+  aviso("MISIÓN CUMPLIDA", MISIONES[i].n + " · +500 XP", 4); setTimeout(() => radio("r_ok", "Buen trabajo, Lobo. Misión cumplida."), 900);
   if (PROG[PK] <= i) { PROG[PK] = i + 1; guardarPROG(); }
   for (const a of ARMAS) J.mun[a.id].r = Math.max(J.mun[a.id].r, a.res);
   pintarBalas();
@@ -1436,10 +1723,10 @@ function actualizarMision(dt) {
     const i = mision.i, z = ZONAS[i];
     if (i === 1) {
       if (mision.fase === 0 && REHEN && Math.hypot(J.pos.x - REHEN.pos.x, J.pos.z - REHEN.pos.z) < 2.6) accionActual = {t: "LIBERAR REHÉN", dur: 1.6, f: () => {
-        REHEN.sigue = true; mision.fase = 1; objetivo = {x: BASE.x, z: BASE.z}; aviso("REHÉN LIBERADO", "Llevalo a la Base Lobo"); sonido("mision");
+        REHEN.sigue = true; mision.fase = 1; objetivo = {x: BASE.x, z: BASE.z}; aviso("REHÉN LIBERADO", "Llevalo a la Base Lobo"); sonido("mision"); radio("r_rehen", "Civil asegurado. Llevalo a la base.");
         // emboscada en el camino
         const mx = (ZONAS[1].x + BASE.x) / 2, mz = (ZONAS[1].z + BASE.z) / 2;
-        for (let k = 0; k < 4; k++) new Enemigo(mx + raleaE(-15, 15), mz + raleaE(-15, 15), {mision: 1, radio: 10});
+        for (let k = 0; k < 4; k++) new Enemigo(mx + raleaE(-15, 15), mz + raleaE(-15, 15), {mision: 1, radio: 10, tipo: tipoAzar(true)});
       }};
       if (mision.fase === 1 && REHEN && Math.hypot(REHEN.pos.x - BASE.x, REHEN.pos.z - BASE.z) < 10) completarMision();
       if (REHEN && REHEN.vida <= 0) fallarMision("El rehén no sobrevivió");
@@ -1451,11 +1738,11 @@ function actualizarMision(dt) {
         if ((mision.tOla -= dt) <= 0 && mision.ola < 5) {
           mision.ola++; mision.tOla = 18;
           const n = 3 + Math.min(mision.ola, 3);
-          for (let k = 0; k < n; k++) { const a = Ralea() * 6.28, r = raleaE(45, 60); new Enemigo(clamp(z.x + Math.cos(a) * r, -230, 230), clamp(z.z + Math.sin(a) * r, -230, 230), {mision: 2, alerta: true}); }
+          for (let k = 0; k < n; k++) { const a = Ralea() * 6.28, r = raleaE(45, 60); new Enemigo(clamp(z.x + Math.cos(a) * r, -230, 230), clamp(z.z + Math.sin(a) * r, -230, 230), {mision: 2, alerta: true, tipo: tipoAzar(true)}); }
           feed("⚠ Llegan más hostiles (" + n + ")");
         }
         if (mision.t <= 25 && !HELI) { HELI = crearHeli(); HELI.position.set(z.x - 150, 60, z.z - 150); escena.add(HELI); sonidoHeli(true, 0.05); }
-        if (mision.t <= 0) { mision.fase = 2; H.tiempo.classList.add("oculto"); aviso("¡EL HELICÓPTERO ATERRIZÓ!", "Subí ya"); }
+        if (mision.t <= 0) { mision.fase = 2; H.tiempo.classList.add("oculto"); aviso("¡EL HELICÓPTERO ATERRIZÓ!", "Subí ya"); radio("r_heli", "El helicóptero aterrizó. ¡Subí ya!"); }
       }
       if (HELI) {
         const dest = _v1.set(z.x, 0.1, z.z), p = HELI.position;
@@ -1492,7 +1779,7 @@ function crearPatrulla() {
   if (Ralea() < 0.5) x = cerca(x); else z = cerca(z);
   const g = {miembros: [], t: 0, vivos() { return this.miembros.filter(e => e.estado !== "muerto"); }};
   const n = 2 + Math.floor(Ralea() * 2);
-  for (let k = 0; k < n; k++) { const e = new Enemigo(x + raleaE(-2, 2), z + raleaE(-2, 2), {radio: 22}); chocar(e.pos, 0.5); g.miembros.push(e); }
+  for (let k = 0; k < n; k++) { const e = new Enemigo(x + raleaE(-2, 2), z + raleaE(-2, 2), {radio: 22, tipo: tipoAzar(true)}); chocar(e.pos, 0.5); g.miembros.push(e); }
   patrullas.push(g);
 }
 function fallarMision(motivo) { const i = mision.i; aviso("MISIÓN FALLIDA", motivo, 3); mision = null; setTimeout(() => { if (estadoJuego === "jugando") empezarMision(i); }, 2500); }
@@ -1545,10 +1832,11 @@ function dispararJugador() {
       if (quien.herir(dmg, cabeza, J.pos)) { murio = true; cabezaMuerte = cabezaMuerte || cabeza; }
     } else if (mejor < MAX) {
       const n = normalCaja(fin, h.caja); hoyo(fin, n); fin.addScaledVector(n, 0.05);
+      if (k === 0) tocarEn(h.caja && h.caja !== "suelo" && h.caja.y1 < 2 && Ralea() < 0.5 ? "imp_metal" : "imp_concreto", fin, {vol: 0.5, alcance: 50});
       if (k < 4) chispa(fin, 3, h.caja && h.caja !== "suelo" && h.caja.y1 < 2 ? "chispa" : "polvo");
     }
   }
-  if (golpes) { J.aciertos++; marcarGolpe(murio); sonido("impacto"); if (murio && cabezaMuerte) feed("🎯 ¡Tiro a la cabeza!"); }
+  if (golpes) { J.aciertos++; marcarGolpe(murio); sonido(murio ? "baja" : "impacto"); if (murio && cabezaMuerte) feed("🎯 ¡Tiro a la cabeza!"); }
   // retroceso
   J.retroceso = Math.min(1, J.retroceso + (A.auto ? 0.25 : 0.6));
   J.pitch += (J.apuntando ? A.rec * 0.55 : A.rec); J.yaw += raleaE(-0.004, 0.004) * (A.rec / 0.011);
@@ -1578,7 +1866,7 @@ function actualizarProyectiles(dt) {
         else { const n = normalCaja(_v1.copy(q.m.position).addScaledVector(_d, h.t), h.caja); const vn = q.v.dot(n); q.v.addScaledVector(n, -1.7 * vn).multiplyScalar(0.45); sonido("click"); }
       } else q.m.position.addScaledVector(q.v, dt);
     }
-    if (explota) { explosion(q.m.position.clone()); escena.remove(q.m); PROY.splice(i, 1); }
+    if (explota) { explosion(q.m.position.clone(), q.enemigo); escena.remove(q.m); PROY.splice(i, 1); }
   }
 }
 const texExpl = texDestello;
@@ -1586,14 +1874,14 @@ const explosiones = [];
 for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: texExpl, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true})); s.visible = false; escena.add(s); explosiones.push({s, t: 0}); }
 const luzExpl = new THREE.PointLight(0xffa040, 0, 30); escena.add(luzExpl);
 let iExpl = 0;
-function explosion(p) {
+function explosion(p, enemiga = false) {
   const e = explosiones[iExpl++ % explosiones.length]; e.s.position.copy(p).y += 0.6; e.s.visible = true; e.t = 0.45;
   luzExpl.position.copy(p).y += 1.5; luzExpl.intensity = HORA === "noche" ? 140 : 70;
   chispa(p, 14, "chispa"); chispa(p, 8, "humo"); chispa(p, 8, "polvo");
   sonido("explosion", p.distanceTo(J.pos)); vibrar(120);
   explosionFX(p);
-  const R0 = 7.5;
-  for (const en of [...ENEMIGOS]) { if (en.estado === "muerto") continue; const d = en.pos.distanceTo(p); if (d < R0) { const murio = en.herir(170 * (1 - d / R0) + 20, false, p, true); if (murio) marcarGolpe(true); } }
+  const R0 = enemiga ? 6.5 : 7.5;
+  if (!enemiga) for (const en of [...ENEMIGOS]) { if (en.estado === "muerto") continue; const d = en.pos.distanceTo(p); if (d < R0) { const murio = en.herir(170 * (1 - d / R0) + 20, false, p, true); if (murio) marcarGolpe(true); } }
   const dj = J.pos.distanceTo(p); if (dj < R0 * 0.8) herirJugador(60 * (1 - dj / (R0 * 0.8)), p);
   J.temblor = Math.max(J.temblor, clamp(1 - dj / 40, 0, 1) * 0.6);
   alertar(p, 45);
@@ -1615,7 +1903,7 @@ function herirJugador(d, desde) {
   if (J.vida <= 0) morirJugador();
 }
 function morirJugador() {
-  J.muerto = true; J.vida = 0; pintarVida(); aviso("CAÍSTE EN COMBATE", "Volvés a la Base Lobo…", 3); RACHA.racha = 0;
+  J.muerto = true; J.vida = 0; pintarVida(); aviso("CAÍSTE EN COMBATE", "Volvés a la Base Lobo…", 3); RACHA.racha = 0; radio("r_caido", "Lobo caído. Te reagrupamos en la base.");
   const m = mision ? mision.i : null;
   setTimeout(() => {
     J.muerto = false; J.vida = 100; J.pos.set(BASE.x, 0, BASE.z + 3); llenarMunicion(); pintarVida(); pintarBalas();
@@ -1932,8 +2220,9 @@ function actualizarClima(dt) {
 }
 /* ---------- intro de misión con cámara de cine */
 let intro = null;
+const RADIOS = ["Lobo, aquí Halcón. Hay hostiles en la zona marcada. Eliminalos a todos.", "Lobo, tienen a un civil retenido. Sacalo vivo y traelo a la base.", "Lobo, el helicóptero va en camino. Llegá al punto de extracción y resistí."];
 function iniciarIntro(i) {
-  const z = ZONAS[i]; intro = {t: 0, dur: 4.2, z};
+  const z = ZONAS[i]; intro = {t: 0, dur: 4.2, z, i};
   $("#intro").classList.remove("oculto"); $("#introN").textContent = "MISIÓN " + (i + 1) + " · " + MAPAS[MAPA_ID].toUpperCase();
   $("#introT").textContent = MISIONES[i].n; $("#introD").textContent = MISIONES[i].d;
   estadoJuego = "intro"; enJuego(false);
@@ -1948,14 +2237,14 @@ function actualizarIntro(dt) {
   J.pj.raiz.visible = true; J.pj.raiz.position.copy(J.pos); J.pj.raiz.rotation.y = J.yaw; J.pj.animar(dt, 0);
   if (k >= 1) terminarIntro();
 }
-function terminarIntro() { if (!intro) return; intro = null; $("#intro").classList.add("oculto"); estadoJuego = "jugando"; enJuego(true); }
+function terminarIntro() { if (!intro) return; const mi = intro.i; intro = null; radio("r_m" + mi, RADIOS[mi]); $("#intro").classList.add("oculto"); estadoJuego = "jugando"; enJuego(true); }
 
 /* ============================================================ bucle principal */
 const _fw = new THREE.Vector3(), _rt = new THREE.Vector3(), _cam = new THREE.Vector3(), _mira = new THREE.Vector3();
 let camDist = 2.6;
 function actualizarJugador(dt) {
-  if (J.muerto) { J.pj.raiz.visible = J.cam === "3p"; J.pj.modelo.rotation.x = lerp(J.pj.modelo.rotation.x, -Math.PI / 2, dt * 4); return; }
-  J.pj.modelo.rotation.x = 0;
+  if (J.muerto) { J.pj.raiz.visible = J.cam === "3p"; if (!J.pj.rag) J.pj.iniciarRag(1.2); J.pj.actualizarRag(dt); return; }
+  if (J.pj.rag) J.pj.revivir();
   let mx = ent.mx, mz = ent.mz, corre = ent.correr;
   if (teclas.KeyW) mz = -1; if (teclas.KeyS) mz = 1; if (teclas.KeyA) mx = -1; if (teclas.KeyD) mx = 1; if (teclas.ShiftLeft && mz < 0) corre = true;
   const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
@@ -1981,8 +2270,9 @@ function actualizarJugador(dt) {
   for (let i = PICKS.length - 1; i >= 0; i--) { const p = PICKS[i]; p.m.rotation.y += dt; p.t -= dt; if (p.t <= 0 || Math.hypot(p.m.position.x - J.pos.x, p.m.position.z - J.pos.z) < 1.2) { if (p.t > 0) { for (const a of ARMAS) J.mun[a.id].r += Math.ceil(a.res / 8); pintarBalas(); feed("+ Munición"); sonido("click"); } escena.remove(p.m); PICKS.splice(i, 1); } }
   // personaje
   J.pj.raiz.position.copy(J.pos); J.pj.raiz.rotation.y = J.yaw; J.pj.apunte = -J.pitch * 0.9;
-  J.pj.raiz.position.y = J.pos.y - (J.agachado ? 0.35 : 0);
-  J.pj.animar(dt, J.vel * (J.agachado ? 0.6 : 1));
+  J.pj.agacheObj = J.agachado ? 1 : 0; J.pj.recarga = J.recargando > 0 ? 1 - J.recargando / armaAct().recT : 0;
+  const relJ = J.vel > 0.3 ? Math.atan2(-mx, -mz) : 0;
+  J.pj.animar(dt, J.vel, relJ);
 }
 function actualizarCamara(dt) {
   const ads = J.apuntando ? 1 : 0; vista.ads = lerp(vista.ads, ads, Math.min(1, dt * 12));
@@ -2038,7 +2328,7 @@ function bucle(ahora) {
   if (tGuardarXP > 0 && (tGuardarXP -= dtReal) <= 0) guardarPROG();
   if (estadoJuego === "intro") { actualizarIntro(dtReal); for (const e of ENEMIGOS) e.actualizar(0); }
   if (estadoJuego === "jugando") {
-    actualizarCasquillos(dt); actualizarNumeros(dtReal);
+    actualizarCasquillos(dt); actualizarNumeros(dtReal); sonidosJugador(dtReal);
     actualizarJugador(dt);
     for (const e of [...ENEMIGOS]) e.actualizar(dt);
     if (REHEN) REHEN.actualizar(dt);
@@ -2171,5 +2461,5 @@ function arrancar() {
     }, e => { cargaT.textContent = "Error al cargar: " + e; });
   }, 50);
 }
-window.THREE = THREE; window.__J = J; window.__ganarXP = ganarXP; window.__explosion = p => explosion(p); window.__ENEMIGOS = ENEMIGOS; window.__jugar = jugar; window.__camara = camara; window.__dbg = {ent, teclas, empezarMision, get mision() { return mision; }};
+window.THREE = THREE; window.__J = J; window.__ganarXP = ganarXP; window.__explosion = p => explosion(p); window.__ENEMIGOS = ENEMIGOS; window.__jugar = jugar; window.__camara = camara; window.__Enemigo = Enemigo; window.__dbg = {ent, teclas, empezarMision, get mision() { return mision; }};
 arrancar();
