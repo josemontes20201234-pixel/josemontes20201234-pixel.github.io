@@ -1,15 +1,15 @@
-// Tienda Meraki: productos L3VEL3 (distribuye Probelleza El Salvador) bajo pedido, al precio público del catálogo.
+// Tienda Meraki: productos L3VEL3 (distribuye Probelleza El Salvador) bajo pedido, con precios revisados contra Marketplace (3 dic 2026).
 // Los mismos productos y precios están en Leo (leo/src/index.js → TIENDA). Si cambia uno, cambiá los dos.
 window.TIENDA = [
   {id: "slime-gel", cat: "peinado", n: "Slime Gel", d: "Fijación ultra fuerte con brillo, volumen y textura. Para pompadours, púas o trenzas.", t: [["250 ml", 7.48], ["500 ml", 11.28], ["1000 ml", 15.03]]},
   {id: "gel-fuerte", cat: "peinado", n: "Gel fuerte para peinar", d: "Fijación fuerte con brillo natural, sin dejar el pelo tieso, grasoso ni con escamas.", t: [["500 ml", 11.28], ["1000 ml", 15.03]]},
   {id: "gel-crema", cat: "peinado", n: "Gel crema", d: "Fijación media y brillo, con vitamina B5 que nutre el cabello.", t: [["250 ml", 7.48], ["500 ml", 11.28], ["1000 ml", 15.03]]},
-  {id: "pomada", cat: "peinado", n: "Pomada para peinar", d: "Fijación fuerte y brillo duradero. Para pompadours, ondas y más.", t: [["", 7.48]]},
-  {id: "crema-formadora", cat: "peinado", n: "Crema formadora", d: "Fijación y brillo medio. Da volumen y textura, ideal para pelo fino.", t: [["", 7.48]]},
-  {id: "masilla-mate", cat: "peinado", n: "Masilla mate", d: "Acabado mate de tendencia, fijación media que se puede rehacer en el día.", t: [["", 10.01]]},
-  {id: "spider-wax", cat: "peinado", n: "Spider Wax", d: "Cera de fibra con fijación fuerte y textura. Para fauxhawks y looks despeinados.", t: [["", 7.48]]},
-  {id: "crema-brillante", cat: "peinado", n: "Crema brillante", d: "Brillo elegante y fijación duradera, sin residuos.", t: [["", 7.48]]},
-  {id: "pasta-mate", cat: "peinado", n: "Pasta mate", d: "Textura mate con fijación firme todo el día y más volumen. Se lava fácil.", t: [["", 7.48]]},
+  {id: "pomada", cat: "peinado", n: "Pomada para peinar", d: "Fijación fuerte y brillo duradero. Para pompadours, ondas y más.", t: [["", 9.50]]},
+  {id: "crema-formadora", cat: "peinado", n: "Crema formadora", d: "Fijación y brillo medio. Da volumen y textura, ideal para pelo fino.", t: [["", 9.50]]},
+  {id: "masilla-mate", cat: "peinado", n: "Masilla mate", d: "Acabado mate de tendencia, fijación media que se puede rehacer en el día.", t: [["", 12.50]]},
+  {id: "spider-wax", cat: "peinado", n: "Spider Wax", d: "Cera de fibra con fijación fuerte y textura. Para fauxhawks y looks despeinados.", t: [["", 9.50]]},
+  {id: "crema-brillante", cat: "peinado", n: "Crema brillante", d: "Brillo elegante y fijación duradera, sin residuos.", t: [["", 9.50]]},
+  {id: "pasta-mate", cat: "peinado", n: "Pasta mate", d: "Textura mate con fijación firme todo el día y más volumen. Se lava fácil.", t: [["", 9.50]]},
   {id: "polvo", cat: "peinado", n: "Polvo para peinar", d: "Volumen y textura con acabado mate. Para tupés y pompadours.", t: [["", 11.28]]},
   {id: "polvo-ligero", cat: "peinado", n: "Polvo de fijación ligera", d: "Volumen y textura mate con fijación suave, para el día a día.", t: [["", 11.28]]},
   {id: "spray-sal", cat: "peinado", n: "Spray de sal texturizante", d: "Textura y volumen natural, como recién salido de la playa.", t: [["", 13.80]]},
@@ -17,12 +17,12 @@ window.TIENDA = [
   {id: "suero", cat: "cabello", n: "Suero para el cabello", d: "Con aloe vera: hidrata, quita el frizz y da brillo. Protege del calor.", t: [["", 22.55]]},
   {id: "champu", cat: "cabello", n: "Champú y acondicionador 2 en 1", d: "Con queratina: lava y acondiciona en un solo paso.", t: [["", 14.95]]},
   {id: "color-temporal", cat: "cabello", n: "Color temporal para cabello y barba", d: "Cubre canas y retoca raíces, con un acabado natural.", t: [["", 14.94]]},
-  {id: "gel-color", cat: "cabello", n: "Gel con color negro", d: "Cubre las canas al momento, con fijación fuerte y brillo. Se quita al lavar.", t: [["", 9.02]]},
+  {id: "gel-color", cat: "cabello", n: "Gel con color negro", d: "Cubre las canas al momento, con fijación fuerte y brillo. Se quita al lavar.", t: [["", 11.50]]},
   {id: "fibras", cat: "cabello", n: "Fibras capilares", d: "Disimulan las entradas y zonas con poco pelo. Negro o castaño oscuro.", t: [["Negro", 18.89], ["Castaño oscuro", 18.89]]},
   {id: "aceite-barba", cat: "barba", n: "Aceite de barba", d: "Argán, almendras, jojoba y coco: suaviza la barba y cuida la piel de abajo.", t: [["", 17.55]]},
   {id: "gel-afeitar", cat: "barba", n: "Gel de afeitar transparente", d: "Afeitado preciso porque se ve la piel. Menos irritación y cortaditas.", t: [["", 8.77]]},
   {id: "colonia", cat: "barba", n: "Colonia para después de afeitar", d: "Refresca e hidrata la piel después del afeitado.", t: [["100 ml", 5.01], ["400 ml", 11.28]]},
   {id: "mascarilla-barro", cat: "cara", n: "Exfoliante de barro", d: "Con arcilla y manzanilla: limpia los poros y ayuda contra los puntos negros.", t: [["", 12.53]]},
   {id: "exfoliante-albaricoque", cat: "cara", n: "Exfoliante de albaricoque", d: "Exfolia suave, limpia a fondo y deja la piel más clara.", t: [["", 12.53]]},
-  {id: "mascarillas", cat: "cara", n: "Mascarilla facial", d: "Negra (carbón, purifica a fondo) o rosa (arcilla, para piel grasa).", t: [["Negra", 11.28], ["Rosa", 11.28]]},
+  {id: "mascarillas", cat: "cara", n: "Mascarilla facial", d: "Negra (carbón, purifica a fondo) o rosa (arcilla, para piel grasa).", t: [["Negra", 13.50], ["Rosa", 13.50]]},
 ];

@@ -30,18 +30,18 @@ const SERVICIOS_NUEVOS = [
   ["Perfilado express", 2.5, "perfilado rápido"],
   ["Ritual Meraki Spa", 6.5, "servicio de cuidado y relajación; si piden más detalle, Jose se lo explica"],
 ];
-// Tienda Meraki (dic 2026): productos L3VEL3 bajo pedido, al precio público del catálogo de Probelleza.
+// Tienda Meraki (dic 2026): productos L3VEL3 bajo pedido, con precios revisados contra Marketplace (3 dic 2026).
 // Los mismos están en la página (meraki/tienda/productos.js). Si cambia uno, cambiá los dos.
 const TIENDA = [
   ["Peinado", "Slime Gel (fijación ultra fuerte, brillo y volumen)", "250 ml $7.48 · 500 ml $11.28 · 1000 ml $15.03"],
   ["Peinado", "Gel fuerte para peinar (fijación fuerte, brillo natural)", "500 ml $11.28 · 1000 ml $15.03"],
   ["Peinado", "Gel crema (fijación media, brillo, vitamina B5)", "250 ml $7.48 · 500 ml $11.28 · 1000 ml $15.03"],
-  ["Peinado", "Pomada para peinar (fijación fuerte y brillo)", "$7.48"],
-  ["Peinado", "Crema formadora (fijación y brillo medio, volumen; para pelo fino)", "$7.48"],
-  ["Peinado", "Masilla mate (acabado mate, fijación media)", "$10.01"],
-  ["Peinado", "Spider Wax (cera de fibra, fijación fuerte y textura)", "$7.48"],
-  ["Peinado", "Crema brillante (brillo y fijación duradera)", "$7.48"],
-  ["Peinado", "Pasta mate (mate, fijación firme y volumen)", "$7.48"],
+  ["Peinado", "Pomada para peinar (fijación fuerte y brillo)", "$9.50"],
+  ["Peinado", "Crema formadora (fijación y brillo medio, volumen; para pelo fino)", "$9.50"],
+  ["Peinado", "Masilla mate (acabado mate, fijación media)", "$12.50"],
+  ["Peinado", "Spider Wax (cera de fibra, fijación fuerte y textura)", "$9.50"],
+  ["Peinado", "Crema brillante (brillo y fijación duradera)", "$9.50"],
+  ["Peinado", "Pasta mate (mate, fijación firme y volumen)", "$9.50"],
   ["Peinado", "Polvo para peinar (volumen y textura mate)", "$11.28"],
   ["Peinado", "Polvo de fijación ligera", "$11.28"],
   ["Peinado", "Spray de sal texturizante (textura y volumen natural)", "$13.80"],
@@ -49,14 +49,14 @@ const TIENDA = [
   ["Cabello", "Suero para el cabello (aloe vera, quita frizz, brillo)", "$22.55"],
   ["Cabello", "Champú y acondicionador 2 en 1 (con queratina)", "$14.95"],
   ["Cabello", "Color temporal para cabello y barba (cubre canas)", "$14.94"],
-  ["Cabello", "Gel con color negro (cubre canas, se quita al lavar)", "$9.02"],
+  ["Cabello", "Gel con color negro (cubre canas, se quita al lavar)", "$11.50"],
   ["Cabello", "Fibras capilares (disimulan entradas; negro o castaño oscuro)", "$18.89"],
   ["Barba", "Aceite de barba (argán, almendras, jojoba y coco)", "$17.55"],
   ["Barba", "Gel de afeitar transparente", "$8.77"],
   ["Barba", "Colonia para después de afeitar", "100 ml $5.01 · 400 ml $11.28"],
   ["Cara", "Exfoliante facial de barro (limpia poros, puntos negros)", "$12.53"],
   ["Cara", "Exfoliante facial de albaricoque", "$12.53"],
-  ["Cara", "Mascarilla facial negra (carbón) o rosa (arcilla)", "$11.28 c/u"],
+  ["Cara", "Mascarilla facial negra (carbón) o rosa (arcilla)", "$13.50 c/u"],
 ];
 const preciosPara = (fecha) => (String(fecha) >= CAMBIO_PRECIOS ? SERVICIOS_NUEVOS : SERVICIOS);
 const buscarServicio = (lista, nombre) => {
