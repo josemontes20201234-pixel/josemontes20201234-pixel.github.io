@@ -1198,6 +1198,64 @@ const NOTA_WEB = "Esta persona te escribe desde el chat de la página web meraki
   + "No le pasés el link de la página principal (ya está ahí); los links del test de visagismo, la Academia o Google Maps sí le sirven. "
   + "Si te cuenta el resultado de su escáner o test de visagismo, tomalo en cuenta al recomendarle el servicio.";
 
+/* ---------- Mateo: el asistente que mira la pantalla del teléfono de Jose (app «Mateo») ---------- */
+// Solo el teléfono de Jose: la app crea su propia clave y la registra UNA vez (en KV queda solo la huella).
+// El registro solo se abre si existe «ojo:abierto» en KV (se pone a mano y vence solo). Tope de gasto al mes: OJO_LIMITE.
+// Precios de Claude Sonnet 5.5: $2 por millón de tokens de entrada y $10 por millón de salida.
+const OJO_PRECIO_IN = 2 / 1e6, OJO_PRECIO_OUT = 10 / 1e6;
+const OJO_SISTEMA = [
+  "Sos Mateo, el asistente de Jose. Jose es el dueño y barbero de Meraki Barbershop, en Apopa, El Salvador.",
+  "Jose te manda una captura de la pantalla de su teléfono (puede ser Facebook, Marketplace, Instagram, WhatsApp, una página, una app, un documento) y a veces una pregunta.",
+  "Ayudale con lo que ve: explicá, resumí, compará precios, decile qué tocar, revisá un texto o dale tu opinión honesta. Si no hay pregunta, decile lo más útil de esa pantalla.",
+  "Hablale en español salvadoreño con voseo, como amigo, con total honestidad. La respuesta se lee en voz alta: máximo 4 oraciones cortas, sin listas largas, sin markdown, sin emojis.",
+  "Si ves contraseñas, códigos, números de tarjeta o de cuenta, no los repitas. No inventés lo que no se ve en la pantalla; si no se lee bien, decilo.",
+].join("\n");
+async function ojo(request, env, ruta) {
+  const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json; charset=utf-8" } });
+  if (request.method !== "POST") return json({ error: "Solo POST" }, 405);
+  const clave = request.headers.get("x-ojo") || "";
+  if (clave.length < 32) return json({ error: "No autorizado" }, 403);
+  const huella = await sha256hex(clave), guardada = await env.LEO.get("ojo:huella");
+  if (ruta === "/ojo/vincular") {
+    if (guardada) return json(guardada === huella ? { ok: true } : { error: "Mateo ya está vinculado a otro teléfono" }, guardada === huella ? 200 : 403);
+    if (!(await env.LEO.get("ojo:abierto"))) return json({ error: "El registro está cerrado. Pedile a Claude que lo abra." }, 403);
+    await env.LEO.put("ojo:huella", huella);
+    await env.LEO.delete("ojo:abierto");
+    return json({ ok: true });
+  }
+  if (!guardada || guardada !== huella) return json({ error: "No autorizado" }, 403);
+  const mes = ymdSV(Date.now()).slice(0, 7), llave = "ojo:gasto:" + mes;
+  const limite = Number(env.OJO_LIMITE || 3);
+  let gastado = Number((await env.LEO.get(llave)) || 0);
+  if (ruta === "/ojo/saldo") return json({ gastado, limite });
+  if (gastado >= limite) return json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, pedile a Claude que suba el límite.", gastado, limite, agotado: true });
+  let d; try { d = await request.json(); } catch { return json({ error: "Pedido inválido" }, 400); }
+  const img = String(d.imagen || ""), pregunta = String(d.pregunta || "").slice(0, 800);
+  if (!img || img.length > 4e6) return json({ error: "Falta la captura" }, 400);
+  const previo = Array.isArray(d.historial) ? d.historial.slice(-6) : [];
+  const mensajes = [];
+  for (const h of previo) if (h && (h.de === "jose" || h.de === "mateo") && h.texto) mensajes.push({ role: h.de === "jose" ? "user" : "assistant", content: String(h.texto).slice(0, 1500) });
+  while (mensajes.length && mensajes[0].role !== "user") mensajes.shift();
+  if (mensajes.length && mensajes[mensajes.length - 1].role === "user") mensajes.pop();
+  mensajes.push({ role: "user", content: [
+    { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
+    { type: "text", text: pregunta || "¿Qué ves aquí? Ayudame con lo más útil de esta pantalla." },
+  ] });
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": env.LEO_ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: env.OJO_MODELO || MODELO, max_tokens: 500, system: OJO_SISTEMA + "\nHoy es " + ymdSV(Date.now()) + ".", messages: mensajes }),
+  });
+  if (!r.ok) return json({ error: "Claude " + r.status }, 502);
+  const j = await r.json();
+  const u = j.usage || {};
+  const costo = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * OJO_PRECIO_IN + (u.output_tokens || 0) * OJO_PRECIO_OUT;
+  gastado = Math.round((gastado + costo) * 1e5) / 1e5;
+  await env.LEO.put(llave, String(gastado), { expirationTtl: 400 * 86400 });
+  const texto = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+  return json({ texto: texto || "No te pude responder, probá otra vez.", gastado, limite, costo: Math.round(costo * 1e4) / 1e4 });
+}
+
 export default {
   // Se espera aquí mismo (no con waitUntil): waitUntil se corta a los 30 s y las revisiones de 32, 40 y 48 s no corrían.
   async scheduled(controller, env, ctx) {
@@ -1208,6 +1266,7 @@ export default {
     const url = new URL(request.url);
     const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json; charset=utf-8" } });
 
+    if (url.pathname === "/ojo" || url.pathname === "/ojo/vincular" || url.pathname === "/ojo/saldo") return ojo(request, env, url.pathname);
     if (url.pathname === "/salud") return json({ ok: true, quien: "Leo", negocio: "Meraki Barbershop", cerebro: !!env.LEO_ANTHROPIC_KEY, meta: !!env.META_APP_SECRET });
 
     // Chat de la página web (merakibarbershop.com). Solo entra por el enlace interno (service binding) desde el worker

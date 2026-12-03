@@ -14,6 +14,8 @@ LEO_PENSAR = "between_tools"
 # Huella (SHA-256) de la clave de avisos de la app Meraki CRM. La clave no está aquí: solo la huella.
 # WhatsApp (YCloud): huella del token que va en la dirección del webhook; el token solo lo tiene Jose
 WA_HOOK_HASH = "a9c1983c4e86639414cdd4f1725086df92f3f7fc4494c0310bf1c1105e73cbec"
+# Tope de gasto de Mateo (app «ojo» de Jose) por mes, en dólares (Jose escogió $3 el 3 dic 2026)
+OJO_LIMITE = "3"
 AVISOS_HASH = "88e2bd3f8917830be07dd5350fd18646feed54f65b755cf9b58a839e08adae94"
 
 # Oído de Leo: pasa los audios a texto (Whisper en Cloudflare, plan gratis)
