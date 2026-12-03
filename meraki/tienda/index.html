@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="es-SV">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tienda Meraki | Productos L3VEL3 en Apopa</title>
+<meta name="description" content="Productos profesionales L3VEL3 para peinar, cuidar tu barba y tu piel. Pedilos por WhatsApp o con Leo y recogelos en Meraki Barbershop, Apopa.">
+<link rel="canonical" href="https://merakibarbershop.com/tienda/">
+<meta name="theme-color" content="#0d0c0a">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_SV">
+<meta property="og:site_name" content="Meraki Barbershop">
+<meta property="og:title" content="Tienda Meraki · Productos L3VEL3">
+<meta property="og:description" content="Geles, ceras, polvos, aceite de barba y más. Bajo pedido, para recoger en Meraki Barbershop.">
+<meta property="og:url" content="https://merakibarbershop.com/tienda/">
+<meta property="og:image" content="https://merakibarbershop.com/img/tienda/slime-gel.jpg">
+<meta property="og:image:width" content="640">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/png" sizes="192x192" href="../../icon-192.png">
+<link rel="preload" href="../fuentes/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fuentes/bodoni-moda-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fuentes/manrope.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../estilo.css?v=2026112601">
+<style>
+.tienda-pagina{padding-bottom:2rem}
+.tienda-filtros{display:flex;gap:.5rem;overflow-x:auto;margin:1.75rem -1.25rem 0;padding:0 1.25rem .4rem;scrollbar-width:none}
+.tienda-filtros::-webkit-scrollbar{display:none}
+.filtro{flex:none;min-height:2.6rem;padding:.45rem 1rem;border:1px solid var(--linea);border-radius:999px;background:transparent;color:var(--hueso);font:600 .92rem/1 var(--f-texto);cursor:pointer}
+.filtro[aria-pressed="true"]{border-color:var(--oro-alto);background:rgba(201,162,74,.14);color:var(--oro-alto)}
+.productos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem;margin:1.25rem 0 0;padding:0;list-style:none}
+@media(min-width:720px){.productos{grid-template-columns:repeat(3,minmax(0,1fr));gap:1.2rem}}
+@media(min-width:1040px){.productos{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.prod{display:flex;flex-direction:column;border:1px solid var(--linea);border-radius:.8rem;background:var(--carbon);overflow:hidden}
+.prod__foto{aspect-ratio:1;background:#fff}
+.prod__foto img{width:100%;height:100%;object-fit:contain}
+.prod__cuerpo{display:flex;flex:1;flex-direction:column;gap:.45rem;padding:.85rem .85rem 1rem}
+.prod__marca{color:var(--oro);font-size:.72rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.prod__nombre{font:600 1.08rem/1.15 var(--f-rotulo)}
+.prod__desc{color:var(--ceniza);font-size:.86rem;line-height:1.45}
+.prod__abajo{display:flex;flex-direction:column;gap:.55rem;margin-top:auto;padding-top:.35rem}
+.prod select{width:100%;min-height:2.5rem;padding:.35rem .6rem;border:1px solid var(--linea);border-radius:.45rem;background:var(--vitrina);color:var(--hueso);font:600 .9rem var(--f-texto)}
+.prod__precio{color:var(--oro-alto);font:700 1.2rem/1 var(--f-texto)}
+.prod .boton{width:100%;min-height:2.6rem;padding:.5rem .7rem;font-size:.92rem}
+.prod .boton[data-en-pedido]{background:transparent;color:var(--oro-alto)}
+.pedido-barra{position:fixed;left:0;right:0;bottom:0;z-index:70;padding:.75rem 1rem calc(.75rem + env(safe-area-inset-bottom));border-top:1px solid var(--linea);background:rgba(13,12,10,.96);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.pedido-barra__in{display:flex;align-items:center;gap:.75rem;max-width:var(--ancho);margin:0 auto}
+.pedido-barra__total{flex:1;min-width:0;font-size:.9rem;line-height:1.3}
+.pedido-barra__total strong{display:block;color:var(--oro-alto);font-size:1.15rem}
+.pedido-barra .boton{min-height:2.7rem;padding:.5rem .9rem;font-size:.92rem}
+body.con-pedido{padding-bottom:5.5rem}
+body.con-pedido .leo-burbuja{bottom:6rem}
+.pedido-lista{margin:0;padding:0;list-style:none}
+.pedido-lista li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.7rem 0;border-bottom:1px solid var(--linea)}
+.pedido-lista button{min-width:2.4rem;min-height:2.4rem;border:1px solid var(--linea);border-radius:.45rem;background:transparent;color:var(--hueso);font:700 1rem var(--f-texto);cursor:pointer}
+.pedido-dialogo{width:min(34rem,calc(100% - 2rem));max-height:85vh;padding:1.25rem;border:1px solid var(--linea);border-radius:.9rem;background:var(--carbon);color:var(--hueso)}
+.pedido-dialogo::backdrop{background:rgba(0,0,0,.6)}
+.pedido-dialogo h2{font-size:1.8rem;margin-bottom:.5rem}
+.pedido-dialogo .acciones .boton{flex:1}
+.pedido-nota{margin-top:1rem;color:var(--ceniza);font-size:.88rem}
+</style>
+</head>
+<body data-raiz="../">
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<p class="cinta" id="cinta">Ahora aceptamos tarjeta de crédito y débito.</p>
+
+<header class="cabecera">
+  <div class="cabecera__in">
+    <a class="marca" href="../" aria-label="Meraki Barbershop, inicio"><img src="../img/monograma.png" alt="" width="114" height="96"><span aria-hidden="true">Meraki</span></a>
+    <nav class="nav" aria-label="Principal">
+      <ul>
+        <li><a class="nav__enlace" href="../#servicios">Servicios</a></li>
+        <li><a class="nav__enlace" href="../#trabajo">Trabajo</a></li>
+        <li><a class="nav__enlace" href="../visagismo/">Tu corte ideal</a></li>
+        <li><a class="nav__enlace" href="../regalo/">Regalos</a></li>
+        <li><a class="nav__enlace" href="./" aria-current="page">Tienda</a></li>
+        <li><a class="nav__enlace" href="../academia/">Academia</a></li>
+        <li><a class="nav__enlace" href="../#contacto">Contacto</a></li>
+        <li><a class="boton boton--chico" href="../../citas/">Apartar mi cita</a></li>
+      </ul>
+    </nav>
+    <div class="cabecera__movil">
+      <a class="boton boton--chico" href="../../citas/">Apartar cita</a>
+      <button class="menu-boton" id="menu-abrir" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-movil">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="menu-movil" id="menu-movil" role="dialog" aria-modal="true" aria-label="Menú" hidden>
+  <div class="menu-movil__arriba">
+    <a class="marca" href="../"><img src="../img/monograma.png" alt="" width="114" height="96"><span>Meraki</span></a>
+    <button class="menu-boton" id="menu-cerrar" type="button" aria-label="Cerrar menú">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <nav aria-label="Menú del teléfono">
+    <ul>
+      <li><a class="menu-movil__enlace" href="../">Inicio</a></li>
+      <li><a class="menu-movil__enlace" href="../#servicios">Servicios y precios</a></li>
+      <li><a class="menu-movil__enlace" href="../#trabajo">Nuestro trabajo</a></li>
+      <li><a class="menu-movil__enlace" href="../visagismo/">¿Qué corte te queda?</a></li>
+      <li><a class="menu-movil__enlace" href="./" aria-current="page">Tienda Meraki</a></li>
+      <li><a class="menu-movil__enlace" href="../regalo/">Tarjeta de regalo</a></li>
+      <li><a class="menu-movil__enlace" href="../academia/">Academia</a></li>
+      <li data-hasta="2026-12-13"><a class="menu-movil__enlace" href="../aniversario/">Semana Aniversario</a></li>
+      <li><a class="menu-movil__enlace" href="../#contacto">Horario y contacto</a></li>
+    </ul>
+  </nav>
+  <div class="acciones">
+    <a class="boton" href="../../citas/">Apartar mi cita</a>
+    <a class="boton boton--linea" href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20quiero%20apartar%20una%20cita">WhatsApp</a>
+  </div>
+</div>
+
+<main id="contenido">
+  <section class="seccion tienda-pagina" aria-labelledby="t-tienda">
+    <span class="pronto">Bajo pedido</span>
+    <h1 id="t-tienda">Tienda Meraki</h1>
+    <p class="seccion__intro">Productos profesionales L3VEL3 para peinar, cuidar tu barba y tu piel. Escogé lo que querés, lo pedís por WhatsApp o con Leo, y lo recogés en la barbería.</p>
+    <div class="tienda-filtros" role="group" aria-label="Filtrar productos">
+      <button class="filtro" type="button" data-cat="" aria-pressed="true">Todos</button>
+      <button class="filtro" type="button" data-cat="peinado" aria-pressed="false">Para peinar</button>
+      <button class="filtro" type="button" data-cat="cabello" aria-pressed="false">Cuidado del cabello</button>
+      <button class="filtro" type="button" data-cat="barba" aria-pressed="false">Barba y afeitado</button>
+      <button class="filtro" type="button" data-cat="cara" aria-pressed="false">Cuidado de la cara</button>
+    </div>
+    <ul class="productos" id="productos"></ul>
+  </section>
+
+  <div class="franja">
+    <section class="seccion seccion--angosta" aria-labelledby="t-pasos">
+      <h2 id="t-pasos">Cómo funciona</h2>
+      <ol class="pasos">
+        <li class="paso"><div><h3>Lo pedís</h3><p>Agregá los productos y mandá tu pedido por WhatsApp, o pedíselo a Leo en el chat.</p></div></li>
+        <li class="paso"><div><h3>Lo pagás</h3><p>Como es bajo pedido, se paga por adelantado: en la barbería, en efectivo o con tarjeta, o por transferencia. Los datos te los pasamos por WhatsApp.</p></div></li>
+        <li class="paso"><div><h3>Te avisamos</h3><p>Te escribimos cuando tu producto ya esté en la barbería.</p></div></li>
+        <li class="paso"><div><h3>Lo recogés</h3><p>Pasás por él a Meraki, de martes a domingo, de 6:00 a. m. a 5:00 p. m.</p></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <section class="seccion seccion--angosta centro" aria-labelledby="t-dudas">
+    <h2 id="t-dudas">¿No sabés cuál te conviene?</h2>
+    <p class="seccion__intro">Contanos tu tipo de pelo y el look que buscás, y te recomendamos el producto. También te lo podemos poner en tu próximo corte para que lo probés.</p>
+    <div class="acciones" style="justify-content:center">
+      <a class="boton" href="https://ig.me/m/meraki20256" data-leo data-leo-texto="Hola Leo, ¿qué producto de la tienda me recomendás para mi pelo?">Preguntarle a Leo</a>
+      <a class="boton boton--linea" href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20tengo%20una%20pregunta%20sobre%20los%20productos%20de%20la%20tienda">WhatsApp</a>
+    </div>
+  </section>
+</main>
+
+<div class="pedido-barra" id="pedido-barra" hidden>
+  <div class="pedido-barra__in">
+    <p class="pedido-barra__total"><span id="pb-cuantos">1 producto</span><strong id="pb-total">$0.00</strong></p>
+    <button class="boton boton--linea" type="button" id="pb-ver">Ver pedido</button>
+  </div>
+</div>
+
+<dialog class="pedido-dialogo" id="pedido-dialogo" aria-labelledby="t-pedido">
+  <h2 id="t-pedido">Tu pedido</h2>
+  <ul class="pedido-lista" id="pd-lista"></ul>
+  <p class="pedido-barra__total" style="margin-top:1rem">Total <strong id="pd-total">$0.00</strong></p>
+  <div class="acciones">
+    <a class="boton" id="pd-wa" href="#" target="_blank" rel="noopener">Pedir por WhatsApp</a>
+    <a class="boton boton--linea" id="pd-leo" href="https://ig.me/m/meraki20256" data-leo>Pedírselo a Leo</a>
+  </div>
+  <p class="pedido-nota">Es bajo pedido: se paga por adelantado y te avisamos cuando llegue a la barbería para que lo recojás.</p>
+  <div class="acciones"><button class="boton boton--linea" type="button" id="pd-cerrar">Seguir viendo</button></div>
+</dialog>
+
+<footer class="pie">
+  <div class="pie__in">
+    <div>
+      <img class="pie__logo" src="../img/logo-meraki.png" width="408" height="395" loading="lazy" alt="Meraki Barbershop">
+      <p class="pie__lema">Barbería premium en Apopa, San Salvador, El Salvador.</p>
+    </div>
+    <div>
+      <h3>Explorar</h3>
+      <ul>
+        <li><a href="../#servicios">Servicios y precios</a></li>
+        <li><a href="../visagismo/">¿Qué corte te queda?</a></li>
+        <li><a href="../regalo/">Tarjeta de regalo</a></li>
+        <li><a href="../academia/">Academia Meraki</a></li>
+        <li><a href="./">Tienda Meraki</a></li>
+        <li><a href="../../citas/">Apartar cita</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Contacto</h3>
+      <ul>
+        <li><a href="https://wa.me/50360618603">WhatsApp 6061-8603</a></li>
+        <li><a href="https://www.instagram.com/meraki20256/">Instagram @meraki20256</a></li>
+        <li><a href="https://www.tiktok.com/@merakibarbershop.sv">TikTok @merakibarbershop.sv</a></li>
+        <li><a href="https://www.facebook.com/share/18z2LGQuB7/">Facebook Meraki Barbershop</a></li>
+        <li><a href="https://ig.me/m/meraki20256" data-leo>Escribirle a Leo</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Horario</h3>
+      <ul>
+        <li>Martes a domingo</li>
+        <li>6:00 a. m. a 5:00 p. m.</li>
+        <li>Lunes cerrado</li>
+      </ul>
+    </div>
+  </div>
+  <div class="pie__final">© <span id="anio">2026</span> Meraki Barbershop. <a href="../../privacidad/">Privacidad</a></div>
+</footer>
+
+<script src="../meraki.js?v=2026120301" defer></script>
+<script src="productos.js?v=2026120301" defer></script>
+<script src="tienda.js?v=2026120301" defer></script>
+</body>
+</html>

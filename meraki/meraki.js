@@ -504,6 +504,9 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
     if (!a) return;
     e.preventDefault();
     abrir();
+    // data-leo-texto: el enlace ya le manda ese mensaje a Leo (por ejemplo, un pedido de la tienda)
+    var t = a.getAttribute("data-leo-texto");
+    if (t) mandar(t);
   });
   panel.querySelector(".leo-panel__cerrar").addEventListener("click", cerrar);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) cerrar(); });

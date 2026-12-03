@@ -30,6 +30,34 @@ const SERVICIOS_NUEVOS = [
   ["Perfilado express", 2.5, "perfilado rápido"],
   ["Ritual Meraki Spa", 6.5, "servicio de cuidado y relajación; si piden más detalle, Jose se lo explica"],
 ];
+// Tienda Meraki (dic 2026): productos L3VEL3 bajo pedido, al precio público del catálogo de Probelleza.
+// Los mismos están en la página (meraki/tienda/productos.js). Si cambia uno, cambiá los dos.
+const TIENDA = [
+  ["Peinado", "Slime Gel (fijación ultra fuerte, brillo y volumen)", "250 ml $7.48 · 500 ml $11.28 · 1000 ml $15.03"],
+  ["Peinado", "Gel fuerte para peinar (fijación fuerte, brillo natural)", "500 ml $11.28 · 1000 ml $15.03"],
+  ["Peinado", "Gel crema (fijación media, brillo, vitamina B5)", "250 ml $7.48 · 500 ml $11.28 · 1000 ml $15.03"],
+  ["Peinado", "Pomada para peinar (fijación fuerte y brillo)", "$7.48"],
+  ["Peinado", "Crema formadora (fijación y brillo medio, volumen; para pelo fino)", "$7.48"],
+  ["Peinado", "Masilla mate (acabado mate, fijación media)", "$10.01"],
+  ["Peinado", "Spider Wax (cera de fibra, fijación fuerte y textura)", "$7.48"],
+  ["Peinado", "Crema brillante (brillo y fijación duradera)", "$7.48"],
+  ["Peinado", "Pasta mate (mate, fijación firme y volumen)", "$7.48"],
+  ["Peinado", "Polvo para peinar (volumen y textura mate)", "$11.28"],
+  ["Peinado", "Polvo de fijación ligera", "$11.28"],
+  ["Peinado", "Spray de sal texturizante (textura y volumen natural)", "$13.80"],
+  ["Peinado", "Laca para el cabello (fijación fuerte)", "$11.28"],
+  ["Cabello", "Suero para el cabello (aloe vera, quita frizz, brillo)", "$22.55"],
+  ["Cabello", "Champú y acondicionador 2 en 1 (con queratina)", "$14.95"],
+  ["Cabello", "Color temporal para cabello y barba (cubre canas)", "$14.94"],
+  ["Cabello", "Gel con color negro (cubre canas, se quita al lavar)", "$9.02"],
+  ["Cabello", "Fibras capilares (disimulan entradas; negro o castaño oscuro)", "$18.89"],
+  ["Barba", "Aceite de barba (argán, almendras, jojoba y coco)", "$17.55"],
+  ["Barba", "Gel de afeitar transparente", "$8.77"],
+  ["Barba", "Colonia para después de afeitar", "100 ml $5.01 · 400 ml $11.28"],
+  ["Cara", "Exfoliante facial de barro (limpia poros, puntos negros)", "$12.53"],
+  ["Cara", "Exfoliante facial de albaricoque", "$12.53"],
+  ["Cara", "Mascarilla facial negra (carbón) o rosa (arcilla)", "$11.28 c/u"],
+];
 const preciosPara = (fecha) => (String(fecha) >= CAMBIO_PRECIOS ? SERVICIOS_NUEVOS : SERVICIOS);
 const buscarServicio = (lista, nombre) => {
   const n = String(nombre || "").toLowerCase().trim();
@@ -293,6 +321,10 @@ function sistema(env, canal, extra = "", jose = [], especial = []) {
     "- Tarjeta Meraki: tarjeta de fidelización con sellos por visita. Si preguntan por premios o sellos, decí que Jose se los revisa en persona.",
     "- Tarjetas de regalo (no es lo mismo que la Tarjeta Meraki): se puede regalar cualquiera de los servicios, al precio de hoy. Se pide en https://merakibarbershop.com/regalo/ (ahí se escoge el servicio, se escribe para quién es y de parte de quién, y el pedido le llega a Jose por WhatsApp) o escribiéndole a Jose al WhatsApp 6061-8603. Se paga en la barbería (efectivo o tarjeta) o por transferencia; los datos para transferir los da Jose por WhatsApp (vos nunca des números de cuenta). Ya pagada, Jose la activa y la manda por WhatsApp como imagen con su código y su QR. Vale 3 meses desde que se paga, se le respeta el precio pagado aunque después cambien los precios, si quien la recibe prefiere otro servicio se le toma a cuenta lo pagado (si cuesta más, paga la diferencia), se usa una sola vez y no se cambia por dinero. Vos no podés crear, activar ni revisar tarjetas de regalo: si alguien la perdió, pregunta si la suya sigue vigente o tiene un problema con una, usá avisar_a_jose.",
     "- Si alguien tiene una tarjeta de regalo y quiere usarla, le apartás la cita como a cualquiera (con el servicio de su tarjeta) y en la nota de apartar_cita ponés «Trae tarjeta de regalo» y el código si te lo da. Decile que la enseñe al llegar; el servicio ya está pagado con la tarjeta (Jose la revisa en la barbería).",
+    "- Tienda Meraki: productos profesionales L3VEL3 (marca para barbería), bajo pedido, en https://merakibarbershop.com/tienda/ . Productos y precios:",
+    ...TIENDA.map((p) => "  • " + p[1] + " — " + p[2] + " (" + p[0].toLowerCase() + ")"),
+    "- Cómo funciona la tienda: es bajo pedido. Se paga por adelantado (en la barbería en efectivo o con tarjeta, o por transferencia; los datos para transferir los da Jose por WhatsApp, vos nunca des números de cuenta). Jose avisa por WhatsApp cuando el producto ya está en la barbería y se recoge ahí, de martes a domingo en horario normal. No hay envíos a domicilio. No digás cuántos días tarda: Jose lo confirma.",
+    "- Si alguien quiere comprar productos: confirmá qué productos, presentación y cuántos, decile el total, pedile su nombre y un número de WhatsApp, y usá pedido_tienda. Después decile que Jose le escribe por WhatsApp para el pago y le avisa cuando llegue. Si pregunta qué le conviene, recomendá según su pelo y el look que quiere usando solo lo que dice la lista (no inventés beneficios). Si viene del chat de la página con un pedido ya armado, igual pedí nombre y WhatsApp antes de usar pedido_tienda.",
     "- Ubicación: " + (env.UBICACION || "1a Calle Poniente, Apopa, cerca del mercado. En Google Maps: https://maps.app.goo.gl/ztvWChtwbf371wTP6 · En Waze: " + WAZE + " (si piden la ubicación o cómo llegar, pasá los dos enlaces, uno por línea)."),
     "- Página web: https://merakibarbershop.com (fotos de cortes, servicios, precios, horario y ubicación). Ahí también están el escáner de cara «¿Qué corte te queda?», que con la cámara del teléfono (o una selfie) le dice a la persona qué forma de cara tiene y qué cortes le quedan; la imagen no sale de su teléfono (https://merakibarbershop.com/visagismo/), la Academia Meraki de clases de barbería (https://merakibarbershop.com/academia/), las tarjetas de regalo (https://merakibarbershop.com/regalo/) y la Semana Aniversario (https://merakibarbershop.com/aniversario/).",
     "- Pasá esos links solo cuando vengan al caso: si piden la página, fotos o ejemplos de cortes; si no saben qué corte les queda (pasales el escáner); si preguntan por clases de barbería (pasales la Academia, y que para más información le escriban a Jose al WhatsApp 6061-8603); si quieren regalar un corte o preguntan por tarjetas de regalo (pasales la página de regalo); o si preguntan por el aniversario. Las citas las apartás vos aquí en el chat: no mandés a la gente a la página para apartar.",
@@ -371,6 +403,15 @@ const HERRAMIENTAS = [
     },
   },
   {
+    name: "pedido_tienda",
+    description: "Le manda a Jose un pedido de la Tienda Meraki (productos L3VEL3 bajo pedido). Usala solo cuando el cliente confirmó qué quiere y te dio su nombre y WhatsApp.",
+    input_schema: { type: "object", properties: {
+      productos: { type: "string", description: "Cada producto con presentación y cantidad, por ejemplo «2 × Slime Gel 250 ml ($14.96); 1 × Aceite de barba ($17.55)»" },
+      total: { type: "string", description: "Total en dólares, por ejemplo «$32.51»" },
+      nombre: { type: "string" }, whatsapp: { type: "string" },
+    }, required: ["productos", "total", "nombre", "whatsapp"] },
+  },
+  {
     name: "avisar_a_jose",
     description: "Le manda un aviso a Jose (cancelaciones, cambios, reclamos o dudas que no podés resolver).",
     input_schema: { type: "object", properties: { motivo: { type: "string" }, contacto: { type: "string" } }, required: ["motivo"] },
@@ -399,6 +440,10 @@ async function ejecutar(env, nombre, input, ctx) {
     const r = await apartarCita(input, env, ctx);
     if (r.ok && !r.ya_estaba_apartada) await avisarJose(env, "📅 Nueva cita por Leo (" + ctx.canal + "): " + r.resumen + (ctx.alias ? " · " + ctx.alias : ""));
     return r;
+  }
+  if (nombre === "pedido_tienda") {
+    await avisarJose(env, "🛍️ Pedido de tienda por Leo (" + ctx.canal + "): " + input.productos + " · Total " + input.total + " · " + input.nombre + " · WhatsApp " + input.whatsapp + (ctx.alias ? " · " + ctx.alias : ""));
+    return { ok: true, nota: "Pedido enviado a Jose. Él le escribe por WhatsApp para el pago y le avisa cuando llegue." };
   }
   if (nombre === "avisar_a_jose") {
     await avisarJose(env, "🦁 Leo te avisa (" + ctx.canal + "): " + input.motivo + (input.contacto ? " · Contacto: " + input.contacto : "") + " · Cliente: " + (ctx.alias || ctx.usuario));
