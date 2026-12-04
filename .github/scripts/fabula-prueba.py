@@ -88,9 +88,11 @@ def puente_real(prov, ruta, cuerpo):
     else: req.add_header("x-api-key", clave); req.add_header("anthropic-version", "2023-06-01")
     if cuerpo: req.add_header("Content-Type", "application/json; charset=utf-8")
     try:
-        with urllib.request.urlopen(req, timeout=120) as r: return [r.status, r.read().decode()]
-    except urllib.error.HTTPError as e: return [e.code, e.read().decode()]
-    except Exception as e: return [0, json.dumps({"error": {"message": str(e)[:200]}})]
+        with urllib.request.urlopen(req, timeout=120) as r: res = [r.status, r.read().decode()]
+    except urllib.error.HTTPError as e: res = [e.code, e.read().decode()]
+    except Exception as e: res = [0, json.dumps({"error": {"message": str(e)[:200]}})]
+    print("  [puente] %s %s -> %s" % (prov, ruta, res[0]), flush=True)
+    return res
 
 def principal(pg):
     errores = []
@@ -121,7 +123,11 @@ def principal(pg):
     if REAL:
         tab("ajustes"); pg.click(".seg [data-prov=claude]")
         pg.click("[data-probar=claude]")
-        pg.wait_for_selector("#hojaT:has-text('funciona')", timeout=90000)
+        # espera la hoja de «funciona» o un aviso de error (y entonces muestra el diagnóstico)
+        pg.wait_for_function("() => /funciona/.test(document.querySelector('#hojaT').textContent) || document.querySelector('#toast').classList.contains('on')", timeout=90000)
+        if "funciona" not in pg.inner_text("#hojaT"):
+            diagnostico(pg)
+            raise Exception("La prueba de Claude no funcionó")
         print("Modelos de Claude:", ev("() => D.modelos.claude"))
         print("Saludo:", pg.inner_text("#hojaC p"))
         cerrar()
@@ -291,6 +297,18 @@ def principal(pg):
     ok(ev("() => Object.keys(D.chats).length") == 0 and ev("() => D.propios.length") == 1, "Borrar conversaciones deja tus personajes")
     ok(not errores, "Sin errores en la consola" + ("" if not errores else ": " + " | ".join(errores[:3])))
 
+def diagnostico(pg):
+    """Qué pasó en las últimas llamadas: estado, modelo y el error que devolvió la API (nunca la clave)."""
+    try:
+        print("Aviso en pantalla:", pg.inner_text("#toast")[:300])
+        for r in pg.evaluate("() => D.registro.slice(0, 4)"):
+            print("  · %s %s estado=%s error=%s" % (r["tipo"], r["modelo"], r["estado"], (r["error"] or "")[:200]))
+            print("    respuesta:", (r["respuesta"] or "")[:500].replace("\n", " "))
+        for q in pg.evaluate("() => window.__pedidos.slice(-3).map(p => ({ prov: p.prov, ruta: p.ruta, claves: p.b ? Object.keys(p.b) : null }))"):
+            print("  · pedido", q)
+    except Exception as e:
+        print("  (sin diagnóstico: %s)" % str(e)[:200])
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
     nav = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) and not os.environ.get("CI") else p.chromium.launch()
@@ -303,6 +321,7 @@ with sync_playwright() as p:
         principal(pg)
     except Exception as e:
         fallas.append("Se detuvo: %s" % str(e)[:400]); print("✗ Se detuvo:", str(e)[:400])
+        diagnostico(pg)
         try: pg.screenshot(path=str(CAP / "error.png"))
         except Exception: pass
     nav.close()
