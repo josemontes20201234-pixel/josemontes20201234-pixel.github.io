@@ -31,4 +31,4 @@ jobs:
           cp crm/app/build/outputs/apk/release/app-release.apk meraki-crm.apk
           gh release view meraki-crm >/dev/null 2>&1 || gh release create meraki-crm --title "Meraki CRM" --notes "Descargá meraki-crm.apk e instalalo en tu Android." --latest=false
           gh release upload meraki-crm meraki-crm.apk --clobber
-          gh release edit meraki-crm --notes "Meraki CRM 1.0.${GITHUB_RUN_NUMBER}. Descargá meraki-crm.apk e instalalo en tu Android." --latest=false
+          gh release edit meraki-crm --title "Meraki CRM 1.0.${GITHUB_RUN_NUMBER}" --notes "Meraki CRM 1.0.${GITHUB_RUN_NUMBER}. Descargá meraki-crm.apk e instalalo en tu Android." --latest=false

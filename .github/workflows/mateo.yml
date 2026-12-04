@@ -31,4 +31,4 @@ jobs:
           cp mateo/app/build/outputs/apk/release/app-release.apk mateo.apk
           gh release view mateo >/dev/null 2>&1 || gh release create mateo --title "Mateo" --notes "Descargá mateo.apk e instalalo en tu Android." --latest=false
           gh release upload mateo mateo.apk --clobber
-          gh release edit mateo --notes "Mateo 1.0.${GITHUB_RUN_NUMBER}. Descargá mateo.apk e instalalo en tu Android." --latest=false
+          gh release edit mateo --title "Mateo 1.0.${GITHUB_RUN_NUMBER}" --notes "Mateo 1.0.${GITHUB_RUN_NUMBER}. Descargá mateo.apk e instalalo en tu Android." --latest=false

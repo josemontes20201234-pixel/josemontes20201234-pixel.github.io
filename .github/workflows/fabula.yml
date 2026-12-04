@@ -49,4 +49,4 @@ jobs:
           cp fabula/app/build/outputs/apk/release/app-release.apk fabula.apk
           gh release view fabula >/dev/null 2>&1 || gh release create fabula --title "Fábula" --notes "Descargá fabula.apk e instalalo en tu Android." --latest=false
           gh release upload fabula fabula.apk --clobber
-          gh release edit fabula --notes "Fábula 1.0.${GITHUB_RUN_NUMBER}. Personajes e historias con IA, para todo público. Descargá fabula.apk e instalalo en tu Android." --latest=false
+          gh release edit fabula --title "Fábula 1.0.${GITHUB_RUN_NUMBER}" --notes "Fábula 1.0.${GITHUB_RUN_NUMBER}. Personajes e historias con IA, para todo público. Descargá fabula.apk e instalalo en tu Android." --latest=false

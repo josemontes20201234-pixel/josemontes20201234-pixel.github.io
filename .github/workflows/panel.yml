@@ -32,4 +32,4 @@ jobs:
           # Siempre en la misma entrega «meraki-panel» (sin quitarle «la última» al launcher)
           gh release view meraki-panel >/dev/null 2>&1 || gh release create meraki-panel --title "Meraki Panel" --notes "Descargá meraki-panel.apk e instalalo en tu Android." --latest=false
           gh release upload meraki-panel meraki-panel.apk --clobber
-          gh release edit meraki-panel --notes "Meraki Panel 1.0.${GITHUB_RUN_NUMBER}. Descargá meraki-panel.apk e instalalo en tu Android." --latest=false
+          gh release edit meraki-panel --title "Meraki Panel 1.0.${GITHUB_RUN_NUMBER}" --notes "Meraki Panel 1.0.${GITHUB_RUN_NUMBER}. Descargá meraki-panel.apk e instalalo en tu Android." --latest=false
