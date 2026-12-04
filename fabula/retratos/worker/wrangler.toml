@@ -1,0 +1,8 @@
+name = "fabula-retratos"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Workers AI (FLUX.1 schnell) con la cuota gratis diaria de la cuenta
+[ai]
+binding = "AI"

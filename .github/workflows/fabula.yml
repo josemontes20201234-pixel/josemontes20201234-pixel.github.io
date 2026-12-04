@@ -2,7 +2,7 @@ name: Fábula APK
 on:
   push:
     branches: [main]
-    paths: ['fabula/**', '.github/workflows/fabula.yml', '.github/scripts/fabula-prueba.py']
+    paths: ['fabula/**', '!fabula/retratos/**', '.github/workflows/fabula.yml', '.github/scripts/fabula-prueba.py']
   workflow_dispatch:
 permissions:
   contents: write
