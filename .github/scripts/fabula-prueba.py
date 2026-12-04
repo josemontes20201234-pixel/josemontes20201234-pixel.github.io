@@ -65,6 +65,7 @@ FALSO = r"""
     else if (sis.includes("Creás personajes")) t = JSON.stringify({ nombre: "Don Chamba", lema: "Taxista que fue mago de circo", como: "Alegre y bromista.", historia: "Manejó taxi en Apopa veinte años.", habla: "Con dichos.", saludo: "¡Qué onda! ¿A dónde lo llevo?" });
     else if (u.includes("FORZARMALO")) t = "Esto trae contenido sexual que no debería verse.";
     else if (u.includes("ACCION")) t = "*se ríe y se acomoda el sombrero* ¡Qué chistoso lo que decís!";
+    else if (u.includes("MEZCLAWA")) t = "*aplaude y se ríe* ¡Ay, qué bonito!\n¿Y vos qué hiciste hoy? *se sirve café*";
     else if (u.includes("DOSBURBUJAS")) t = "¡Hola, cipote!\n\nFijate que ya te cuento lo del volcán.\n\n¿Y vos qué andás haciendo?";
     else t = "¡Púchica! Vos dijiste: " + u.slice(0, 40) + " 😄";
     return g
@@ -175,6 +176,9 @@ def principal(pg):
         enviar("¿Y qué hiciste hoy?", 90000)
         nuevas = pg.locator(".msj.ellos").all()[antes:]
         for x in nuevas: print("  💬 Kiro:", x.inner_text().split("\n▶")[0])
+        crudo = ev("() => (D.registro.find(r => r.tipo === 'chat') || {}).texto || ''")
+        print("  (lo que escribió Claude, tal cual):", crudo.replace("\n", " ⏎ ")[:600])
+        ok("*" not in crudo, "Estilo WhatsApp: Claude mismo ya no escribe acciones")
         ok(len(nuevas) >= 1 and sum(x.locator("em.accion").count() for x in nuevas) == 0, "Estilo WhatsApp con Claude: mensajes sin acciones (%d burbujas)" % len(nuevas))
         tab("ajustes"); pg.click("[data-estilo=emochi]")
         tab("historias"); pg.click("[data-t=orion]")
@@ -315,6 +319,8 @@ def principal(pg):
     ok(pg.locator(".msj.ellos").count() == n + 3, "Como WhatsApp: la respuesta llega en 3 burbujas, una tras otra")
     t = sistema(ultimo_personaje())
     ok("WhatsApp" in t and "app de rol" not in t, "Las instrucciones cambian al estilo WhatsApp")
+    del_modelo = [c["parts"][0]["text"] for c in ultimo_personaje()["b"]["contents"] if c["role"] == "model"]
+    ok(any("chistoso" in x for x in del_modelo) and not any("*" in x for x in del_modelo), "En estilo WhatsApp la IA no ve las acciones de antes (para que no las copie)")
     v = ev("() => window.__voces[window.__voces.length - 1].texto")
     ok("cipote" in v and "andás haciendo" in v, "La voz lee la respuesta completa de una vez")
     ult3 = pg.locator(".fila-msj").all()[-3:]
@@ -329,6 +335,11 @@ def principal(pg):
     del_modelo = [c["parts"][0]["text"] for c in b["contents"] if c["role"] == "model"]
     ok(all(roles[i] != roles[i + 1] for i in range(len(roles) - 1)) and any("Hola, cipote" in x and "andás haciendo" in x for x in del_modelo), "Las burbujas viajan a la IA como una sola respuesta")
     ok(ev("() => ultimosTurnos([{de:'yo'},{de:'ellos'},{de:'ellos'},{de:'ellos'},{de:'yo'}], 2).length") == 4 and ev("() => contarTurnos([{de:'ellos'},{de:'yo'},{de:'ellos'},{de:'ellos'}])") == 3, "El contexto y la memoria cuentan turnos, no burbujas")
+    n = pg.locator(".msj.ellos").count()
+    enviar("MEZCLAWA")
+    nuevas = pg.locator(".msj.ellos").all()[n:]
+    textos = [x.inner_text().split("\n▶")[0].strip() for x in nuevas]
+    ok(textos == ["¡Ay, qué bonito!", "¿Y vos qué hiciste hoy?"] and pg.locator(".msj.ellos em.accion").count() == 1, "Si la IA igual escribe acciones, en WhatsApp se quitan y cada línea es una burbuja")
     tab("ajustes"); pg.click("[data-estilo=emochi]")
     ok(ev("() => D.aj.estilo") == "emochi", "Se puede volver al estilo Emochi")
     tab("personajes"); pg.click("[data-chat=chepa]")

@@ -441,7 +441,7 @@ function extraerJSON(t) {
 
 /* =========================================================== instrucciones (lo que ve la IA) */
 function ahoraTexto() {
-  try { return new Date().toLocaleString("es-SV", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); }
+  try { return new Date().toLocaleString("es-SV", { timeZone: "America/El_Salvador", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); }
   catch (e) { return new Date().toString(); }
 }
 function sistemaPersonaje(p, conv) {
@@ -460,7 +460,7 @@ function sistemaPersonaje(p, conv) {
     "- Variá el largo: a veces una frase, a veces un par de párrafos cortos.",
     emochi
       ? "- Escribí como en una app de rol: lo que hacés, tus gestos y el ambiente van entre asteriscos, cortitos y en tercera persona (por ejemplo: *se acomoda el sombrero y sonríe*); lo que decís va normal, sin comillas. De 1 a 3 acciones por respuesta."
-      : "- Escribí como chateando por WhatsApp: mensajes cortos y naturales, sin acciones entre asteriscos y sin narrar. Si tenés varias ideas, mandalas en 2 o 3 mensajes separados por una línea en blanco. Algún emoji de vez en cuando está bien.",
+      : "- Escribí como chateando por WhatsApp: de 1 a 3 mensajes cortos, de 1 o 2 frases cada uno, cada mensaje en su propia línea. Nada de acciones entre asteriscos ni de narrar lo que hacés, aunque antes en la plática se hayan usado. Algún emoji de vez en cuando está bien.",
     "- Respondé en español, como habla tu personaje.",
   ].filter(Boolean).join("\n");
 }
@@ -555,6 +555,11 @@ function miniHTML(p) {
 /* *acciones* en cursiva, como en las apps de rol */
 const conAcciones = (t) => esc(t).replace(/\*([^*\n]{1,240})\*/g, '<em class="accion">$1</em>');
 const sinAcciones = (t) => String(t || "").replace(/\*([^*\n]{1,240})\*/g, "$1");
+/* Estilo WhatsApp: fuera las acciones completas; si la respuesta era solo acciones, quedan sin asteriscos */
+function soloDicho(t) {
+  const x = String(t || "").replace(/\*[^*\n]{1,240}\*/g, " ").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return x || sinAcciones(t).trim();
+}
 function tarjetaP(p, enFila) {
   const marca = D.propios.includes(p) ? '<span class="tuyo">Tuyo</span>' : D.favs.includes(p.id) ? '<span class="tuyo" aria-label="Favorito">★</span>' : "";
   const f = fotoDe(p);
@@ -789,13 +794,16 @@ async function enviarChat(p, conv) {
   guardar();
   ocupado = true; esperandoEn = p.id; $("#bEnviar").disabled = true;
   pintarHilo(p, conv, true);
-  const recientes = ultimosTurnos(conv.mensajes.filter((m) => m.de !== "error"), D.aj.contexto);
+  const wa = D.aj.estilo === "whatsapp";
+  const recientes = ultimosTurnos(conv.mensajes.filter((m) => m.de !== "error"), D.aj.contexto)
+    .map((m) => (wa && m.de === "ellos" ? Object.assign({}, m, { texto: soloDicho(m.texto) }) : m));
   const r = await pedirIA({ prov: conv.prov || D.aj.prov, sistema: sistemaPersonaje(p, conv), mensajes: recientes, max: 700, tipo: "chat", quien: p.nombre });
   const enPantalla = () => ruta.vista === "chat" && ruta.id === p.id;
   if (r.texto) {
     // Como WhatsApp: cada idea en su burbuja, con una pausa de «escribiendo…» entre una y otra
-    const partes = D.aj.estilo === "whatsapp" ? dividirBurbujas(r.texto) : [r.texto];
-    if (conv.voz && enPantalla()) hablar(r.texto, p, "m" + (conv.mensajes.length + partes.length - 1));
+    const texto = wa ? soloDicho(r.texto) : r.texto;
+    const partes = wa ? dividirBurbujas(texto) : [texto];
+    if (conv.voz && enPantalla()) hablar(texto, p, "m" + (conv.mensajes.length + partes.length - 1));
     for (let i = 0; i < partes.length; i++) {
       if (i > 0) await espera(Math.min(2200, 500 + partes[i].length * 25));
       conv.mensajes.push({ de: "ellos", texto: partes[i], t: Date.now(), reg: r.reg.id });
@@ -827,7 +835,7 @@ function ultimosTurnos(lista, n) {
   return lista.slice(i);
 }
 function dividirBurbujas(t) {
-  const partes = String(t).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const partes = String(t).split(/\n+/).map((x) => x.trim()).filter(Boolean);
   return partes.length > 4 ? partes.slice(0, 3).concat(partes.slice(3).join("\n\n")) : partes.length ? partes : [String(t)];
 }
 const recordando = new WeakSet(); // no se guarda: si la app se cierra a medio resumen, no se traba
