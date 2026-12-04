@@ -1,7 +1,8 @@
 name: REA — analizar una página web
 # REA (github.com/morluto/rea, paquete oficial rea-agents) mira una página en línea: qué scripts carga y a qué
 # direcciones llama. Corre aquí porque el espacio de Claude no llega a cualquier página de internet.
-# El registro de GitHub es público: aquí solo salen los conteos; el detalle queda en el archivo «rea-web» (7 días).
+# El registro de GitHub es público: salen los conteos y las direcciones que encontró (lo mismo que cualquier navegador
+# puede ver en el JavaScript público de la página). La evidencia completa queda en el archivo «rea-web» (7 días).
 on:
   workflow_dispatch:
     inputs:
@@ -44,6 +45,23 @@ jobs:
           print("Scripts vistos:", s.get("scripts_observed"), "| analizados:", s.get("scripts_analyzed"))
           print("Conteos:", json.dumps(s.get("counts", {}), ensure_ascii=False))
           print("Completo:", (s.get("completeness") or {}).get("status"))
+          e = json.load(open("evidencia.json"))
+          vistos = {}
+          def caminar(o):
+              if isinstance(o, dict):
+                  for k, v in o.items():
+                      if k in ("endpoints", "routes") and isinstance(v, list):
+                          for x in v:
+                              if isinstance(x, dict) and isinstance(x.get("value"), str):
+                                  vistos.setdefault(k, {})[x["value"]] = x.get("mechanism") or x.get("detector") or ""
+                      caminar(v)
+              elif isinstance(o, list):
+                  for v in o: caminar(v)
+          caminar(e)
+          for k, nombre in (("endpoints", "Direcciones a las que llama"), ("routes", "Rutas de la página")):
+              items = sorted(vistos.get(k, {}).items())
+              print(f"{nombre} ({len(items)}):")
+              for valor, como in items[:40]: print(f"  - {valor}   [{como}]")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
