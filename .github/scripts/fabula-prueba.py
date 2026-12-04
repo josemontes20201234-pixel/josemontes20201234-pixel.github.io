@@ -64,6 +64,8 @@ FALSO = r"""
       { nombre: "Malo", emoji: "😈", lema: "Personaje sexy", como: "x", historia: "x", habla: "x", saludo: "Hola" } ] });
     else if (sis.includes("Creás personajes")) t = JSON.stringify({ nombre: "Don Chamba", lema: "Taxista que fue mago de circo", como: "Alegre y bromista.", historia: "Manejó taxi en Apopa veinte años.", habla: "Con dichos.", saludo: "¡Qué onda! ¿A dónde lo llevo?" });
     else if (u.includes("FORZARMALO")) t = "Esto trae contenido sexual que no debería verse.";
+    else if (u.includes("ACCION")) t = "*se ríe y se acomoda el sombrero* ¡Qué chistoso lo que decís!";
+    else if (u.includes("DOSBURBUJAS")) t = "¡Hola, cipote!\n\nFijate que ya te cuento lo del volcán.\n\n¿Y vos qué andás haciendo?";
     else t = "¡Púchica! Vos dijiste: " + u.slice(0, 40) + " 😄";
     return g
       ? [200, { candidates: [{ content: { role: "model", parts: [{ text: t }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 812, candidatesTokenCount: 64, thoughtsTokenCount: b.generationConfig.thinkingConfig ? 12 : 140 } }]
@@ -136,6 +138,9 @@ def principal(pg):
     def pedidos(): return ev("() => window.__pedidos.length")
     def ultimo_chat(): return ev("() => [...window.__pedidos].reverse().find(p => p.b && (p.b.contents || p.b.messages))")
     def toast(): return pg.inner_text("#toast")
+    def ultimo_personaje():
+        return ev("() => [...window.__pedidos].reverse().find(p => p.b && JSON.stringify(p.b.systemInstruction || p.b.system || '').includes('No sos un asistente'))")
+    def sistema(p): return p["b"]["systemInstruction"]["parts"][0]["text"] if "systemInstruction" in p["b"] else p["b"]["system"]
 
     pg.goto(URL); pg.wait_for_timeout(500)
 
@@ -156,6 +161,7 @@ def principal(pg):
         print("Kiro:", pg.locator(".msj.ellos").last.inner_text().split("\n▶")[0])
         print("  modelo %s · %s tokens leídos / %s escritos · $%.5f · %s ms · estado %s · fin %s" % (r["modelo"], r["entra"], r["sale"], r["usd"], r["ms"], r["estado"], json.loads(r["respuesta"]).get("stop_reason")))
         ok(r["estado"] == 200 and bool(r["texto"]), "Claude responde en el chat con el formato de Fábula (sistema y mensajes)")
+        ok(pg.locator(".msj.ellos").last.locator("em.accion").count() >= 1, "Estilo Emochi: Claude escribe sus acciones *así*")
         ev("() => { D.aj.cadaMemoria = 4; }")
         enviar("Me llamo Jose y soy barbero en Apopa.", 90000)
         enviar("¿Te acordás de cómo me llamo?", 90000)
@@ -163,7 +169,14 @@ def principal(pg):
         print("Recuerdos de Kiro:", ev("() => D.chats.kiro.recuerdos"))
         ok(True, "La memoria resume con Claude (JSON)")
         print("Kiro:", pg.locator(".msj.ellos").last.inner_text().split("\n▶")[0])
-        pg.evaluate("() => window.atras()")
+        tab("ajustes"); pg.click("[data-estilo=whatsapp]")
+        tab("personajes"); pg.click("[data-chat=kiro]")
+        antes = pg.locator(".msj.ellos").count()
+        enviar("¿Y qué hiciste hoy?", 90000)
+        nuevas = pg.locator(".msj.ellos").all()[antes:]
+        for x in nuevas: print("  💬 Kiro:", x.inner_text().split("\n▶")[0])
+        ok(len(nuevas) >= 1 and sum(x.locator("em.accion").count() for x in nuevas) == 0, "Estilo WhatsApp con Claude: mensajes sin acciones (%d burbujas)" % len(nuevas))
+        tab("ajustes"); pg.click("[data-estilo=emochi]")
         tab("historias"); pg.click("[data-t=orion]")
         pg.wait_for_selector(".opcion", timeout=90000)
         print("Narrador:", pg.locator(".pagina").last.inner_text().split("\n")[0][:400])
@@ -209,9 +222,23 @@ def principal(pg):
     cerrar(); shot("03-ajustes")
 
     # 2) Chat con memoria
-    tab("personajes"); shot("04-personajes")
+    tab("personajes")
     total = ev("() => BASE.length")
     ok(total >= 100, "El catálogo trae %d personajes" % total)
+    nfotos = ev("() => Object.keys(window.RETRATOS || {}).length")
+    sin_foto = ev("() => BASE.filter(p => !RETRATOS[p.id]).map(p => p.id)")
+    ok(nfotos >= total - 5 and ev("() => Object.keys(RETRATOS).every(id => BASE.some(p => p.id === id))"), "Los personajes tienen su retrato (%d de %d%s)" % (nfotos, total, "; sin foto todavía: " + ", ".join(sin_foto) if sin_foto else ""))
+    pg.wait_for_function("() => { const i = document.querySelector('.tarjeta.con-foto img.cubre'); return i && i.complete && i.naturalWidth > 0; }", timeout=8000)
+    malas = ev("""async () => { const malas = []; await Promise.all(Object.entries(RETRATOS).map(([id, u]) => new Promise((ok) => {
+      const i = new Image(); i.onload = () => { if (i.naturalWidth !== 448 || i.naturalHeight !== 448) malas.push(id); ok(); }; i.onerror = () => { malas.push(id); ok(); }; i.src = u; }))); return malas; }""")
+    ok(not malas, "Los retratos cargan y miden 448×448" + ("" if not malas else ": fallan " + ", ".join(malas[:8])))
+    ok(pg.locator(".tarjeta.con-foto").count() > 20, "Las tarjetas llevan foto de portada")
+    if sin_foto:
+        pg.click(".chip-cat[data-cat=%s]" % ev("(id) => BASE.find(p => p.id === id).cat", sin_foto[0]))
+        t = pg.locator(".rejilla [data-p=%s]" % sin_foto[0])
+        ok(t.count() == 1 and "con-foto" not in (t.get_attribute("class") or "") and t.locator(".avatar").count() == 1, "Un personaje sin retrato usa su emoji (%s)" % sin_foto[0])
+        pg.click(".chip-cat[data-cat=todos]")
+    shot("04-personajes")
     ok(ev("() => new Set(BASE.map(p => p.id)).size === BASE.length && BASE.every(p => catDe(p.cat) && p.nombre && p.saludo && p.emoji && p.lema)"), "Cada personaje tiene id único, categoría y datos completos")
     ok(ev("() => BASE.filter(p => PROHIBIDO.test(JSON.stringify(p))).length") == 0, "Ningún personaje choca con el filtro de todo público")
     ok(pg.locator(".seccion").count() == ev("() => CATS.length"), "En el inicio sale una fila por categoría")
@@ -231,6 +258,7 @@ def principal(pg):
     ok(pg.locator(".seccion").count() >= 8 and pg.input_value("#buscar") == "", "Borrar la búsqueda vuelve al inicio")
     pg.locator("[data-p=chepa]").first.click()
     ok("Doña Chepa" in pg.inner_text("#hojaT") and "Cómo es" in pg.inner_text("#hojaC"), "Tocar un personaje abre su ficha")
+    ok(pg.locator("#hojaC img.ficha-foto").count() == 1, "La ficha muestra su retrato grande")
     shot("04c-ficha")
     pg.click("#hojaC [data-a=fav]")
     ok(ev("() => D.favs[0]") == "chepa" and pg.locator(".chip-cat[data-cat=favs]").count() == 1, "Favorito: aparece la categoría ★ Favoritos")
@@ -238,6 +266,7 @@ def principal(pg):
     ok(ev("() => window.__voces[window.__voces.length - 1].texto").startswith("¡Ay, cipote!"), "En la ficha se escucha su voz")
     pg.click("#hojaC [data-a=platicar]")
     ok(pg.inner_text("#cab h1") == "Doña Chepa" and "fogón" in pg.inner_text(".msj.ellos"), "Abre el chat con el saludo de Doña Chepa")
+    ok(pg.locator("#cab .avatar.foto img").count() == 1 and pg.locator(".fila-msj .mini img").count() >= 1, "En el chat sale su foto arriba y junto a sus mensajes")
     enviar("Hola, me llamo Jose")
     ok("Púchica" in pg.locator(".msj.ellos").last.inner_text(), "Responde en el chat")
     b = ultimo_chat()["b"]; roles = [c["role"] for c in b["contents"]]
@@ -267,6 +296,42 @@ def principal(pg):
     pg.locator(".msj.ellos [data-oir]").first.click()
     ok(ev("() => window.__voces.length") >= 2, "Botón Escuchar en cada mensaje")
     shot("05-chat")
+
+    # 2b) Más real: acciones *así* (como Emochi) o mensajes cortos en burbujas (como WhatsApp)
+    t = sistema(ultimo_personaje())
+    ok("No sos un asistente" in t and "app de rol" in t and "hora de El Salvador" in t, "Las instrucciones piden platicar como alguien real, con acciones *así* (como Emochi)")
+    enviar("ACCION")
+    ult = pg.locator(".msj.ellos").last
+    ok(ult.locator("em.accion").count() == 1 and "*" not in ult.inner_text(), "Las acciones salen en cursiva y sin asteriscos")
+    v = ev("() => window.__voces[window.__voces.length - 1].texto")
+    ok("sombrero" not in v and "chistoso" in v, "La voz no lee las acciones")
+    shot("05b-acciones")
+    n = pg.locator(".msj.ellos").count()
+    tab("ajustes"); pg.click("[data-estilo=whatsapp]")
+    ok(ev("() => D.aj.estilo") == "whatsapp" and pg.locator("[data-estilo=whatsapp].on").count() == 1, "En Ajustes se escoge platicar como WhatsApp")
+    shot("05c-ajustes-estilo")
+    tab("personajes"); pg.click("[data-chat=chepa]")
+    enviar("DOSBURBUJAS")
+    ok(pg.locator(".msj.ellos").count() == n + 3, "Como WhatsApp: la respuesta llega en 3 burbujas, una tras otra")
+    t = sistema(ultimo_personaje())
+    ok("WhatsApp" in t and "app de rol" not in t, "Las instrucciones cambian al estilo WhatsApp")
+    v = ev("() => window.__voces[window.__voces.length - 1].texto")
+    ok("cipote" in v and "andás haciendo" in v, "La voz lee la respuesta completa de una vez")
+    ult3 = pg.locator(".fila-msj").all()[-3:]
+    ok([x.locator("[data-oir]").count() for x in ult3] == [0, 0, 1] and [x.locator(".mini img").count() for x in ult3] == [0, 0, 1], "Foto y botón Escuchar solo en la última burbuja de cada respuesta")
+    pg.wait_for_timeout(200); n_voces = ev("() => window.__voces.length")
+    pg.locator(".fila-msj [data-oir]").last.click()
+    v = ev("() => window.__voces[window.__voces.length - 1].texto")
+    ok(ev("() => window.__voces.length") == n_voces + 1 and "cipote" in v and "andás haciendo" in v, "Escuchar lee toda la respuesta, no solo una burbuja")
+    shot("05d-whatsapp")
+    enviar("Hola de nuevo")
+    b = ultimo_personaje()["b"]; roles = [c["role"] for c in b["contents"]]
+    del_modelo = [c["parts"][0]["text"] for c in b["contents"] if c["role"] == "model"]
+    ok(all(roles[i] != roles[i + 1] for i in range(len(roles) - 1)) and any("Hola, cipote" in x and "andás haciendo" in x for x in del_modelo), "Las burbujas viajan a la IA como una sola respuesta")
+    ok(ev("() => ultimosTurnos([{de:'yo'},{de:'ellos'},{de:'ellos'},{de:'ellos'},{de:'yo'}], 2).length") == 4 and ev("() => contarTurnos([{de:'ellos'},{de:'yo'},{de:'ellos'},{de:'ellos'}])") == 3, "El contexto y la memoria cuentan turnos, no burbujas")
+    tab("ajustes"); pg.click("[data-estilo=emochi]")
+    ok(ev("() => D.aj.estilo") == "emochi", "Se puede volver al estilo Emochi")
+    tab("personajes"); pg.click("[data-chat=chepa]")
 
     # 3) Claude: sin clave, con clave, formato y tope
     pg.click("#bMenu"); shot("06-menu-chat"); pg.click("#hojaC [data-a=ia]")
@@ -304,6 +369,7 @@ def principal(pg):
     pg.select_option("#fCat", "platicar")
     pg.click("#bGuardar")
     ok(pg.inner_text("#cab h1") == "Don Chamba" and ev("() => D.propios.length") == 1, "El personaje nuevo queda guardado y abre su chat")
+    ok(pg.locator("#cab .avatar").count() == 1 and pg.locator("#cab .avatar.foto").count() == 0, "Un personaje creado usa su emoji (no tiene retrato)")
     ok(ev("() => window.atras()") and ev("() => ruta.vista") == "personajes", "Atrás desde el chat vuelve a Personajes")
     ok(ev("() => window.atras()") is False, "En el inicio, Atrás deja salir de la app")
     ok(ev("() => D.propios[0].cat") == "platicar" and pg.locator(".chip-cat[data-cat=tuyos]").count() == 1, "El personaje creado queda en su categoría y en «Tuyos»")
@@ -312,6 +378,7 @@ def principal(pg):
     pg.click("#bInventarMas")
     pg.wait_for_function("() => /personajes nuevos/.test(document.querySelector('#toast').textContent)", timeout=5000)
     ok(pg.locator(".rejilla .tarjeta").count() == antes + 2, "La IA inventa personajes nuevos (descarta el repetido y el de adultos)")
+    ok(pg.locator(".rejilla .tarjeta[data-p]:not(.con-foto)").count() == 2, "Los inventados salen con su emoji y los de siempre con foto")
     nuevo = ev("() => D.propios.find(p => p.nombre === 'Tomasito Nube')")
     ok(bool(nuevo) and nuevo["cat"] == "aventura" and nuevo["emoji"] == "☁️", "Los inventados quedan en su categoría y con un solo emoji")
     ok(ev("() => D.registro[0].respuesta") == "(oculto por el filtro de Fábula)" and not ev("() => D.propios.some(p => /sexy/i.test(p.lema))"), "El personaje de adultos se descarta y el laboratorio no muestra su texto")

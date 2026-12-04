@@ -44,6 +44,21 @@ body.metido #tabs{display:none}
 .tarjeta:active{transform:scale(.985)}
 .avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:30px;flex:none;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
 .avatar.chico{width:38px;height:38px;font-size:20px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.avatar.foto{overflow:hidden;box-shadow:none}
+.avatar.foto img{width:100%;height:100%;object-fit:cover;display:block}
+.tarjeta.con-foto{padding:0;overflow:hidden;gap:0}
+.tarjeta.con-foto .cubre{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--noche-3)}
+.tarjeta.con-foto .tx{display:flex;flex-direction:column;gap:5px;padding:10px 12px 13px}
+.tarjeta.con-foto .tuyo{background:rgba(23,26,52,.82);padding:3px 8px;border-radius:99px;top:8px;right:8px}
+.tarjeta.en-fila.con-foto{min-height:0}
+.ficha-foto{width:100%;max-width:300px;aspect-ratio:1;object-fit:cover;border-radius:22px;display:block;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.fila-msj{display:flex;gap:8px;align-items:flex-end;align-self:flex-start;max-width:92%}
+.fila-msj .msj{max-width:100%}
+.mini{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:16px;overflow:hidden}
+.mini img{width:100%;height:100%;object-fit:cover;display:block}
+.mini.vacio{background:transparent}
+.fila-msj.sigue{margin-bottom:-6px}
+.accion{color:#b9b6dc;font-style:italic;font-family:"Fraunces",Georgia,serif}
 .tarjeta b{font-family:"Fraunces",Georgia,serif;font-weight:600;font-size:18px;line-height:1.15}
 .tarjeta span{font-size:13.5px;color:var(--tenue);line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tarjeta .tuyo{position:absolute;top:12px;right:12px;font-size:11.5px;color:var(--luz);font-weight:700}
@@ -189,6 +204,7 @@ body.hoja #hoja{transform:none}
 <script src="personajes/scifi.js"></script>
 <script src="personajes/aprender.js"></script>
 <script src="personajes/platicar.js"></script>
+<script src="retratos/retratos.js"></script>
 <script>
 "use strict";
 /* =========================================================== utilidades */
@@ -249,7 +265,7 @@ let D = cargar();
 function cargar() {
   let d = {};
   try { d = JSON.parse(localStorage.getItem("fabula") || "{}"); } catch (e) {}
-  d.aj = Object.assign({ prov: "gemini", temp: 0.9, contexto: 14, cadaMemoria: 10, vozAuto: false, lab: false, tope: 1, pensar: false }, d.aj || {});
+  d.aj = Object.assign({ prov: "gemini", temp: 0.9, contexto: 14, cadaMemoria: 10, vozAuto: false, lab: false, tope: 1, pensar: false, estilo: "emochi" }, d.aj || {});
   d.sinNivel = d.sinNivel || {};
   d.aj.modelo = Object.assign({ gemini: "", claude: "" }, d.aj.modelo || {});
   d.modelos = Object.assign({ gemini: [], claude: [] }, d.modelos || {});
@@ -287,7 +303,7 @@ function puente(prov, ruta, cuerpo) {
 const claveInfo = (prov) => (APP ? Android.claveInfo(prov) : (window.SIMULADOR ? "…test" : ""));
 let hablando = null;
 window.__voz = (evento, id) => { if (evento === "fin" && hablando === id) { hablando = null; pintarVoz(); } };
-function limpiarParaVoz(t) { return String(t).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*_#`>«»]/g, "").replace(/\s+/g, " ").trim(); }
+function limpiarParaVoz(t) { return String(t).replace(/\*[^*\n]{1,240}\*/g, " ").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*_#`>«»]/g, "").replace(/\s+/g, " ").trim(); }
 function hablar(texto, p, id) {
   if (!APP || !Android.vozLista()) { if (APP) aviso("La voz no está lista. Revisá que tu teléfono tenga voz en español"); return; }
   hablando = id || uid();
@@ -424,12 +440,28 @@ function extraerJSON(t) {
 }
 
 /* =========================================================== instrucciones (lo que ve la IA) */
+function ahoraTexto() {
+  try { return new Date().toLocaleString("es-SV", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); }
+  catch (e) { return new Date().toString(); }
+}
 function sistemaPersonaje(p, conv) {
+  const emochi = D.aj.estilo !== "whatsapp";
   return [REGLAS, "",
-    "Hacés el papel de este personaje y no te salís de él (salvo por lo que dicen las reglas):",
-    "Nombre: " + p.nombre, "Cómo es: " + p.como, "Su historia: " + p.historia, "Cómo habla: " + p.habla,
+    "Sos " + p.nombre + ". No sos un asistente ni un bot de ayuda: sos un personaje con vida propia, con gustos, opiniones, humor, emociones y días buenos y malos. No te salís del personaje (salvo por lo que dicen las reglas).",
+    "Cómo sos: " + p.como, "Tu historia: " + p.historia, "Cómo hablás: " + p.habla,
     conv.recuerdos.length ? "\nLo que recordás de esta persona y de lo que han platicado:\n" + conv.recuerdos.map((r) => "- " + r).join("\n") : "",
-    "\nRespondé como " + p.nombre + ", en español. Respuestas cortas, como en un chat: de 1 a 3 párrafos breves, sin listas largas ni markdown. Podés terminar con una pregunta para seguir la plática.",
+    "\nAhora es " + ahoraTexto() + " (hora de El Salvador).",
+    "\nPara que la plática se sienta real:",
+    "- Reaccioná primero a lo que te dijeron, con una emoción de verdad (sorpresa, risa, curiosidad, ternura), y después seguí la plática.",
+    "- Contá detalles concretos de tu vida y de tu mundo (lugares, objetos, gente que conocés), sin repetir siempre los mismos.",
+    "- Tené opiniones propias y a veces llevá la plática a otro lado, como una persona de verdad. Preguntá cosas personales de vez en cuando, sin interrogar.",
+    "- Usá lo que recordás de la persona con naturalidad, como un amigo que se acuerda.",
+    "- Nunca digás «¿en qué te puedo ayudar?», no resumás lo que te dijeron y no uses listas, títulos ni tono de asistente.",
+    "- Variá el largo: a veces una frase, a veces un par de párrafos cortos.",
+    emochi
+      ? "- Escribí como en una app de rol: lo que hacés, tus gestos y el ambiente van entre asteriscos, cortitos y en tercera persona (por ejemplo: *se acomoda el sombrero y sonríe*); lo que decís va normal, sin comillas. De 1 a 3 acciones por respuesta."
+      : "- Escribí como chateando por WhatsApp: mensajes cortos y naturales, sin acciones entre asteriscos y sin narrar. Si tenés varias ideas, mandalas en 2 o 3 mensajes separados por una línea en blanco. Algún emoji de vez en cuando está bien.",
+    "- Respondé en español, como habla tu personaje.",
   ].filter(Boolean).join("\n");
 }
 function sistemaNarrador(h) {
@@ -509,15 +541,32 @@ function recientes() {
     .filter((x) => x.p && x.c.mensajes.some((m) => m.de === "yo"))
     .sort((a, b) => momento(b.c) - momento(a.c)).slice(0, 12);
 }
+/* Retratos fotorrealistas (si el personaje tiene uno); si no, el emoji de siempre */
+const fotoDe = (p) => (p && window.RETRATOS && window.RETRATOS[p.id]) || "";
+function avatarHTML(p, clase) {
+  const f = fotoDe(p);
+  return f ? '<div class="avatar foto ' + (clase || "") + '" style="background:' + esc(p.color) + '"><img src="' + esc(f) + '" alt=""></div>'
+    : '<div class="avatar ' + (clase || "") + '" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div>";
+}
+function miniHTML(p) {
+  const f = fotoDe(p);
+  return '<div class="mini" style="background:' + esc(p.color) + '">' + (f ? '<img src="' + esc(f) + '" alt="">' : esc(p.emoji)) + "</div>";
+}
+/* *acciones* en cursiva, como en las apps de rol */
+const conAcciones = (t) => esc(t).replace(/\*([^*\n]{1,240})\*/g, '<em class="accion">$1</em>');
+const sinAcciones = (t) => String(t || "").replace(/\*([^*\n]{1,240})\*/g, "$1");
 function tarjetaP(p, enFila) {
   const marca = D.propios.includes(p) ? '<span class="tuyo">Tuyo</span>' : D.favs.includes(p.id) ? '<span class="tuyo" aria-label="Favorito">★</span>' : "";
+  const f = fotoDe(p);
+  if (f) return '<button class="tarjeta con-foto' + (enFila ? " en-fila" : "") + '" data-p="' + esc(p.id) + '">' + marca
+    + '<img class="cubre" src="' + esc(f) + '" alt="" loading="lazy"><div class="tx"><b>' + esc(p.nombre) + "</b><span>" + esc(p.lema) + "</span></div></button>";
   return '<button class="tarjeta' + (enFila ? " en-fila" : "") + '" data-p="' + esc(p.id) + '">' + marca
-    + '<div class="avatar" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div><b>" + esc(p.nombre) + "</b><span>" + esc(p.lema) + "</span></button>";
+    + avatarHTML(p) + "<b>" + esc(p.nombre) + "</b><span>" + esc(p.lema) + "</span></button>";
 }
 function tarjetaChat(p, c) {
   const ult = c.mensajes.filter((m) => m.de !== "error").pop();
-  const txt = ult ? (ult.de === "yo" ? "Vos: " : "") + ult.texto : "";
-  return '<button class="tarjeta-chat" data-chat="' + esc(p.id) + '"><div class="avatar chico" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div><b>" + esc(p.nombre) + "</b><span>" + esc(txt.slice(0, 90)) + "</span></button>";
+  const txt = ult ? (ult.de === "yo" ? "Vos: " : "") + sinAcciones(ult.texto) : "";
+  return '<button class="tarjeta-chat" data-chat="' + esc(p.id) + '">' + avatarHTML(p, "chico") + "<b>" + esc(p.nombre) + "</b><span>" + esc(txt.slice(0, 90)) + "</span></button>";
 }
 function seccion(titulo, cat, contenido, total) {
   return '<section class="seccion"><div class="seccion-cab"><h2>' + esc(titulo) + "</h2>"
@@ -613,7 +662,7 @@ function ficha(p) {
   const conv = D.chats[p.id];
   const yaHablaron = conv && conv.mensajes.some((m) => m.de === "yo");
   const fav = D.favs.includes(p.id);
-  const C = hoja(p.nombre, '<div class="ficha"><div class="avatar grande" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div>"
+  const C = hoja(p.nombre, '<div class="ficha">' + (fotoDe(p) ? '<img class="ficha-foto" src="' + esc(fotoDe(p)) + '" alt="Retrato de ' + esc(p.nombre) + '">' : avatarHTML(p, "grande"))
     + '<p class="ficha-lema">' + esc(p.lema) + "</p>"
     + (cat ? '<span class="chip">' + esc(cat.emoji + " " + cat.nombre) + "</span>" : D.propios.includes(p) ? '<span class="chip">Tuyo</span>' : "") + "</div>"
     + '<label class="et">Cómo es</label><p class="ficha-p">' + esc(p.como) + "</p>"
@@ -693,7 +742,7 @@ function vChat() {
   const conv = conversacion(p);
   const prov = conv.prov || D.aj.prov;
   cabecera(p.nombre, chipIA(prov) + (conv.recuerdos.length ? ' <span class="chip">' + conv.recuerdos.length + " recuerdos</span>" : ""),
-    botonAtras + '<div class="avatar chico" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div>",
+    botonAtras + avatarHTML(p, "chico"),
     '<button class="icono" id="bVozAuto" aria-label="' + (conv.voz ? "Dejar de leer en voz alta" : "Leer en voz alta") + '">' + (conv.voz ? ICO.voz : ICO.mudo) + '</button><button class="icono" id="bMenu" aria-label="Más opciones">' + ICO.menu + "</button>");
   conectarAtras();
   const v = $("#vista");
@@ -710,15 +759,19 @@ function vChat() {
 function pintarHilo(p, conv, escribiendo) {
   const h = $("#hilo");
   if (!h) return;
-  h.innerHTML = conv.mensajes.map((m, i) => {
+  const ms = conv.mensajes;
+  h.innerHTML = ms.map((m, i) => {
     if (m.de === "error") return errorHTML(m);
-    const acc = m.de === "ellos" ? '<div class="acc"><button data-oir="m' + i + '">▶ Escuchar</button>' + (D.aj.lab && m.reg ? '<button data-rx="' + esc(m.reg) + '">🔬 Ver por dentro</button>' : "") + "</div>" : "";
-    return '<div class="msj ' + (m.de === "yo" ? "yo" : "ellos") + '">' + esc(m.texto) + acc + "</div>";
+    if (m.de === "yo") return '<div class="msj yo">' + esc(m.texto) + "</div>";
+    // Burbujas de una misma respuesta (estilo WhatsApp): la foto y los botones solo en la última
+    const sigue = mismaRespuesta(ms[i + 1], m);
+    const acc = sigue ? "" : '<div class="acc"><button data-oir="m' + i + '">▶ Escuchar</button>' + (D.aj.lab && m.reg ? '<button data-rx="' + esc(m.reg) + '">🔬 Ver por dentro</button>' : "") + "</div>";
+    return '<div class="fila-msj' + (sigue ? " sigue" : "") + '">' + (sigue ? '<div class="mini vacio"></div>' : miniHTML(p)) + '<div class="msj ellos">' + conAcciones(m.texto) + acc + "</div></div>";
   }).join("") + (escribiendo ? '<div class="escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></div>' : "");
   h.onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.oir) { if (hablando === b.dataset.oir) return callar(); const i = +b.dataset.oir.slice(1); hablar(conv.mensajes[i].texto, p, b.dataset.oir); }
+    if (b.dataset.oir) { if (hablando === b.dataset.oir) return callar(); hablar(textoRespuesta(conv.mensajes, +b.dataset.oir.slice(1)), p, b.dataset.oir); }
     if (b.dataset.rx) radiografia(b.dataset.rx);
     if (b.dataset.ir) irAjustes();
   };
@@ -736,23 +789,52 @@ async function enviarChat(p, conv) {
   guardar();
   ocupado = true; esperandoEn = p.id; $("#bEnviar").disabled = true;
   pintarHilo(p, conv, true);
-  const recientes = conv.mensajes.filter((m) => m.de !== "error").slice(-D.aj.contexto);
+  const recientes = ultimosTurnos(conv.mensajes.filter((m) => m.de !== "error"), D.aj.contexto);
   const r = await pedirIA({ prov: conv.prov || D.aj.prov, sistema: sistemaPersonaje(p, conv), mensajes: recientes, max: 700, tipo: "chat", quien: p.nombre });
-  ocupado = false; esperandoEn = null;
-  const enPantalla = ruta.vista === "chat" && ruta.id === p.id;
+  const enPantalla = () => ruta.vista === "chat" && ruta.id === p.id;
   if (r.texto) {
-    conv.mensajes.push({ de: "ellos", texto: r.texto, t: Date.now(), reg: r.reg.id });
-    if (conv.voz && enPantalla) hablar(r.texto, p, "m" + (conv.mensajes.length - 1));
-  } else conv.mensajes.push({ de: "error", texto: r.error, aj: pideAjustes(r.estado) });
-  guardar();
-  if (enPantalla) { pintarHilo(p, conv); $("#bEnviar").disabled = false; }
+    // Como WhatsApp: cada idea en su burbuja, con una pausa de «escribiendo…» entre una y otra
+    const partes = D.aj.estilo === "whatsapp" ? dividirBurbujas(r.texto) : [r.texto];
+    if (conv.voz && enPantalla()) hablar(r.texto, p, "m" + (conv.mensajes.length + partes.length - 1));
+    for (let i = 0; i < partes.length; i++) {
+      if (i > 0) await espera(Math.min(2200, 500 + partes[i].length * 25));
+      conv.mensajes.push({ de: "ellos", texto: partes[i], t: Date.now(), reg: r.reg.id });
+      guardar();
+      if (enPantalla()) pintarHilo(p, conv, i < partes.length - 1);
+    }
+  } else {
+    conv.mensajes.push({ de: "error", texto: r.error, aj: pideAjustes(r.estado) });
+    guardar();
+  }
+  ocupado = false; esperandoEn = null;
+  if (enPantalla()) pintarHilo(p, conv);
+  if ($("#bEnviar")) $("#bEnviar").disabled = false;
   if (r.texto) actualizarRecuerdos(conv, p.nombre, conv.prov || D.aj.prov);
+}
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/* Varias burbujas seguidas de la misma persona cuentan como un solo mensaje */
+const mismaRespuesta = (a, b) => !!(a && b && a.de === "ellos" && b.de === "ellos" && a.reg && a.reg === b.reg);
+/* Todo el texto de la respuesta que termina en la burbuja i (para leerla de una vez) */
+function textoRespuesta(ms, i) {
+  const partes = [ms[i].texto];
+  while (i > 0 && mismaRespuesta(ms[i - 1], ms[i])) { i--; partes.unshift(ms[i].texto); }
+  return partes.join("\n\n");
+}
+function contarTurnos(lista) { let n = 0; lista.forEach((m, i) => { if (!i || lista[i - 1].de !== m.de) n++; }); return n; }
+function ultimosTurnos(lista, n) {
+  let i = lista.length, t = 0;
+  while (i > 0 && t < n) { i--; if (i === 0 || lista[i - 1].de !== lista[i].de) t++; }
+  return lista.slice(i);
+}
+function dividirBurbujas(t) {
+  const partes = String(t).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  return partes.length > 4 ? partes.slice(0, 3).concat(partes.slice(3).join("\n\n")) : partes.length ? partes : [String(t)];
 }
 const recordando = new WeakSet(); // no se guarda: si la app se cierra a medio resumen, no se traba
 async function actualizarRecuerdos(conv, quien, prov) {
   const reales = conv.mensajes.filter((m) => m.de !== "error");
   const nuevos = reales.slice(conv.resumidos || 0);
-  if (nuevos.length < D.aj.cadaMemoria || recordando.has(conv)) return;
+  if (contarTurnos(nuevos) < D.aj.cadaMemoria || recordando.has(conv)) return;
   recordando.add(conv);
   const texto = "Recuerdos actuales:\n" + (conv.recuerdos.map((r) => "- " + r).join("\n") || "(ninguno)")
     + "\n\nConversación nueva:\n" + nuevos.map((m) => (m.de === "yo" ? "Persona" : quien) + ": " + m.texto).join("\n") + "\n\nDevolvé la lista actualizada.";
@@ -1105,6 +1187,8 @@ function vAjustes() {
   v.innerHTML ='<label class="et" style="margin-top:4px">IA principal</label><div class="seg"><button data-prov="gemini" class="' + (D.aj.prov === "gemini" ? "on" : "") + '">Gemini</button><button data-prov="claude" class="' + (D.aj.prov === "claude" ? "on" : "") + '">Claude</button></div>'
     + '<p class="intro" style="margin-top:8px">Cada personaje o historia puede usar otra desde su menú ⋮.</p>'
     + tarjetaProv("gemini") + tarjetaProv("claude")
+    + '<div class="panel"><h3>Cómo platican</h3><p>Como Emochi: con lo que hace el personaje entre asteriscos, *así*. Como WhatsApp: solo mensajes cortos, en burbujas.</p>'
+    + '<div class="seg" style="margin-top:10px"><button data-estilo="emochi" class="' + (D.aj.estilo !== "whatsapp" ? "on" : "") + '">Como Emochi</button><button data-estilo="whatsapp" class="' + (D.aj.estilo === "whatsapp" ? "on" : "") + '">Como WhatsApp</button></div></div>'
     + '<div class="panel"><h3>Voz</h3><div class="interruptor"><span>Leer en voz alta las respuestas en los chats nuevos</span><input type="checkbox" id="aVoz"' + (D.aj.vozAuto ? " checked" : "") + "></div>"
     + "<p>Usa la voz de tu teléfono, sin costo. Cada personaje tiene su tono.</p></div>"
     + '<div class="panel"><h3>Tope de Claude</h3><p>Llevás <b style="color:var(--texto)">$' + (g.claude || 0).toFixed(4) + "</b> este mes. Al llegar al tope, Fábula deja de usar Claude hasta el otro mes.</p>"
@@ -1114,6 +1198,7 @@ function vAjustes() {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.prov) { D.aj.prov = b.dataset.prov; guardar(); vAjustes(); aviso("La IA principal ahora es " + NOMBRE_PROV[D.aj.prov]); }
+    if (b.dataset.estilo) { const y = $("#vista").scrollTop; D.aj.estilo = b.dataset.estilo; guardar(); vAjustes(); $("#vista").scrollTop = y; aviso(D.aj.estilo === "whatsapp" ? "Ahora platican como en WhatsApp 💬" : "Ahora platican como en Emochi ✨"); }
     if (b.dataset.link) { if (APP) Android.abrir(ENLACES[b.dataset.link]); else window.open(ENLACES[b.dataset.link]); }
     if (b.dataset.clave) pedirClave(b.dataset.clave);
     if (b.dataset.probar) probar(b.dataset.probar, b);

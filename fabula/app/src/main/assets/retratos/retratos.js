@@ -26,7 +26,6 @@ var RETRATOS = {
 "chocoyo": "retratos/chocoyo.webp",
 "cipitio": "retratos/cipitio.webp",
 "clio": "retratos/clio.webp",
-"coral": "retratos/coral.webp",
 "cornelio": "retratos/cornelio.webp",
 "cronica": "retratos/cronica.webp",
 "duende": "retratos/duende.webp",
