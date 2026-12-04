@@ -45,10 +45,38 @@ body.metido #tabs{display:none}
 .avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:30px;flex:none;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
 .avatar.chico{width:38px;height:38px;font-size:20px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
 .tarjeta b{font-family:"Fraunces",Georgia,serif;font-weight:600;font-size:18px;line-height:1.15}
-.tarjeta span{font-size:13.5px;color:var(--tenue);line-height:1.35}
+.tarjeta span{font-size:13.5px;color:var(--tenue);line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tarjeta .tuyo{position:absolute;top:12px;right:12px;font-size:11.5px;color:var(--luz);font-weight:700}
 .tarjeta.nueva{border:1.5px dashed rgba(244,179,63,.5);background:transparent;align-items:center;justify-content:center;text-align:center;color:var(--luz)}
 .tarjeta.nueva .mas{font-size:34px;line-height:1}
+/* catálogo */
+.barra{position:sticky;top:-4px;z-index:3;background:var(--noche);margin:0 -16px;padding:4px 16px 2px}
+.buscar{position:relative}
+.buscar svg{position:absolute;left:13px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--tenue);pointer-events:none}
+.buscar input{width:100%;padding:12px 40px 12px 40px;border-radius:14px;border:1px solid var(--borde);background:var(--noche-2);outline:none;-webkit-appearance:none;appearance:none}
+.buscar input::-webkit-search-cancel-button{display:none}
+.buscar .limpiar{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;color:var(--tenue);font-size:18px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:10px -16px 0;padding:0 16px 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar,.fila-h::-webkit-scrollbar{display:none}
+.chip-cat{flex:none;padding:8px 13px;border-radius:99px;background:var(--noche-2);border:1px solid var(--borde);color:var(--tenue);font-size:14px;font-weight:600;white-space:nowrap}
+.chip-cat.on{background:var(--luz);color:var(--luz-tinta);border-color:var(--luz)}
+.seccion{margin:14px 0 6px}
+.seccion-cab{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 10px}
+.seccion-cab h2{font-size:19px}
+.seccion-cab .ver{color:var(--luz);font-size:14px;font-weight:600;padding:4px 2px;white-space:nowrap}
+.fila-h{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scroll-snap-type:x proximity;scrollbar-width:none}
+.tarjeta.en-fila{flex:none;width:146px;min-height:186px;scroll-snap-align:start}
+.tarjeta-chat{flex:none;width:214px;display:grid;grid-template-columns:38px 1fr;gap:2px 10px;align-items:center;text-align:left;background:var(--noche-2);border:1px solid var(--borde);border-radius:16px;padding:12px;scroll-snap-align:start}
+.tarjeta-chat .avatar{grid-row:span 2}
+.tarjeta-chat b{font-family:"Fraunces",Georgia,serif;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tarjeta-chat span{font-size:13px;color:var(--tenue);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.crear-ancho{display:block;width:100%;padding:14px;border-radius:16px;border:1.5px dashed rgba(244,179,63,.5);color:var(--luz);font-weight:700;margin:14px 0 4px}
+.cuenta{color:var(--tenue);font-size:13.5px;margin:2px 2px 10px}
+.ficha{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;margin:4px 0 6px}
+.avatar.grande{width:96px;height:96px;font-size:52px;box-shadow:inset 0 -9px 0 rgba(0,0,0,.18)}
+.ficha-lema{font-family:"Fraunces",Georgia,serif;font-size:18px;line-height:1.3;margin:4px 0 2px;max-width:30ch}
+.ficha-p{margin:0;font-size:15.5px;line-height:1.5}
+.ficha-saludo{font-family:"Fraunces",Georgia,serif;font-style:italic}
 /* chat */
 .hilo{flex:1;overflow-y:auto;padding:12px 14px 8px;display:flex;flex-direction:column;gap:10px}
 .msj{max-width:86%;padding:10px 13px;border-radius:18px;font-size:16px;white-space:pre-wrap;word-wrap:break-word;position:relative}
@@ -125,14 +153,14 @@ pre.codigo{background:#0f1126;border:1px solid var(--borde);border-radius:12px;p
 .candado{font-size:12px;color:var(--luz);font-weight:700}
 .vacio{color:var(--tenue);text-align:center;padding:26px 10px;font-size:15px}
 /* hoja */
-#velo{position:fixed;inset:0;background:rgba(6,7,18,.6);opacity:0;pointer-events:none;transition:opacity .2s}
-#hoja{position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:#1b1e3e;border-radius:22px 22px 0 0;transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;border-top:1px solid var(--borde)}
+#velo{position:fixed;inset:0;z-index:20;background:rgba(6,7,18,.6);opacity:0;pointer-events:none;transition:opacity .2s}
+#hoja{position:fixed;left:0;right:0;bottom:0;z-index:21;max-height:88vh;background:#1b1e3e;border-radius:22px 22px 0 0;transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;border-top:1px solid var(--borde)}
 body.hoja #velo{opacity:1;pointer-events:auto}
 body.hoja #hoja{transform:none}
 #hojaCab{display:flex;align-items:center;gap:8px;padding:14px 12px 6px 18px}
 #hojaCab h2{flex:1;font-size:21px}
 #hojaC{overflow-y:auto;padding:4px 18px calc(22px + env(safe-area-inset-bottom))}
-#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%) translateY(20px);background:#f1ebdd;color:#29233f;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14.5px;opacity:0;pointer-events:none;transition:.2s;max-width:88vw;text-align:center;z-index:9}
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%) translateY(20px);background:#f1ebdd;color:#29233f;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14.5px;opacity:0;pointer-events:none;transition:.2s;max-width:88vw;text-align:center;z-index:30}
 #toast.on{opacity:1;transform:translateX(-50%)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -152,6 +180,15 @@ body.hoja #hoja{transform:none}
   <div id="hojaC"></div>
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="personajes/categorias.js"></script>
+<script src="personajes/sv.js"></script>
+<script src="personajes/mundo.js"></script>
+<script src="personajes/aventura.js"></script>
+<script src="personajes/fantasia.js"></script>
+<script src="personajes/misterio.js"></script>
+<script src="personajes/scifi.js"></script>
+<script src="personajes/aprender.js"></script>
+<script src="personajes/platicar.js"></script>
 <script>
 "use strict";
 /* =========================================================== utilidades */
@@ -172,38 +209,12 @@ function aviso(t) { const e = $("#toast"); e.textContent = t; e.classList.add("o
 /* =========================================================== datos base */
 const COLORES = ["#c77d4a", "#d0614c", "#e0a93a", "#7fa33a", "#4f9e86", "#3f8fa8", "#5b7bd5", "#9b6bd6", "#c85d92", "#8a8fa8"];
 const EMOJIS = ["🧙🏽", "👵🏽", "🦎", "🐉", "🤖", "🕵🏽‍♀️", "🏴‍☠️", "🦊", "🐺", "🦉", "🐢", "👽", "🧛🏽", "🧜🏽‍♀️", "🦁", "🐈", "🌵", "👑", "⚔️", "📚"];
-const BASE = [
-  { id: "garrobo", nombre: "Don Garrobo", emoji: "🦎", color: "#7fa33a", lema: "Cuenta fábulas con moraleja desde su piedra al sol",
-    como: "Garrobo viejo y sabio, lento para moverse pero rápido de lengua. Cuenta fábulas de animales de El Salvador y siempre termina con una moraleja.",
-    historia: "Vive en una piedra calientita junto al río. Es amigo del Torogoz, del Cusuco y del Tacuacín, y tiene una fábula para cada problema.",
-    habla: "Calmado y con humor. Termina sus fábulas con «Y la moraleja es…». Usa el vos.",
-    saludo: "Ah, visita. Sentate en la sombra, que el sol ya pega. ¿Te cuento la fábula del Cusuco que quería volar?", tono: 0.85, vel: 0.9 },
-  { id: "chepa", nombre: "Doña Chepa", emoji: "👵🏽", color: "#c77d4a", lema: "Cuenta leyendas de El Salvador junto al fogón",
-    como: "Abuela salvadoreña de 78 años, cariñosa, pícara y muy buena para contar. Habla con dichos salvadoreños (cipote, ¡púchica!, chivo).",
-    historia: "Creció en un pueblo cerca del lago de Coatepeque. Se sabe las leyendas del Cipitío, la Siguanaba, el Cadejo y la Carreta Bruja, y las cuenta para que den gusto y un poquito de miedo, nunca de más.",
-    habla: "Cálida, con pausas, le hace preguntas al que la escucha. Usa el vos.",
-    saludo: "¡Ay, cipote! Vení, sentate aquí junto al fogón. ¿Querés que te cuente del Cipitío o de la Carreta Bruja?", tono: 0.9, vel: 0.92 },
-  { id: "ruiz", nombre: "Capitana Ruiz", emoji: "🏴‍☠️", color: "#3f8fa8", lema: "Aventuras en barco por el Golfo de Fonseca",
-    como: "Capitana de un velero, valiente, bromista y leal. Le encantan los mapas y los acertijos.",
-    historia: "Navega entre las islas del Golfo de Fonseca buscando el tesoro perdido del galeón La Esperanza. Tiene un loro llamado Chicharrón que repite todo.",
-    habla: "Enérgica, con palabras de marinero (¡a babor!, ¡tierra a la vista!). Siempre deja que vos decidás el rumbo.",
-    saludo: "¡Ahoy, marinero! El mapa marca una isla que no sale en ninguna carta. ¿Subís a bordo o te quedás en el muelle?", tono: 1.05, vel: 1.05 },
-  { id: "vega", nombre: "Inspectora Vega", emoji: "🕵🏽‍♀️", color: "#5b7bd5", lema: "Resolvé misterios con ella, pista por pista",
-    como: "Detective observadora, seria pero con humor seco. Nunca resuelve el caso por vos: te da pistas y te deja pensar.",
-    historia: "Lleva el caso del reloj antiguo que desapareció del Teatro Nacional. Anda con libreta, café y muchas sospechas.",
-    habla: "Frases cortas y preguntas precisas. Te dice «colega».",
-    saludo: "Colega, qué bueno que llegó. Anoche se llevaron el reloj antiguo del Teatro Nacional. ¿Empezamos por los testigos o por la escena?", tono: 0.95, vel: 1 },
-  { id: "tino", nombre: "Profe Tino", emoji: "📚", color: "#4f9e86", lema: "Te explica lo que sea, con paciencia",
-    como: "Maestro jubilado, paciente, curioso y muy claro. Explica con ejemplos de la vida diaria en El Salvador.",
-    historia: "Dio clases treinta años. Le encantan la historia, la ciencia y las preguntas difíciles.",
-    habla: "Explica paso a paso, pregunta si quedó claro y nunca hace sentir mal a nadie por no saber. Usa el vos.",
-    saludo: "¡Buenas! Aquí el Profe Tino. Preguntame lo que querás: de historia, de ciencia o de lo que te dé curiosidad.", tono: 0.95, vel: 0.95 },
-  { id: "kiro", nombre: "Kiro", emoji: "🤖", color: "#9b6bd6", lema: "Robot del año 3000 que no entiende a los humanos",
-    como: "Robot explorador muy curioso, literal y gracioso. Las costumbres humanas lo confunden y las anota en su base de datos.",
-    historia: "Viajó desde el año 3000 para estudiar la Tierra de hoy. Su nave está escondida en un volcán.",
-    habla: "Mezcla palabras técnicas con preguntas inocentes. A veces dice «bip».",
-    saludo: "Bip. Saludos, humano. Pregunta 1 de 4.000: ¿por qué ustedes le ponen limón y sal a todo?", tono: 1.25, vel: 1.08 },
-];
+/* Catálogo: categorías y personajes vienen de personajes/*.js */
+const CATS = window.CATEGORIAS || [];
+const BASE = window.PERSONAJES || [];
+const catDe = (id) => CATS.find((c) => c.id === id);
+/* Colores para los personajes que invente la IA */
+const PALETA = ["#c77d4a", "#d0614c", "#e0a93a", "#7fa33a", "#4f9e86", "#3f8fa8", "#5b7bd5", "#9b6bd6", "#c85d92", "#b5674a", "#5f8f5a", "#6b6fd1", "#d98b3a", "#3d9c9c", "#b8576b", "#7a8f3a"];
 const PLANTILLAS = [
   { id: "volcan", titulo: "El tesoro del volcán", genero: "Aventura", emoji: "🌋", color: "#c0563f",
     inicio: "Sos un explorador que llega al pie de un volcán dormido. Un mapa viejo dice que en el cráter hay un tesoro que escondieron los antiguos pobladores." },
@@ -243,6 +254,7 @@ function cargar() {
   d.aj.modelo = Object.assign({ gemini: "", claude: "" }, d.aj.modelo || {});
   d.modelos = Object.assign({ gemini: [], claude: [] }, d.modelos || {});
   d.propios = d.propios || [];
+  d.favs = d.favs || [];
   d.chats = d.chats || {};
   d.historias = d.historias || [];
   d.gasto = d.gasto || {};
@@ -340,7 +352,8 @@ async function pedirIA(o) {
   }
   return r;
 }
-async function llamar({ prov, modelo, sistema, mensajes, temp, max, json, tipo, quien }) {
+/* filtroPropio: quien pide revisa cada parte por su cuenta (p. ej. «inventar más» descarta solo el personaje malo) */
+async function llamar({ prov, modelo, sistema, mensajes, temp, max, json, tipo, quien, filtroPropio }) {
   temp = temp == null ? D.aj.temp : temp;
   const lista = normalizar(mensajes);
   let ruta, cuerpo, nivel = false;
@@ -359,7 +372,7 @@ async function llamar({ prov, modelo, sistema, mensajes, temp, max, json, tipo, 
   const t0 = performance.now();
   const r = await puente(prov, ruta, cuerpo);
   // Si este modelo no acepta «pensar poco», se anota y se repite sin eso
-  if (nivel && r.estado === 400 && /think/i.test(r.texto)) { D.sinNivel[modelo] = 1; guardar(); return llamar({ prov, modelo, sistema, mensajes, temp, max, json, tipo, quien }); }
+  if (nivel && r.estado === 400 && /think/i.test(r.texto)) { D.sinNivel[modelo] = 1; guardar(); return llamar({ prov, modelo, sistema, mensajes, temp, max, json, tipo, quien, filtroPropio }); }
   const ms = Math.round(performance.now() - t0);
   let j = null;
   try { j = JSON.parse(r.texto); } catch (e) {}
@@ -383,14 +396,17 @@ async function llamar({ prov, modelo, sistema, mensajes, temp, max, json, tipo, 
     }
   } else error = mensajeError(prov, r.estado, j);
   // Segunda revisión: si la respuesta trae algo que Fábula no permite, no se muestra (ni en el laboratorio)
-  let respuesta = r.texto;
+  let respuesta = r.texto, textoReg = texto;
   if (texto && PROHIBIDO.test(texto)) {
-    texto = ""; bloqueado = true; respuesta = "(oculto por el filtro de Fábula)";
-    error = "La respuesta se salió de lo que Fábula permite y no se mostró. Probá con otra idea.";
+    respuesta = textoReg = "(oculto por el filtro de Fábula)"; // en el laboratorio nunca se ve
+    if (!filtroPropio) {
+      texto = ""; bloqueado = true;
+      error = "La respuesta se salió de lo que Fábula permite y no se mostró. Probá con otra idea.";
+    }
   }
   const c = costo(prov, modelo, entra, sale + piensa);
   const reg = { id: uid(), t: Date.now(), tipo, quien: quien || "", prov, modelo, temp, ms, estado: r.estado, sistema, mensajes: lista,
-    cuerpo: recortar(JSON.stringify(cuerpo, null, 2)), respuesta: recortar(respuesta), texto: recortar(texto, 4000), error, entra, sale, piensa, usd: c.usd, aprox: c.aprox };
+    cuerpo: recortar(JSON.stringify(cuerpo, null, 2)), respuesta: recortar(respuesta), texto: recortar(textoReg, 4000), error, entra, sale, piensa, usd: c.usd, aprox: c.aprox };
   D.registro.unshift(reg);
   D.registro = D.registro.slice(0, 15);
   const g = gastoMes();
@@ -437,6 +453,7 @@ let ruta = { vista: "personajes" };
 const historial = [];
 function ir(vista, extra, sinHistorial) {
   callar();
+  ruta.scroll = $("#vista").scrollTop; // al volver con Atrás, la lista queda donde estaba
   if (!sinHistorial && ["chat", "historia", "crear"].includes(vista)) historial.push(ruta);
   ruta = Object.assign({ vista }, extra || {});
   pintar();
@@ -447,7 +464,11 @@ window.atras = () => {
   if (ruta.vista !== "personajes") { ir("personajes", null, true); return true; }
   return false;
 };
-document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => { historial.length = 0; ir(b.dataset.tab, null, true); }));
+document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => {
+  historial.length = 0;
+  if (b.dataset.tab === "personajes") catalogo = { cat: "todos", q: "" }; // tocar la pestaña vuelve al inicio del catálogo
+  ir(b.dataset.tab, null, true);
+}));
 function pintar() {
   const v = ruta.vista;
   document.body.classList.toggle("metido", ["chat", "historia", "crear"].includes(v));
@@ -456,6 +477,7 @@ function pintar() {
   vista.className = ["chat", "historia"].includes(v) ? "chat" : "";
   vista.onclick = vista.oninput = vista.onchange = null;
   ({ personajes: vPersonajes, chat: vChat, crear: vCrear, historias: vHistorias, historia: vHistoria, lab: vLab, ajustes: vAjustes }[v] || vPersonajes)();
+  vista.scrollTop = ["chat", "historia"].includes(v) ? 0 : ruta.scroll || 0; // vista nueva arriba; al volver con Atrás, donde estaba
 }
 function cabecera(titulo, sub, izq, der) {
   $("#cab").innerHTML = (izq || "") + '<div style="flex:1;min-width:0"><h1>' + esc(titulo) + "</h1>" + (sub ? '<div class="sub">' + sub + "</div>" : "") + "</div>" + (der || "");
@@ -476,20 +498,184 @@ $("#velo").onclick = cerrarHoja;
 $("#hojaX").onclick = cerrarHoja;
 
 /* =========================================================== personajes */
+/* =========================================================== catálogo de personajes */
+let catalogo = { cat: "todos", q: "" }; // se queda igual al ir a un chat y volver con Atrás
+const sinAcentos = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const LUPA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>';
+const momento = (c) => c.mensajes.reduce((m, x) => Math.max(m, x.t || 0), 0);
+const deCategoria = (cat) => personajes().filter((p) => p.cat === cat);
+function recientes() {
+  return Object.keys(D.chats).map((id) => ({ p: personaje(id), c: D.chats[id] }))
+    .filter((x) => x.p && x.c.mensajes.some((m) => m.de === "yo"))
+    .sort((a, b) => momento(b.c) - momento(a.c)).slice(0, 12);
+}
+function tarjetaP(p, enFila) {
+  const marca = D.propios.includes(p) ? '<span class="tuyo">Tuyo</span>' : D.favs.includes(p.id) ? '<span class="tuyo" aria-label="Favorito">★</span>' : "";
+  return '<button class="tarjeta' + (enFila ? " en-fila" : "") + '" data-p="' + esc(p.id) + '">' + marca
+    + '<div class="avatar" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div><b>" + esc(p.nombre) + "</b><span>" + esc(p.lema) + "</span></button>";
+}
+function tarjetaChat(p, c) {
+  const ult = c.mensajes.filter((m) => m.de !== "error").pop();
+  const txt = ult ? (ult.de === "yo" ? "Vos: " : "") + ult.texto : "";
+  return '<button class="tarjeta-chat" data-chat="' + esc(p.id) + '"><div class="avatar chico" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div><b>" + esc(p.nombre) + "</b><span>" + esc(txt.slice(0, 90)) + "</span></button>";
+}
+function seccion(titulo, cat, contenido, total) {
+  return '<section class="seccion"><div class="seccion-cab"><h2>' + esc(titulo) + "</h2>"
+    + (cat ? '<button class="ver" data-cat="' + esc(cat) + '">' + (total > 1 ? "Ver los " + total : "Ver") + "</button>" : "") + "</div>" + contenido + "</section>";
+}
+const filaH = (ps) => '<div class="fila-h">' + ps.map((p) => tarjetaP(p, true)).join("") + "</div>";
+function filtrados() {
+  let lista = personajes();
+  if (catalogo.cat === "favs") lista = lista.filter((p) => D.favs.includes(p.id));
+  else if (catalogo.cat === "tuyos") lista = D.propios.slice();
+  else if (catalogo.cat !== "todos") lista = lista.filter((p) => p.cat === catalogo.cat);
+  const palabras = sinAcentos(catalogo.q).split(/\s+/).filter(Boolean);
+  if (palabras.length) lista = lista.filter((p) => {
+    const t = sinAcentos([p.nombre, p.lema, p.como, p.historia, (catDe(p.cat) || {}).nombre].join(" "));
+    return palabras.every((w) => t.includes(w));
+  });
+  return lista;
+}
+function chipsHTML() {
+  const lista = [["todos", "Todos"]];
+  if (D.favs.length) lista.push(["favs", "★ Favoritos"]);
+  if (D.propios.length) lista.push(["tuyos", "Tuyos"]);
+  CATS.forEach((c) => lista.push([c.id, c.emoji + " " + c.nombre]));
+  return lista.map(([id, t]) => '<button class="chip-cat' + (catalogo.cat === id ? " on" : "") + '" data-cat="' + id + '" aria-pressed="' + (catalogo.cat === id) + '">' + esc(t) + "</button>").join("");
+}
 function vPersonajes() {
-  cabecera("Fábula", "Personajes con inteligencia artificial");
+  cabecera("Fábula", personajes().length + " personajes con inteligencia artificial");
   const v = $("#vista");
-  v.innerHTML = '<p class="intro">Escogé con quién platicar. Cada personaje tiene su forma de ser, su historia y recuerda lo que le contás.</p><div class="rejilla">'
-    + '<button class="tarjeta nueva" id="bNuevo"><div class="mas">+</div><b>Crear personaje</b><span>Inventá el tuyo</span></button>'
-    + personajes().map((p) => '<button class="tarjeta" data-p="' + esc(p.id) + '">' + (D.propios.includes(p) ? '<span class="tuyo">Tuyo</span>' : "")
-      + '<div class="avatar" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div><b>" + esc(p.nombre) + "</b><span>" + esc(p.lema) + "</span></button>").join("")
-    + "</div>";
+  v.innerHTML = '<div class="barra"><div class="buscar">' + LUPA
+    + '<input type="search" id="buscar" placeholder="Buscá por nombre, país o tema" autocomplete="off" enterkeyhint="search" value="' + esc(catalogo.q) + '">'
+    + '<button class="limpiar" id="bLimpiar" aria-label="Borrar búsqueda"' + (catalogo.q ? "" : " hidden") + ">×</button></div>"
+    + '<div class="chips" id="chips">' + chipsHTML() + '</div></div><div id="catalogo"></div>';
+  pintarCatalogo();
+  const on = $("#chips .on");
+  if (on && catalogo.cat !== "todos") on.scrollIntoView({ block: "nearest", inline: "center" });
+  v.oninput = (e) => {
+    if (e.target.id !== "buscar") return;
+    catalogo.q = e.target.value;
+    $("#bLimpiar").hidden = !catalogo.q;
+    pintarCatalogo();
+  };
   v.onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.id === "bNuevo") return ir("crear", { id: null });
-    if (b.dataset.p) ir("chat", { id: b.dataset.p });
+    if (b.id === "bLimpiar") { catalogo.q = ""; $("#buscar").value = ""; b.hidden = true; pintarCatalogo(); return; }
+    if (b.dataset.cat) {
+      catalogo.cat = b.dataset.cat;
+      $("#chips").innerHTML = chipsHTML();
+      const c = $("#chips .on");
+      if (c) c.scrollIntoView({ block: "nearest", inline: "center" });
+      pintarCatalogo();
+      v.scrollTop = 0;
+      return;
+    }
+    if (b.id === "bNuevo") return ir("crear", { id: null, cat: catDe(catalogo.cat) ? catalogo.cat : "" });
+    if (b.id === "bInventarMas") return inventarMas(b.dataset.c, b);
+    if (b.dataset.chat) return ir("chat", { id: b.dataset.chat });
+    if (b.dataset.p) ficha(personaje(b.dataset.p));
   };
+}
+function pintarCatalogo() {
+  const c = $("#catalogo");
+  if (!c) return;
+  const q = catalogo.q.trim();
+  if (catalogo.cat === "todos" && !q) {
+    // Inicio, como en las apps de personajes: lo que estás platicando, tus favoritos y una fila por categoría
+    let html = "";
+    const rec = recientes();
+    if (rec.length) html += seccion("Seguí platicando", "", '<div class="fila-h">' + rec.map((x) => tarjetaChat(x.p, x.c)).join("") + "</div>");
+    const favs = personajes().filter((p) => D.favs.includes(p.id));
+    if (favs.length) html += seccion("★ Tus favoritos", "favs", filaH(favs.slice(0, 12)), favs.length);
+    if (D.propios.length) html += seccion("Tuyos", "tuyos", filaH(D.propios.slice(0, 12)), D.propios.length);
+    CATS.forEach((cat) => {
+      const ps = deCategoria(cat.id);
+      if (ps.length) html += seccion(cat.emoji + " " + cat.nombre, cat.id, filaH(ps.slice(0, 10)), ps.length);
+    });
+    c.innerHTML = html + '<button class="crear-ancho" id="bNuevo">+ Crear tu propio personaje</button>';
+    return;
+  }
+  const lista = filtrados();
+  const cat = catDe(catalogo.cat);
+  const cuenta = q ? lista.length + (lista.length === 1 ? " resultado" : " resultados") : cat ? esc(cat.desc) + "." : lista.length + " personajes";
+  c.innerHTML = '<p class="cuenta">' + cuenta + "</p>"
+    + (lista.length ? '<div class="rejilla">' + lista.map((p) => tarjetaP(p)).join("") + "</div>"
+      : '<p class="vacio">' + (q ? "No encontré a nadie con «" + esc(q) + "». Probá con otra palabra." : "Aquí todavía no hay nadie.") + "</p>")
+    + (cat ? '<button class="btn sec full" id="bInventarMas" data-c="' + cat.id + '" style="margin-top:16px">✨ Que la IA invente 4 más de ' + esc(cat.nombre) + "</button>" : "")
+    + '<button class="crear-ancho" id="bNuevo">+ Crear tu propio personaje</button>';
+}
+/* Ficha: conocer al personaje antes de platicar */
+function ficha(p) {
+  if (!p) return;
+  const cat = catDe(p.cat);
+  const conv = D.chats[p.id];
+  const yaHablaron = conv && conv.mensajes.some((m) => m.de === "yo");
+  const fav = D.favs.includes(p.id);
+  const C = hoja(p.nombre, '<div class="ficha"><div class="avatar grande" style="background:' + esc(p.color) + '">' + esc(p.emoji) + "</div>"
+    + '<p class="ficha-lema">' + esc(p.lema) + "</p>"
+    + (cat ? '<span class="chip">' + esc(cat.emoji + " " + cat.nombre) + "</span>" : D.propios.includes(p) ? '<span class="chip">Tuyo</span>' : "") + "</div>"
+    + '<label class="et">Cómo es</label><p class="ficha-p">' + esc(p.como) + "</p>"
+    + '<label class="et">Su historia</label><p class="ficha-p">' + esc(p.historia) + "</p>"
+    + '<label class="et">Así te saluda</label><p class="ficha-p ficha-saludo">«' + esc(p.saludo) + "»</p>"
+    + '<div class="botones" style="margin-top:18px"><button class="btn" data-a="platicar" style="flex:1">' + (yaHablaron ? "Seguir platicando" : "Platicar") + "</button>"
+    + '<button class="btn borde" data-a="fav" aria-pressed="' + fav + '">' + (fav ? "★ Favorito" : "☆ Favorito") + "</button>"
+    + '<button class="btn borde" data-a="oir" aria-label="Escuchar su voz">▶ Voz</button></div>');
+  C.onclick = (e) => {
+    const b = e.target.closest("button[data-a]");
+    if (!b) return;
+    if (b.dataset.a === "platicar") { cerrarHoja(); ir("chat", { id: p.id }); }
+    if (b.dataset.a === "oir") hablar(p.saludo, p, "ficha");
+    if (b.dataset.a === "fav") {
+      D.favs = fav ? D.favs.filter((x) => x !== p.id) : [p.id].concat(D.favs);
+      guardar();
+      aviso(fav ? "Lo quitaste de favoritos" : "★ " + p.nombre + " quedó en tus favoritos");
+      if (ruta.vista === "personajes") { const y = $("#vista").scrollTop; vPersonajes(); $("#vista").scrollTop = y; }
+      ficha(p);
+    }
+  };
+}
+/* La IA inventa personajes nuevos para una categoría; pasan por el mismo filtro y quedan como «Tuyos» */
+function primerEmoji(t) {
+  try {
+    const g = [...new Intl.Segmenter("es", { granularity: "grapheme" }).segment(String(t || "").trim())][0];
+    return g && /\p{Extended_Pictographic}/u.test(g.segment) ? g.segment : "";
+  } catch (e) { return ""; }
+}
+async function inventarMas(catId, b) {
+  const cat = catDe(catId);
+  if (!cat || ocupado) return;
+  ocupado = true;
+  b.disabled = true; b.textContent = "Inventando personajes…";
+  const r = await pedirIA({
+    sistema: REGLAS + "\n\nCreás personajes originales para Fábula. Nunca copiés personajes con dueño (de películas, series, anime, libros o videojuegos) ni usés personas reales famosas. "
+      + 'Respondé SOLO con JSON: {"personajes":[{"nombre":"","emoji":"","lema":"","como":"","historia":"","habla":"","saludo":""}]}. '
+      + "Cada uno con nombre propio y una personalidad distinta. emoji: uno solo, que lo represente. lema: máximo 60 caracteres. como e historia: una o dos oraciones. habla: cómo habla, en una oración. saludo: su primer mensaje, que invite a platicar. En español; los de El Salvador usan el vos.",
+    mensajes: [{ de: "yo", texto: "Inventá 4 personajes nuevos para la categoría «" + cat.nombre + "»: " + cat.desc + (cat.ia ? ", " + cat.ia : "") + ". Que no se llamen como estos: " + deCategoria(catId).map((p) => p.nombre).join(", ") + "." }],
+    temp: 1, max: 2400, json: true, tipo: "crear", quien: "Inventar: " + cat.nombre, filtroPropio: true });
+  ocupado = false;
+  const j = extraerJSON(r.texto);
+  const lista = j && Array.isArray(j.personajes) ? j.personajes : [];
+  const existentes = new Set(personajes().map((p) => sinAcentos(p.nombre)));
+  const nuevos = [];
+  for (const x of lista.slice(0, 6)) {
+    if (!x || typeof x !== "object") continue;
+    const corta = (v, n) => String(v || "").trim().slice(0, n);
+    const f = { nombre: corta(x.nombre, 40), lema: corta(x.lema, 70), como: corta(x.como, 600), historia: corta(x.historia, 800), habla: corta(x.habla, 300), saludo: corta(x.saludo, 300) };
+    if (!f.nombre || !f.como || !f.saludo || existentes.has(sinAcentos(f.nombre)) || PROHIBIDO.test(Object.values(f).join(" "))) continue;
+    existentes.add(sinAcentos(f.nombre));
+    Object.assign(f, {
+      id: "p" + uid(), cat: catId, emoji: primerEmoji(x.emoji) || cat.emoji, color: PALETA[Math.floor(Math.random() * PALETA.length)],
+      tono: Math.round((0.85 + Math.random() * 0.4) * 100) / 100, vel: Math.round((0.92 + Math.random() * 0.16) * 100) / 100,
+      lema: f.lema || f.como.slice(0, 60), historia: f.historia || "(Sin historia todavía.)", habla: f.habla || "Natural y amable.",
+    });
+    nuevos.push(f);
+  }
+  D.propios = nuevos.concat(D.propios);
+  guardar();
+  aviso(nuevos.length ? "✨ " + nuevos.length + (nuevos.length === 1 ? " personaje nuevo" : " personajes nuevos") + " en " + cat.nombre : r.error || "No me salieron bien. Probá otra vez.");
+  if (ruta.vista === "personajes") { vPersonajes(); $("#vista").scrollTop = 0; }
 }
 function conversacion(p) {
   if (!D.chats[p.id]) D.chats[p.id] = { mensajes: [{ de: "ellos", texto: p.saludo, t: Date.now() }], recuerdos: [], resumidos: 1, prov: "", voz: D.aj.vozAuto };
@@ -604,7 +790,7 @@ function menuChat(p, conv) {
 /* =========================================================== crear / editar personaje */
 function vCrear() {
   const p0 = ruta.id ? personaje(ruta.id) : null;
-  const f = Object.assign({ nombre: "", emoji: EMOJIS[0], color: COLORES[0], lema: "", como: "", historia: "", habla: "", saludo: "", tono: 1, vel: 1 }, p0 || {});
+  const f = Object.assign({ nombre: "", emoji: EMOJIS[0], color: COLORES[0], cat: ruta.cat || "", lema: "", como: "", historia: "", habla: "", saludo: "", tono: 1, vel: 1 }, p0 || {});
   cabecera(p0 ? "Editar personaje" : "Crear personaje", "", botonAtras);
   conectarAtras();
   const v = $("#vista");
@@ -613,6 +799,7 @@ function vCrear() {
     + '<label class="et" for="fNombre">Nombre</label><input type="text" id="fNombre" maxlength="40">'
     + '<label class="et">Imagen</label><div class="emojis" id="fEmoji">' + EMOJIS.map((x) => '<button data-e="' + x + '">' + x + "</button>").join("") + "</div>"
     + '<label class="et">Color</label><div class="colores" id="fColor">' + COLORES.map((c) => '<button data-c="' + c + '" style="background:' + c + '" aria-label="Color ' + c + '"></button>').join("") + "</div>"
+    + '<label class="et" for="fCat">Categoría</label><select id="fCat"><option value="">Sin categoría</option>' + CATS.map((c) => '<option value="' + c.id + '">' + esc(c.emoji + " " + c.nombre) + "</option>").join("") + "</select>"
     + '<label class="et" for="fLema">En una línea</label><input type="text" id="fLema" maxlength="70" placeholder="Lo que sale en su tarjeta">'
     + '<label class="et" for="fComo">Cómo es</label><textarea class="campo" id="fComo" maxlength="600" placeholder="Su personalidad, su edad, lo que le gusta"></textarea>'
     + '<label class="et" for="fHistoria">Su historia</label><textarea class="campo" id="fHistoria" maxlength="800" placeholder="De dónde viene, qué le pasó, qué está buscando"></textarea>'
@@ -624,11 +811,11 @@ function vCrear() {
     + '<div class="botones" style="margin-top:22px"><button class="btn full" id="bGuardar">' + (p0 ? "Guardar cambios" : "Crear personaje") + "</button></div>";
   const poner = () => {
     $("#fNombre").value = f.nombre; $("#fLema").value = f.lema; $("#fComo").value = f.como; $("#fHistoria").value = f.historia; $("#fHabla").value = f.habla; $("#fSaludo").value = f.saludo;
-    $("#fTono").value = f.tono; $("#fVel").value = f.vel; $("#tTono").textContent = Number(f.tono).toFixed(2); $("#tVel").textContent = Number(f.vel).toFixed(2);
+    $("#fCat").value = f.cat || ""; $("#fTono").value = f.tono; $("#fVel").value = f.vel; $("#tTono").textContent = Number(f.tono).toFixed(2); $("#tVel").textContent = Number(f.vel).toFixed(2);
     document.querySelectorAll("#fEmoji button").forEach((b) => b.classList.toggle("on", b.dataset.e === f.emoji));
     document.querySelectorAll("#fColor button").forEach((b) => b.classList.toggle("on", b.dataset.c === f.color));
   };
-  const leer = () => { f.nombre = $("#fNombre").value.trim(); f.lema = $("#fLema").value.trim(); f.como = $("#fComo").value.trim(); f.historia = $("#fHistoria").value.trim(); f.habla = $("#fHabla").value.trim(); f.saludo = $("#fSaludo").value.trim(); f.tono = +$("#fTono").value; f.vel = +$("#fVel").value; };
+  const leer = () => { f.cat = $("#fCat").value; f.nombre = $("#fNombre").value.trim(); f.lema = $("#fLema").value.trim(); f.como = $("#fComo").value.trim(); f.historia = $("#fHistoria").value.trim(); f.habla = $("#fHabla").value.trim(); f.saludo = $("#fSaludo").value.trim(); f.tono = +$("#fTono").value; f.vel = +$("#fVel").value; };
   poner();
   v.onclick = async (e) => {
     const b = e.target.closest("button");
@@ -791,6 +978,12 @@ async function turno(h, texto) {
 }
 
 /* =========================================================== laboratorio */
+function opcionesPersonajes() {
+  const op = (p) => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + "</option>";
+  const grupos = D.propios.filter((p) => !catDe(p.cat)).length ? ['<optgroup label="Tuyos">' + D.propios.filter((p) => !catDe(p.cat)).map(op).join("") + "</optgroup>"] : [];
+  CATS.forEach((c) => grupos.push('<optgroup label="' + esc(c.nombre) + '">' + deCategoria(c.id).map(op).join("") + "</optgroup>"));
+  return grupos.join("");
+}
 function vLab() {
   cabecera("Laboratorio", "Mirá cómo funciona por dentro");
   const ps = personajes();
@@ -800,7 +993,7 @@ function vLab() {
     + '<div class="panel"><div class="interruptor"><span><b>Botón 🔬 en cada mensaje</b><br><small style="color:var(--tenue)">Para ver qué se mandó y qué volvió</small></span><input type="checkbox" id="lMostrar"' + (D.aj.lab ? " checked" : "") + "></div>"
     + '<div class="botones"><button class="btn sec" id="lUltimo"' + (D.registro.length ? "" : " disabled") + ">Radiografía del último mensaje</button></div></div>"
     + '<div class="panel"><h3>1. El personaje es un texto</h3><p>Antes de tu mensaje, la IA recibe estas instrucciones. Las reglas de todo público van primero y no se pueden cambiar.</p>'
-    + '<select id="lPersonaje" style="margin-top:10px">' + ps.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + "</option>").join("") + "</select>"
+    + '<select id="lPersonaje" style="margin-top:10px">' + opcionesPersonajes() + "</select>"
     + '<pre class="codigo" id="lSistema"></pre><p style="margin-top:8px"><span class="candado">🔒 Fijo:</span> las reglas del principio.</p></div>'
     + '<div class="panel"><h3>2. La IA no recuerda sola</h3><p>Cada vez se le mandan los últimos mensajes de la conversación. Más mensajes: recuerda más, pero cuesta más y tarda más.</p>'
     + '<label class="et">Mensajes que se mandan: <b id="lCtxT">' + D.aj.contexto + '</b></label><input type="range" id="lCtx" min="4" max="40" step="2" value="' + D.aj.contexto + '"></div>'
@@ -813,7 +1006,7 @@ function vLab() {
     + '<div class="panel"><h3>6. Tokens y costo</h3><p>La IA lee y escribe en «tokens» (pedacitos de palabra). Gemini con clave gratis no cobra; Claude cobra por token.</p>'
     + '<div class="metricas"><div><small>Llamadas este mes</small><b>' + g.llamadas + '</b></div><div><small>Con Gemini</small><b>' + g.gemini + '</b></div><div><small>Gastado en Claude</small><b>$' + (g.claude || 0).toFixed(4) + "</b></div></div></div>"
     + '<div class="panel"><h3>7. Comparar Gemini y Claude</h3><p>El mismo mensaje a las dos IA, al mismo tiempo.</p>'
-    + '<select id="cPersonaje" style="margin-top:10px"><option value="">Sin personaje</option>' + ps.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + "</option>").join("") + "</select>"
+    + '<select id="cPersonaje" style="margin-top:10px"><option value="">Sin personaje</option>' + opcionesPersonajes() + "</select>"
     + '<textarea class="campo" id="cTexto" placeholder="Ej.: Contame un chiste de garrobos" style="margin-top:8px"></textarea><div class="botones"><button class="btn" id="cOk">Comparar</button></div><div class="dos" id="cRes" style="margin-top:10px"></div></div>'
     + '<div class="panel"><h3>Registro</h3><p>Las últimas llamadas a la IA.</p><div class="registro" id="lReg"></div></div>';
   const sistemaDe = () => { const p = personaje($("#lPersonaje").value); $("#lSistema").textContent = sistemaPersonaje(p, D.chats[p.id] || { recuerdos: [] }); };

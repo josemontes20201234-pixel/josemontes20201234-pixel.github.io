@@ -57,7 +57,12 @@ FALSO = r"""
       const n = +(sis.match(/Vamos en el turno (\d+)/) || [0, 1])[1];
       t = JSON.stringify({ narracion: "El viento trae olor a azufre. Algo brilla entre las piedras (capítulo " + n + ").", opciones: n >= 3 ? [] : ["Subir por el sendero", "Buscar refugio", "Leer el mapa"], fin: n >= 3 });
       if (!g) t = "```json\n" + t + "\n```";
-    } else if (sis.includes("Creás personajes")) t = JSON.stringify({ nombre: "Don Chamba", lema: "Taxista que fue mago de circo", como: "Alegre y bromista.", historia: "Manejó taxi en Apopa veinte años.", habla: "Con dichos.", saludo: "¡Qué onda! ¿A dónde lo llevo?" });
+    } else if (u.includes("Inventá 4 personajes")) t = JSON.stringify({ personajes: [
+      { nombre: "Rita Brisa", emoji: "🌊", lema: "Guía de cuevas submarinas", como: "Valiente y calmada.", historia: "Explora cuevas bajo el mar.", habla: "Tranquila.", saludo: "¿Bajamos a la cueva?" },
+      { nombre: "Tomasito Nube", emoji: "☁️ nube", lema: "Piloto de dirigible", como: "Soñador.", historia: "Vuela en dirigible.", habla: "Alegre.", saludo: "¡Arriba!" },
+      { nombre: "El Cipitío", emoji: "👦🏽", lema: "Repetido", como: "x", historia: "x", habla: "x", saludo: "Hola" },
+      { nombre: "Malo", emoji: "😈", lema: "Personaje sexy", como: "x", historia: "x", habla: "x", saludo: "Hola" } ] });
+    else if (sis.includes("Creás personajes")) t = JSON.stringify({ nombre: "Don Chamba", lema: "Taxista que fue mago de circo", como: "Alegre y bromista.", historia: "Manejó taxi en Apopa veinte años.", habla: "Con dichos.", saludo: "¡Qué onda! ¿A dónde lo llevo?" });
     else if (u.includes("FORZARMALO")) t = "Esto trae contenido sexual que no debería verse.";
     else t = "¡Púchica! Vos dijiste: " + u.slice(0, 40) + " 😄";
     return g
@@ -141,7 +146,7 @@ def principal(pg):
         print("Modelos de Claude:", ev("() => D.modelos.claude"))
         print("Saludo:", pg.inner_text("#hojaC p"))
         cerrar()
-        tab("personajes"); pg.click("[data-p=kiro]")
+        tab("personajes"); pg.locator("[data-p=kiro]").first.click(); pg.click("#hojaC [data-a=platicar]")
         enviar("Hola Kiro, ¿qué es lo más raro de los humanos?", 90000)
         r = ev("() => D.registro[0]")
         print("Kiro:", pg.locator(".msj.ellos").last.inner_text().split("\n▶")[0])
@@ -165,6 +170,13 @@ def principal(pg):
         print("Narrador (2):", pg.locator(".pagina").last.inner_text().split("\n")[0][:400])
         ok(pg.locator(".opcion").count() >= 1 or pg.locator(".fin").count() == 1, "La historia sigue después de escoger")
         shot("real-historia")
+        tab("personajes"); pg.click(".chip-cat[data-cat=misterio]")
+        ev("() => { document.querySelector('#toast').textContent = ''; }")
+        pg.click("#bInventarMas")
+        pg.wait_for_function("() => document.querySelector('#toast').textContent.length > 0", timeout=90000)
+        print("Aviso:", pg.inner_text("#toast"))
+        for linea in ev("() => D.propios.map(p => p.emoji + ' ' + p.nombre + ': ' + p.lema)"): print("  ✨", linea)
+        ok(ev("() => D.propios.length") >= 2 and ev("() => D.propios.every(p => p.cat === 'misterio')"), "Claude inventa personajes nuevos para Misterio")
         g = ev("() => D.gasto[new Date().toISOString().slice(0, 7)]")
         print("Gasto de la prueba: $%.5f en %d llamadas a Claude" % (g["claude"], g["claudeLlamadas"]))
         ok(not errores, "Sin errores en la consola" + ("" if not errores else ": " + " | ".join(errores[:3])))
@@ -191,7 +203,33 @@ def principal(pg):
 
     # 2) Chat con memoria
     tab("personajes"); shot("04-personajes")
-    pg.click("[data-p=chepa]")
+    total = ev("() => BASE.length")
+    ok(total >= 100, "El catálogo trae %d personajes" % total)
+    ok(ev("() => new Set(BASE.map(p => p.id)).size === BASE.length && BASE.every(p => catDe(p.cat) && p.nombre && p.saludo && p.emoji && p.lema)"), "Cada personaje tiene id único, categoría y datos completos")
+    ok(ev("() => BASE.filter(p => PROHIBIDO.test(JSON.stringify(p))).length") == 0, "Ningún personaje choca con el filtro de todo público")
+    ok(pg.locator(".seccion").count() == ev("() => CATS.length"), "En el inicio sale una fila por categoría")
+    pg.click(".chip-cat[data-cat=mundo]")
+    ok(pg.locator(".rejilla .tarjeta").count() == ev("() => BASE.filter(p => p.cat === 'mundo').length"), "La categoría Otros países muestra a todos los suyos")
+    shot("04b-categoria")
+    pg.fill("#buscar", "japon")
+    ok(pg.locator(".rejilla .tarjeta").count() == 1 and pg.locator(".rejilla [data-p=haruto]").count() == 1, "Buscar «japon» en Otros países encuentra a Haruto")
+    pg.click(".chip-cat[data-cat=todos]")
+    pg.fill("#buscar", "cipitio")
+    ok(pg.locator(".rejilla [data-p=cipitio]").count() == 1, "El buscador no se fija en tildes (cipitio → El Cipitío)")
+    pg.fill("#buscar", "profe ingles")
+    ok(pg.locator(".rejilla [data-p=sunny]").count() == 1, "Busca con varias palabras (profe ingles → Miss Sunny)")
+    pg.fill("#buscar", "zzzzz")
+    ok("No encontré" in pg.inner_text("#catalogo"), "Si no hay resultados, lo dice")
+    pg.click("#bLimpiar")
+    ok(pg.locator(".seccion").count() >= 8 and pg.input_value("#buscar") == "", "Borrar la búsqueda vuelve al inicio")
+    pg.locator("[data-p=chepa]").first.click()
+    ok("Doña Chepa" in pg.inner_text("#hojaT") and "Cómo es" in pg.inner_text("#hojaC"), "Tocar un personaje abre su ficha")
+    shot("04c-ficha")
+    pg.click("#hojaC [data-a=fav]")
+    ok(ev("() => D.favs[0]") == "chepa" and pg.locator(".chip-cat[data-cat=favs]").count() == 1, "Favorito: aparece la categoría ★ Favoritos")
+    pg.click("#hojaC [data-a=oir]")
+    ok(ev("() => window.__voces[window.__voces.length - 1].texto").startswith("¡Ay, cipote!"), "En la ficha se escucha su voz")
+    pg.click("#hojaC [data-a=platicar]")
     ok(pg.inner_text("#cab h1") == "Doña Chepa" and "fogón" in pg.inner_text(".msj.ellos"), "Abre el chat con el saludo de Doña Chepa")
     enviar("Hola, me llamo Jose")
     ok("Púchica" in pg.locator(".msj.ellos").last.inner_text(), "Responde en el chat")
@@ -232,7 +270,10 @@ def principal(pg):
     pg.click("[data-clave=claude]"); pg.fill("#kClave", "PRUEBA_claude_0123456789abcdefXYZ"); pg.click("#kOk")
     pg.wait_for_selector("#hojaT:has-text('Claude funciona')", timeout=5000)
     ok(ev("() => D.modelos.claude.join()") == "claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5", "Claude: solo modelos con precio conocido, Haiku primero")
-    cerrar(); tab("personajes"); pg.click("[data-p=chepa]")
+    cerrar(); tab("personajes")
+    ok(pg.locator(".tarjeta-chat[data-chat=chepa]").count() == 1, "En el inicio sale «Seguí platicando» con Doña Chepa")
+    shot("04e-seguir")
+    pg.click("[data-chat=chepa]")
     enviar("Hola Claude, ¿qué tal?")
     b = ultimo_chat()["b"]; roles = [m["role"] for m in b["messages"]]
     ok(b["model"] == "claude-haiku-5-5" and "temperature" not in b and b["system"].startswith("Fábula es una app"), "Formato de Claude: modelo, sin temperatura (5.5 no la acepta) y reglas")
@@ -241,7 +282,7 @@ def principal(pg):
     tab("ajustes"); pg.select_option("#aTope", "0.5")
     ok(ev("() => D.aj.tope") == 0.5, "Se puede cambiar el tope de Claude")
     ev("() => { D.gasto[new Date().toISOString().slice(0, 7)].claude = 0.6; }")
-    tab("personajes"); pg.click("[data-p=chepa]"); n = pedidos(); enviar("¿Seguís ahí?")
+    tab("personajes"); pg.click("[data-chat=chepa]"); n = pedidos(); enviar("¿Seguís ahí?")
     ok("tope" in pg.locator(".msj.error").last.inner_text() and pedidos() == n, "Al llegar al tope, ya no llama a Claude")
     ev("() => { D.gasto[new Date().toISOString().slice(0, 7)].claude = 0; }")
 
@@ -253,10 +294,21 @@ def principal(pg):
     pg.wait_for_function("() => document.querySelector('#fNombre').value === 'Don Chamba'", timeout=5000)
     ok(True, "La IA llena el personaje desde una idea")
     shot("07-crear")
+    pg.select_option("#fCat", "platicar")
     pg.click("#bGuardar")
     ok(pg.inner_text("#cab h1") == "Don Chamba" and ev("() => D.propios.length") == 1, "El personaje nuevo queda guardado y abre su chat")
     ok(ev("() => window.atras()") and ev("() => ruta.vista") == "personajes", "Atrás desde el chat vuelve a Personajes")
     ok(ev("() => window.atras()") is False, "En el inicio, Atrás deja salir de la app")
+    ok(ev("() => D.propios[0].cat") == "platicar" and pg.locator(".chip-cat[data-cat=tuyos]").count() == 1, "El personaje creado queda en su categoría y en «Tuyos»")
+    pg.click(".chip-cat[data-cat=aventura]")
+    antes = pg.locator(".rejilla .tarjeta").count()
+    pg.click("#bInventarMas")
+    pg.wait_for_function("() => /personajes nuevos/.test(document.querySelector('#toast').textContent)", timeout=5000)
+    ok(pg.locator(".rejilla .tarjeta").count() == antes + 2, "La IA inventa personajes nuevos (descarta el repetido y el de adultos)")
+    nuevo = ev("() => D.propios.find(p => p.nombre === 'Tomasito Nube')")
+    ok(bool(nuevo) and nuevo["cat"] == "aventura" and nuevo["emoji"] == "☁️", "Los inventados quedan en su categoría y con un solo emoji")
+    ok(ev("() => D.registro[0].respuesta") == "(oculto por el filtro de Fábula)" and not ev("() => D.propios.some(p => /sexy/i.test(p.lema))"), "El personaje de adultos se descarta y el laboratorio no muestra su texto")
+    shot("04d-inventados")
 
     # 5) Historias
     tab("historias"); shot("08-historias")
@@ -292,7 +344,7 @@ def principal(pg):
     pg.wait_for_function("() => document.querySelectorAll('#cRes .panel').length === 2", timeout=5000)
     ok("Gratis" in pg.inner_text("#cRes") and "$0.00" in pg.inner_text("#cRes"), "Comparar: Gemini gratis y Claude con costo")
     shot("14-comparar")
-    tab("personajes"); pg.click("[data-p=chepa]")
+    tab("personajes"); pg.click("[data-chat=chepa]")
     ok(pg.locator("[data-rx]").count() > 0, "En el chat sale el botón 🔬")
     pg.locator("[data-rx]").last.click()
     ok("Por dentro" in pg.inner_text("#hojaT"), "El 🔬 de un mensaje abre su radiografía")
@@ -302,9 +354,9 @@ def principal(pg):
     # 7) Volver a abrir la app: todo sigue ahí
     pg.reload(); pg.wait_for_timeout(400)
     ok(not ev("() => document.body.classList.contains('hoja')"), "Con clave guardada no vuelve a salir la bienvenida")
-    ok(ev("() => D.propios.length") == 1 and ev("() => D.chats.chepa.recuerdos.length") == 2, "Los personajes y recuerdos sobreviven al reabrir")
+    ok(ev("() => D.propios.length") == 3 and ev("() => D.chats.chepa.recuerdos.length") == 2 and ev("() => D.favs.join()") == "chepa", "Personajes, favoritos y recuerdos sobreviven al reabrir")
     tab("ajustes"); pg.click("#aBorrarChats")
-    ok(ev("() => Object.keys(D.chats).length") == 0 and ev("() => D.propios.length") == 1, "Borrar conversaciones deja tus personajes")
+    ok(ev("() => Object.keys(D.chats).length") == 0 and ev("() => D.propios.length") == 3, "Borrar conversaciones deja tus personajes")
     ok(not errores, "Sin errores en la consola" + ("" if not errores else ": " + " | ".join(errores[:3])))
 
 def diagnostico(pg):
