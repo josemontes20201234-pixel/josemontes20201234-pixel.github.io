@@ -8,7 +8,6 @@ export default {
     const prompt = String(b.prompt || "").slice(0, 2000);
     if (!prompt) return new Response("prompt", { status: 400 });
     const entrada = { prompt, steps: Math.min(8, Math.max(1, Number(b.steps) || 4)) };
-    if (Number.isInteger(b.seed)) entrada.seed = b.seed;
     try {
       const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", entrada);
       const bin = Uint8Array.from(atob(r.image), (c) => c.charCodeAt(0));

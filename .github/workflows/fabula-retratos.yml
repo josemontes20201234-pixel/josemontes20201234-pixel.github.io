@@ -9,13 +9,9 @@ on:
         required: false
         default: ""
       rehacer:
-        description: "Volver a hacerlos aunque ya existan"
+        description: "Volver a hacerlos aunque ya existan (sale otra foto)"
         type: boolean
         default: false
-      semilla:
-        description: "Número para que salgan distintos (opcional)"
-        required: false
-        default: ""
       compilar:
         description: "Al terminar, compilar el APK con los retratos nuevos"
         type: boolean
@@ -58,7 +54,6 @@ jobs:
         env:
           SOLO: ${{ inputs.solo }}
           REHACER: ${{ inputs.rehacer }}
-          SEMILLA: ${{ inputs.semilla }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_CUENTA: bcefe39d21eb6d4d1db006a3f7db17a9
         run: python .github/scripts/fabula-retratos.py

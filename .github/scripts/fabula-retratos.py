@@ -1,10 +1,10 @@
 # Hace los retratos de Fábula con FLUX.1 [schnell] (Workers AI, cuota gratis diaria de Cloudflare):
 # por el trabajador temporal «fabula-retratos» o, si Cloudflare no deja llegar a él, por la API de Workers AI.
 # Entradas por entorno: CLAVE (clave de un solo uso del trabajador), SOLO (ids separados por coma),
-# REHACER ("true" para volver a hacer los que ya existen), SEMILLA (número para variar), CF_TOKEN y CF_CUENTA (plan B).
+# REHACER ("true" para volver a hacer los que ya existen: cada vez sale una foto distinta), CF_TOKEN y CF_CUENTA (plan B).
 # Guarda WebP de 448×448 en fabula/app/src/main/assets/retratos/ y el índice retratos.js. Nunca imprime claves.
 #   python fabula-retratos.py --indice   -> solo rehace el índice con las fotos que ya hay
-import base64, concurrent.futures as cf, hashlib, io, json, os, subprocess, sys, time, urllib.request, urllib.error
+import base64, concurrent.futures as cf, io, json, os, subprocess, sys, time, urllib.request, urllib.error
 from pathlib import Path
 from PIL import Image
 
@@ -22,7 +22,6 @@ MODELO = "@cf/black-forest-labs/flux-1-schnell"
 CLAVE = "" if SOLO_INDICE else os.environ["CLAVE"]
 SOLO = [x.strip() for x in os.environ.get("SOLO", "").split(",") if x.strip()]
 REHACER = os.environ.get("REHACER", "").lower() == "true"
-SEMILLA = int(os.environ.get("SEMILLA") or 0)
 
 desc = json.loads((RAIZ / "fabula/retratos/descripciones.json").read_text())
 estilo = desc.pop("_estilo")
@@ -76,7 +75,7 @@ if not SOLO_INDICE:
         print("El trabajador no está disponible (" + motivo + "); pruebo la API de Workers AI", flush=True)
         if CF_TOKEN and CF_CUENTA:
             try:
-                prueba = por_api({"prompt": "a red apple on a wooden table, photo", "steps": 1, "seed": 1})
+                prueba = por_api({"prompt": "a red apple on a wooden table, photo", "steps": 1})
                 Image.open(io.BytesIO(prueba)).verify()
                 pedir = por_api; print("Usando la API de Workers AI", flush=True)
             except urllib.error.HTTPError as e:
@@ -85,12 +84,11 @@ if not SOLO_INDICE:
                 print("La API tampoco: %s" % str(e)[:200], flush=True)
         if not pedir: sys.exit("No hay cómo hacer los retratos (ni trabajador ni API)")
 
-agotado = False   # se acabó la cuota gratis del día o Cloudflare bloqueó: no seguir intentando
+agotado = False   # cuota del día agotada, bloqueo de Cloudflare o pedido inválido: no seguir intentando
 def hacer(pid):
     global agotado
     if agotado: return pid, "saltado"
-    semilla = int(hashlib.sha256(pid.encode()).hexdigest()[:7], 16) + SEMILLA
-    cuerpo = {"prompt": desc[pid] + ". " + estilo, "steps": 4, "seed": semilla}
+    cuerpo = {"prompt": desc[pid] + ". " + estilo, "steps": 4}   # FLUX schnell en Workers AI solo acepta prompt y steps
     err = ""
     for intento in range(3):
         try:
@@ -103,7 +101,7 @@ def hacer(pid):
             return pid, "listo"
         except urllib.error.HTTPError as e:
             txt = leer_error(e)
-            if e.code == 429 or any(x in txt.lower() for x in ("neuron", "allocation", "daily", "error code: 10")):
+            if e.code == 429 or any(x in txt.lower() for x in ("neuron", "allocation", "daily", "error code: 10", "5006", "not allowed")):
                 agotado = True
                 return pid, "detenido: %s %s" % (e.code, txt)
             err = f"{e.code} {txt}"
