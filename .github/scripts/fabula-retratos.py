@@ -90,7 +90,7 @@ def hacer(pid):
     if agotado: return pid, "saltado"
     cuerpo = {"prompt": desc[pid] + ". " + estilo, "steps": 4}   # FLUX schnell en Workers AI solo acepta prompt y steps
     err = ""
-    for intento in range(3):
+    for intento in range(4):
         try:
             datos = pedir(cuerpo)
             im = Image.open(io.BytesIO(datos)).convert("RGB")
@@ -101,13 +101,13 @@ def hacer(pid):
             return pid, "listo"
         except urllib.error.HTTPError as e:
             txt = leer_error(e)
-            if e.code == 429 or any(x in txt.lower() for x in ("neuron", "allocation", "daily", "error code: 10", "5006", "not allowed")):
+            if e.code == 429 or any(x in txt.lower() for x in ("neuron", "allocation", "daily", "error code: 1010", "5006", "not allowed")):
                 agotado = True
                 return pid, "detenido: %s %s" % (e.code, txt)
-            err = f"{e.code} {txt}"
+            err = f"{e.code} {txt}"   # p. ej. 404 «error code: 1042» mientras el trabajador nuevo llega a todos los servidores: se reintenta
         except Exception as e:
             err = str(e)[:200]
-        time.sleep(2 * (intento + 1))
+        time.sleep(4 * (intento + 1))
     return pid, "falló: " + err
 
 hechos, fallas = [], []
