@@ -372,8 +372,9 @@ def diagnostico(pg):
         print("  (sin diagnóstico: %s)" % str(e)[:200])
 
 with sync_playwright() as p:
-    chrome = "/usr/bin/google-chrome"
-    nav = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) and not os.environ.get("CI") else p.chromium.launch()
+    # Usa el Chrome que ya trae la máquina (aquí y en GitHub); si no hay, el Chromium de Playwright
+    chrome = next((c for c in ("/usr/bin/google-chrome", "/usr/bin/google-chrome-stable") if os.path.exists(c)), None)
+    nav = p.chromium.launch(executable_path=chrome) if chrome else p.chromium.launch()
     ctx = nav.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale="es-SV")
     claves = {"claude": "PRUEBA_real_placeholder_claude_x"} if REAL else {}
     ctx.add_init_script(FALSO % ("real" if REAL else "simulado", json.dumps(claves)))

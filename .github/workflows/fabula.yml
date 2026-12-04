@@ -9,15 +9,18 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Probar las pantallas antes de compilar
+        timeout-minutes: 8
         run: |
           pip install -q playwright
-          python -m playwright install --with-deps chromium > /dev/null
+          # El runner ya trae Google Chrome; solo si faltara se descarga Chromium
+          command -v google-chrome >/dev/null || python -m playwright install --with-deps chromium > /dev/null
           python .github/scripts/fabula-prueba.py
       - uses: actions/setup-java@v4
         with:
