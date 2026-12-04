@@ -2,13 +2,22 @@
 #   python fabula-prueba.py            -> IA simulada: revisa todas las pantallas, errores, filtro y límites
 #   python fabula-prueba.py --real     -> IA de verdad con la clave del entorno (CLAUDE_KEY y, si hay, GEMINI_KEY)
 # Nunca imprime claves. Guarda capturas en ./capturas-fabula
-import json, os, sys, urllib.request, urllib.error
+import functools, http.server, json, os, sys, threading, urllib.request, urllib.error
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 REAL = "--real" in sys.argv
 RAIZ = Path(__file__).resolve().parents[2]
-URL = (RAIZ / "fabula/app/src/main/assets/index.html").as_uri()
+# Se sirve por http://127.0.0.1 y no como file://: en Chrome sin pantalla, el almacenamiento de file:// a veces se pierde al recargar
+class Callado(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path.startswith("/favicon.ico"):  # el navegador lo pide solo; en el teléfono no existe
+            self.send_response(204); self.end_headers(); return
+        super().do_GET()
+SRV = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Callado, directory=str(RAIZ / "fabula/app/src/main/assets")))
+threading.Thread(target=SRV.serve_forever, daemon=True).start()
+URL = "http://127.0.0.1:%d/index.html" % SRV.server_address[1]
 CAP = Path("capturas-fabula"); CAP.mkdir(exist_ok=True)
 fallas = []
 
@@ -19,9 +28,9 @@ def ok(cond, msg):
 FALSO = r"""
 (() => {
   const MODO = "%s";
-  // Como SharedPreferences: las claves sobreviven a recargar la página (aquí en sessionStorage, solo para la prueba)
-  const claves = Object.assign(%s, JSON.parse(sessionStorage.getItem("__clavesFalsas") || "{}"));
-  const guardarFalsas = () => sessionStorage.setItem("__clavesFalsas", JSON.stringify(claves));
+  // Como SharedPreferences: las claves sobreviven a recargar la página (aquí en localStorage aparte, solo para la prueba)
+  const claves = Object.assign(%s, JSON.parse(localStorage.getItem("__clavesFalsas") || "{}"));
+  const guardarFalsas = () => localStorage.setItem("__clavesFalsas", JSON.stringify(claves));
   window.__pedidos = []; window.__voces = []; window.__abiertos = [];
   // Las mismas rutas que permite MainActivity.java
   const RG = /^models(\?pageSize=\d{1,4})?$|^models\/[a-z0-9.\-]{3,80}:generateContent$/;
