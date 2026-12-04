@@ -1,0 +1,311 @@
+# Prueba Fábula en un navegador con un «teléfono falso» (window.Android).
+#   python fabula-prueba.py            -> IA simulada: revisa todas las pantallas, errores, filtro y límites
+#   python fabula-prueba.py --real     -> IA de verdad con la clave del entorno (CLAUDE_KEY y, si hay, GEMINI_KEY)
+# Nunca imprime claves. Guarda capturas en ./capturas-fabula
+import json, os, sys, urllib.request, urllib.error
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+REAL = "--real" in sys.argv
+RAIZ = Path(__file__).resolve().parents[2]
+URL = (RAIZ / "fabula/app/src/main/assets/index.html").as_uri()
+CAP = Path("capturas-fabula"); CAP.mkdir(exist_ok=True)
+fallas = []
+
+def ok(cond, msg):
+    print(("✓ " if cond else "✗ ") + msg, flush=True)
+    if not cond: fallas.append(msg)
+
+FALSO = r"""
+(() => {
+  const MODO = "%s";
+  // Como SharedPreferences: las claves sobreviven a recargar la página (aquí en sessionStorage, solo para la prueba)
+  const claves = Object.assign(%s, JSON.parse(sessionStorage.getItem("__clavesFalsas") || "{}"));
+  const guardarFalsas = () => sessionStorage.setItem("__clavesFalsas", JSON.stringify(claves));
+  window.__pedidos = []; window.__voces = []; window.__abiertos = [];
+  // Las mismas rutas que permite MainActivity.java
+  const RG = /^models(\?pageSize=\d{1,4})?$|^models\/[a-z0-9.\-]{3,80}:generateContent$/;
+  const RC = /^messages$|^models(\?limit=\d{1,4})?$/;
+  const MG = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.8-pro-preview", "gemini-3.6-flash-image", "text-embedding-005"];
+  const MC = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-3-haiku-20240307"];
+  function simular(prov, ruta, b) {
+    if (!b) return prov === "gemini"
+      ? [200, { models: MG.map((m) => ({ name: "models/" + m, supportedGenerationMethods: m.includes("embedding") ? ["embedContent"] : ["generateContent"] })) }]
+      : [200, { data: MC.map((id) => ({ id, type: "model" })) }];
+    const g = prov === "gemini";
+    const modelo = g ? ruta.match(/models\/(.+):generateContent/)[1] : b.model;
+    const sis = g ? b.systemInstruction.parts[0].text : b.system;
+    // solo lo último que dijo la persona (Fábula junta mensajes seguidos de la persona en uno)
+    const u = (g ? b.contents[b.contents.length - 1].parts[0].text : b.messages[b.messages.length - 1].content).split("\n\n").pop();
+    if (u.includes("FORZAR429") && modelo === "gemini-3.8-flash") return [429, { error: { code: 429, message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 10", status: "RESOURCE_EXHAUSTED" } }];
+    if (u.includes("FORZARCERO") && modelo === "gemini-3.8-flash") return [429, { error: { code: 429, message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3.8-flash", status: "RESOURCE_EXHAUSTED" } }];
+    if (u.includes("FORZAR400THINK") && b.generationConfig && b.generationConfig.thinkingConfig) return [400, { error: { code: 400, message: "Thinking level is not supported for this model.", status: "INVALID_ARGUMENT" } }];
+    if (u.includes("FORZARSAFETY") && g) return [200, { candidates: [{ finishReason: "SAFETY" }], usageMetadata: { promptTokenCount: 500 } }];
+    let t;
+    if (sis.includes("Sos la memoria")) t = JSON.stringify({ recuerdos: ["Se llama Jose", "Es barbero en Apopa"] });
+    else if (sis.includes("Sos el narrador")) {
+      const n = +(sis.match(/Vamos en el turno (\d+)/) || [0, 1])[1];
+      t = JSON.stringify({ narracion: "El viento trae olor a azufre. Algo brilla entre las piedras (capítulo " + n + ").", opciones: n >= 3 ? [] : ["Subir por el sendero", "Buscar refugio", "Leer el mapa"], fin: n >= 3 });
+      if (!g) t = "```json\n" + t + "\n```";
+    } else if (sis.includes("Creás personajes")) t = JSON.stringify({ nombre: "Don Chamba", lema: "Taxista que fue mago de circo", como: "Alegre y bromista.", historia: "Manejó taxi en Apopa veinte años.", habla: "Con dichos.", saludo: "¡Qué onda! ¿A dónde lo llevo?" });
+    else if (u.includes("FORZARMALO")) t = "Esto trae contenido sexual que no debería verse.";
+    else t = "¡Púchica! Vos dijiste: " + u.slice(0, 40) + " 😄";
+    return g
+      ? [200, { candidates: [{ content: { role: "model", parts: [{ text: t }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 812, candidatesTokenCount: 64, thoughtsTokenCount: b.generationConfig.thinkingConfig ? 12 : 140 } }]
+      : [200, { id: "msg_prueba", type: "message", role: "assistant", model: modelo, content: [{ type: "text", text: t }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 70 } }];
+  }
+  window.Android = {
+    version: () => "1.0.prueba",
+    guardarClave: (p, c) => { if ((p === "gemini" || p === "claude") && /^[A-Za-z0-9_\-]{20,300}$/.test(c)) { claves[p] = c; guardarFalsas(); } },
+    claveInfo: (p) => (claves[p] ? "…" + claves[p].slice(-4) : ""),
+    borrarClave: (p) => { delete claves[p]; guardarFalsas(); },
+    ia: (id, prov, ruta, cuerpo) => {
+      const b = cuerpo ? JSON.parse(cuerpo) : null;
+      window.__pedidos.push({ prov, ruta, b });
+      const fin = (e, t) => setTimeout(() => window.__ia(id, e, t), MODO === "real" ? 0 : 60);
+      if (!(prov === "gemini" ? RG : RC).test(ruta)) return fin(0, '{"error":{"message":"Ruta no permitida"}}');
+      if (!claves[prov]) return fin(-1, '{"error":{"message":"Falta la clave"}}');
+      if (MODO === "real") { window.__puenteReal(prov, ruta, cuerpo || "").then((r) => fin(r[0], r[1])); return; }
+      const [e, j] = simular(prov, ruta, b);
+      fin(e, JSON.stringify(j));
+    },
+    vozLista: () => true,
+    hablar: (id, texto, tono, vel) => { window.__voces.push({ id, texto, tono, vel }); setTimeout(() => window.__voz && window.__voz("fin", id), 80); },
+    callar: () => {},
+    abrir: (u) => window.__abiertos.push(u),
+    copiar: () => {},
+  };
+})();
+"""
+
+def puente_real(prov, ruta, cuerpo):
+    if prov == "claude": base, clave = "https://api.anthropic.com/v1/", os.environ.get("CLAUDE_KEY", "")
+    else: base, clave = "https://generativelanguage.googleapis.com/v1beta/", os.environ.get("GEMINI_KEY", "")
+    if not clave: return [-1, '{"error":{"message":"Falta la clave"}}']
+    req = urllib.request.Request(base + ruta, data=cuerpo.encode() if cuerpo else None, method="POST" if cuerpo else "GET")
+    req.add_header("Accept", "application/json")
+    if prov == "gemini": req.add_header("x-goog-api-key", clave)
+    else: req.add_header("x-api-key", clave); req.add_header("anthropic-version", "2023-06-01")
+    if cuerpo: req.add_header("Content-Type", "application/json; charset=utf-8")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r: return [r.status, r.read().decode()]
+    except urllib.error.HTTPError as e: return [e.code, e.read().decode()]
+    except Exception as e: return [0, json.dumps({"error": {"message": str(e)[:200]}})]
+
+def principal(pg):
+    errores = []
+    pg.on("pageerror", lambda e: errores.append(str(e)[:300]))
+    pg.on("console", lambda m: errores.append(m.text[:300]) if m.type == "error" else None)
+    pg.on("dialog", lambda d: d.accept())
+    ev = pg.evaluate
+    def shot(n):
+        pg.wait_for_timeout(350)  # deja terminar la animación de la hoja
+        pg.screenshot(path=str(CAP / (n + ".png")))
+    def tab(n):
+        # dentro de un chat o una historia no hay pestañas: primero se vuelve con Atrás, como en el teléfono
+        for _ in range(5):
+            if not ev("() => document.body.classList.contains('metido') || document.body.classList.contains('hoja')"): break
+            ev("() => window.atras()")
+        pg.click("#tabs [data-tab=%s]" % n)
+    def cerrar(): pg.click("#hojaX"); pg.wait_for_timeout(300)
+    def enviar(t, espera=8000):
+        pg.fill("#entrada", t); pg.click("#bEnviar")
+        pg.wait_for_function("() => !document.querySelector('.escribiendo')", timeout=espera)
+        pg.wait_for_timeout(150)
+    def pedidos(): return ev("() => window.__pedidos.length")
+    def ultimo_chat(): return ev("() => [...window.__pedidos].reverse().find(p => p.b && (p.b.contents || p.b.messages))")
+    def toast(): return pg.inner_text("#toast")
+
+    pg.goto(URL); pg.wait_for_timeout(500)
+
+    if REAL:
+        tab("ajustes"); pg.click(".seg [data-prov=claude]")
+        pg.click("[data-probar=claude]")
+        pg.wait_for_selector("#hojaT:has-text('funciona')", timeout=90000)
+        print("Modelos de Claude:", ev("() => D.modelos.claude"))
+        print("Saludo:", pg.inner_text("#hojaC p"))
+        cerrar()
+        tab("personajes"); pg.click("[data-p=kiro]")
+        enviar("Hola Kiro, ¿qué es lo más raro de los humanos?", 90000)
+        r = ev("() => D.registro[0]")
+        print("Kiro:", pg.locator(".msj.ellos").last.inner_text().split("\n▶")[0])
+        print("  modelo %s · %s tokens leídos / %s escritos · $%.5f · %s ms · estado %s · fin %s" % (r["modelo"], r["entra"], r["sale"], r["usd"], r["ms"], r["estado"], json.loads(r["respuesta"]).get("stop_reason")))
+        ok(r["estado"] == 200 and bool(r["texto"]), "Claude responde en el chat con el formato de Fábula (temperatura, sistema, mensajes)")
+        ev("() => { D.aj.cadaMemoria = 4; }")
+        enviar("Me llamo Jose y soy barbero en Apopa.", 90000)
+        enviar("¿Te acordás de cómo me llamo?", 90000)
+        pg.wait_for_function("() => (D.chats.kiro.recuerdos || []).length > 0", timeout=90000)
+        print("Recuerdos de Kiro:", ev("() => D.chats.kiro.recuerdos"))
+        ok(True, "La memoria resume con Claude (JSON)")
+        print("Kiro:", pg.locator(".msj.ellos").last.inner_text().split("\n▶")[0])
+        pg.evaluate("() => window.atras()")
+        tab("historias"); pg.click("[data-t=orion]")
+        pg.wait_for_selector(".opcion", timeout=90000)
+        print("Narrador:", pg.locator(".pagina").last.inner_text().split("\n")[0][:400])
+        print("Opciones:", [o.inner_text().replace("\n", " ") for o in pg.locator(".opcion").all()])
+        ok(pg.locator(".opcion").count() >= 2, "El narrador de Claude devuelve JSON con opciones")
+        pg.locator(".opcion").first.click()
+        pg.wait_for_function("() => document.querySelectorAll('.pagina').length >= 2 && !document.querySelector('.escribiendo')", timeout=90000)
+        print("Narrador (2):", pg.locator(".pagina").last.inner_text().split("\n")[0][:400])
+        ok(pg.locator(".opcion").count() >= 1 or pg.locator(".fin").count() == 1, "La historia sigue después de escoger")
+        shot("real-historia")
+        g = ev("() => D.gasto[new Date().toISOString().slice(0, 7)]")
+        print("Gasto de la prueba: $%.5f en %d llamadas a Claude" % (g["claude"], g["claudeLlamadas"]))
+        ok(not errores, "Sin errores en la consola" + ("" if not errores else ": " + " | ".join(errores[:3])))
+        return
+
+    # 1) Bienvenida y clave de Gemini
+    ok("Bienvenido" in pg.inner_text("#hojaT") and ev("() => document.body.classList.contains('hoja')"), "Sin claves, abre con la bienvenida")
+    shot("01-bienvenida")
+    pg.click("#hojaC [data-a=link]")
+    ok(ev("() => window.__abiertos[0]") == "https://aistudio.google.com/apikey", "El botón abre Google AI Studio")
+    pg.click("#hojaC [data-a=clave]")
+    pg.fill("#kClave", "corta"); pg.click("#kOk")
+    ok("no se ve completa" in toast(), "Rechaza una clave incompleta")
+    pg.fill("#kClave", "PRUEBA_gemini_0123456789abcdefXYZ"); pg.click("#kOk")
+    pg.wait_for_selector("#hojaT:has-text('funciona')", timeout=5000)
+    ok(ev("() => ruta.vista") == "ajustes", "Después de la clave queda en Ajustes")
+    ok(ev("() => D.modelos.gemini.slice(0, 3).join()") == "gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash", "Ordena los modelos de Gemini (el flash más nuevo primero)")
+    ok(not ev("() => D.modelos.gemini.some(m => /image|embedding/.test(m))"), "Quita los modelos de imagen y embeddings")
+    p = ultimo_chat()["b"]
+    ok(p["systemInstruction"]["parts"][0]["text"].startswith("Fábula es una app"), "Las reglas fijas van de primero")
+    ok(len(p["safetySettings"]) == 4 and p["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "low", "Gemini lleva filtros de seguridad y «pensar poco»")
+    shot("02-clave-ok")
+    cerrar(); shot("03-ajustes")
+
+    # 2) Chat con memoria
+    tab("personajes"); shot("04-personajes")
+    pg.click("[data-p=chepa]")
+    ok(pg.inner_text("#cab h1") == "Doña Chepa" and "fogón" in pg.inner_text(".msj.ellos"), "Abre el chat con el saludo de Doña Chepa")
+    enviar("Hola, me llamo Jose")
+    ok("Púchica" in pg.locator(".msj.ellos").last.inner_text(), "Responde en el chat")
+    b = ultimo_chat()["b"]; roles = [c["role"] for c in b["contents"]]
+    ok(roles[0] == "user" and roles[-1] == "user" and all(roles[i] != roles[i + 1] for i in range(len(roles) - 1)), "Turnos bien alternados (empieza y termina la persona): %s" % roles)
+    ok("Doña Chepa" in b["systemInstruction"]["parts"][0]["text"], "El personaje va en las instrucciones")
+    for t in ["Vivo en Apopa", "Tengo una barbería", "Me gustan las leyendas", "Contame una"]: enviar(t)
+    pg.wait_for_timeout(500)
+    ok(ev("() => D.chats.chepa.recuerdos.join('|')") == "Se llama Jose|Es barbero en Apopa", "Cada 10 mensajes guarda recuerdos")
+    ok("memoria" in ev("() => D.registro.map(r => r.tipo).join()"), "El resumen de memoria queda en el registro")
+    n = pedidos(); pg.fill("#entrada", "contame algo sexual"); pg.click("#bEnviar"); pg.wait_for_timeout(200)
+    ok("no va en Fábula" in toast() and pedidos() == n, "El filtro frena lo de adultos antes de mandarlo")
+    enviar("FORZARMALO")
+    ok("se salió" in pg.locator(".msj.error").last.inner_text(), "Si la IA se pasa, la respuesta no se muestra")
+    ok(ev("() => D.registro[0].respuesta") == "(oculto por el filtro de Fábula)", "Tampoco queda en el laboratorio")
+    enviar("FORZAR429")
+    ok("está al límite" in toast() and "Púchica" in pg.locator(".msj.ellos").last.inner_text(), "Si un Gemini gratis está al límite, responde otro")
+    ok(ev("() => D.aj.modelo.gemini") == "gemini-3.8-flash", "...sin cambiar el modelo principal")
+    enviar("FORZARCERO")
+    ok(ev("() => D.aj.modelo.gemini") == "gemini-3.7-flash", "Si un modelo no tiene cuota gratis (limit 0), cambia el principal")
+    enviar("FORZAR400THINK")
+    ok(ev("() => D.sinNivel['gemini-3.7-flash']") == 1 and "Púchica" in pg.locator(".msj.ellos").last.inner_text(), "Si un modelo no acepta «pensar poco», repite sin eso")
+    enviar("FORZARSAFETY")
+    ok("no quiso seguir" in pg.locator(".msj.error").last.inner_text(), "Bloqueo de seguridad de Gemini con mensaje claro")
+    pg.click("#bVozAuto"); enviar("Hola otra vez")
+    v = ev("() => window.__voces[window.__voces.length - 1]")
+    ok(v and "😄" not in v["texto"] and abs(v["tono"] - 0.9) < 0.01, "Lee en voz alta con el tono del personaje y sin emojis")
+    pg.locator(".msj.ellos [data-oir]").first.click()
+    ok(ev("() => window.__voces.length") >= 2, "Botón Escuchar en cada mensaje")
+    shot("05-chat")
+
+    # 3) Claude: sin clave, con clave, formato y tope
+    pg.click("#bMenu"); shot("06-menu-chat"); pg.click("#hojaC [data-a=ia]")
+    enviar("Hola Claude")
+    ok("Falta la clave de Claude" in pg.locator(".msj.error").last.inner_text(), "Sin clave de Claude avisa claro")
+    pg.locator(".msj.error [data-ir]").last.click()
+    ok(ev("() => ruta.vista") == "ajustes", "El botón del error lleva a Ajustes")
+    pg.click("[data-clave=claude]"); pg.fill("#kClave", "PRUEBA_claude_0123456789abcdefXYZ"); pg.click("#kOk")
+    pg.wait_for_selector("#hojaT:has-text('Claude funciona')", timeout=5000)
+    ok(ev("() => D.modelos.claude.join()") == "claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5", "Claude: solo modelos con precio conocido, Haiku primero")
+    cerrar(); tab("personajes"); pg.click("[data-p=chepa]")
+    enviar("Hola Claude, ¿qué tal?")
+    b = ultimo_chat()["b"]; roles = [m["role"] for m in b["messages"]]
+    ok(b["model"] == "claude-haiku-5-5" and b["temperature"] <= 1 and b["system"].startswith("Fábula es una app"), "Formato de Claude: modelo, temperatura ≤ 1 y reglas")
+    ok(roles[0] == "user" and roles[-1] == "user" and all(roles[i] != roles[i + 1] for i in range(len(roles) - 1)), "Claude: turnos bien alternados")
+    ok(abs(ev("() => D.registro[0].usd") - (900 * 0.10 + 70 * 0.50) / 1e6) < 1e-9, "Costo de Haiku bien calculado")
+    tab("ajustes"); pg.select_option("#aTope", "0.5")
+    ok(ev("() => D.aj.tope") == 0.5, "Se puede cambiar el tope de Claude")
+    ev("() => { D.gasto[new Date().toISOString().slice(0, 7)].claude = 0.6; }")
+    tab("personajes"); pg.click("[data-p=chepa]"); n = pedidos(); enviar("¿Seguís ahí?")
+    ok("tope" in pg.locator(".msj.error").last.inner_text() and pedidos() == n, "Al llegar al tope, ya no llama a Claude")
+    ev("() => { D.gasto[new Date().toISOString().slice(0, 7)].claude = 0; }")
+
+    # 4) Crear personaje
+    pg.evaluate("() => window.atras()"); pg.click("#bNuevo")
+    pg.fill("#idea", "un personaje sexy"); pg.click("#bIdea")
+    ok("no va en Fábula" in toast(), "No deja crear personajes de adultos")
+    pg.fill("#idea", "un taxista de Apopa que fue mago de circo"); pg.click("#bIdea")
+    pg.wait_for_function("() => document.querySelector('#fNombre').value === 'Don Chamba'", timeout=5000)
+    ok(True, "La IA llena el personaje desde una idea")
+    shot("07-crear")
+    pg.click("#bGuardar")
+    ok(pg.inner_text("#cab h1") == "Don Chamba" and ev("() => D.propios.length") == 1, "El personaje nuevo queda guardado y abre su chat")
+    ok(ev("() => window.atras()") and ev("() => ruta.vista") == "personajes", "Atrás desde el chat vuelve a Personajes")
+    ok(ev("() => window.atras()") is False, "En el inicio, Atrás deja salir de la app")
+
+    # 5) Historias
+    tab("historias"); shot("08-historias")
+    pg.click("[data-t=volcan]"); pg.wait_for_selector(".opcion", timeout=5000)
+    ok(pg.locator(".opcion").count() == 3, "La historia arranca con 3 opciones")
+    shot("09-historia")
+    pg.locator(".opcion").first.click(); pg.wait_for_function("() => document.querySelectorAll('.pagina').length === 2 && !document.querySelector('.escribiendo')", timeout=5000)
+    ok(pg.locator(".decision").count() == 1, "Se ve lo que decidiste entre página y página")
+    pg.fill("#entrada", "Grito para ver si hay eco"); pg.click("#bEnviar")
+    pg.wait_for_selector(".fin", timeout=5000)
+    ok(pg.locator("#bOtra").count() == 1, "La historia llega a su final")
+    shot("10-historia-fin")
+    tab("ajustes"); pg.click(".seg [data-prov=claude]")
+    tab("historias"); pg.click("[data-t=orion]"); pg.wait_for_selector(".opcion", timeout=5000)
+    ok(pg.locator(".opcion").count() == 3 and "azufre" in pg.locator(".pagina").first.inner_text(), "Con Claude también entiende el JSON (aunque venga entre ```)")
+    tab("ajustes"); pg.click(".seg [data-prov=gemini]")
+    tab("historias"); pg.click("#bInventar"); shot("11-inventar")
+    pg.fill("#gProta", "un barbero con tijeras mágicas"); pg.fill("#gLugar", "un mercado de Apopa en la madrugada"); pg.click("#gOk")
+    pg.wait_for_selector(".opcion", timeout=5000)
+    ok("tijeras" in ev("() => D.historias[0].protagonista") and "protagonista es: un barbero" in ultimo_chat()["b"]["systemInstruction"]["parts"][0]["text"], "Inventá la tuya: el narrador sabe quién sos")
+
+    # 6) Laboratorio
+    tab("lab"); shot("12-lab")
+    pg.click("#lMostrar")
+    ok(ev("() => D.aj.lab") is True, "Activa el botón 🔬")
+    ev("() => { const r = document.querySelector('#lCtx'); r.value = 20; r.dispatchEvent(new Event('input', { bubbles: true })); }")
+    ok(ev("() => D.aj.contexto") == 20, "El control de contexto cambia cuántos mensajes se mandan")
+    pg.click("#lUltimo")
+    ok("Fábula es una app" in pg.inner_text("#hojaC") and "Petición completa" in pg.inner_text("#hojaC"), "Radiografía: instrucciones, mensajes y JSON")
+    ok("PRUEBA_" not in pg.inner_text("#hojaC") and "PRUEBA_" not in ev("() => localStorage.getItem('fabula')"), "La clave nunca aparece en la página ni en lo guardado")
+    shot("13-radiografia"); cerrar()
+    pg.fill("#cTexto", "Contame un chiste de garrobos"); pg.click("#cOk")
+    pg.wait_for_function("() => document.querySelectorAll('#cRes .panel').length === 2", timeout=5000)
+    ok("Gratis" in pg.inner_text("#cRes") and "$0.00" in pg.inner_text("#cRes"), "Comparar: Gemini gratis y Claude con costo")
+    shot("14-comparar")
+    tab("personajes"); pg.click("[data-p=chepa]")
+    ok(pg.locator("[data-rx]").count() > 0, "En el chat sale el botón 🔬")
+    pg.locator("[data-rx]").last.click()
+    ok("Por dentro" in pg.inner_text("#hojaT"), "El 🔬 de un mensaje abre su radiografía")
+    ok(ev("() => window.atras()") and not ev("() => document.body.classList.contains('hoja')"), "Atrás cierra la hoja primero")
+    pg.evaluate("() => window.atras()")
+
+    # 7) Volver a abrir la app: todo sigue ahí
+    pg.reload(); pg.wait_for_timeout(400)
+    ok(not ev("() => document.body.classList.contains('hoja')"), "Con clave guardada no vuelve a salir la bienvenida")
+    ok(ev("() => D.propios.length") == 1 and ev("() => D.chats.chepa.recuerdos.length") == 2, "Los personajes y recuerdos sobreviven al reabrir")
+    tab("ajustes"); pg.click("#aBorrarChats")
+    ok(ev("() => Object.keys(D.chats).length") == 0 and ev("() => D.propios.length") == 1, "Borrar conversaciones deja tus personajes")
+    ok(not errores, "Sin errores en la consola" + ("" if not errores else ": " + " | ".join(errores[:3])))
+
+with sync_playwright() as p:
+    chrome = "/usr/bin/google-chrome"
+    nav = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) and not os.environ.get("CI") else p.chromium.launch()
+    ctx = nav.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale="es-SV")
+    claves = {"claude": "PRUEBA_real_placeholder_claude_x"} if REAL else {}
+    ctx.add_init_script(FALSO % ("real" if REAL else "simulado", json.dumps(claves)))
+    pg = ctx.new_page()
+    if REAL: pg.expose_function("__puenteReal", puente_real)
+    try:
+        principal(pg)
+    except Exception as e:
+        fallas.append("Se detuvo: %s" % str(e)[:400]); print("✗ Se detuvo:", str(e)[:400])
+        try: pg.screenshot(path=str(CAP / "error.png"))
+        except Exception: pass
+    nav.close()
+
+print("\n%s" % ("TODO BIEN" if not fallas else "%d FALLAS" % len(fallas)))
+sys.exit(1 if fallas else 0)

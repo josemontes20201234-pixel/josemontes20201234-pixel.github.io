@@ -1,0 +1,25 @@
+name: Fábula prueba con IA real
+# Manual: corre la prueba de pantallas y después una prueba corta con Claude de verdad (Haiku, menos de un centavo).
+# No imprime la clave; solo los textos de prueba, los modelos y el gasto.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar navegador
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium > /dev/null
+      - name: Prueba simulada (todas las pantallas)
+        run: python .github/scripts/fabula-prueba.py
+      - name: Prueba con Claude de verdad
+        env:
+          CLAUDE_KEY: ${{ secrets.LEO_ANTHROPIC_KEY }}
+        run: python .github/scripts/fabula-prueba.py --real
