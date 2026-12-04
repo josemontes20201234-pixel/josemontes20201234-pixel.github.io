@@ -352,7 +352,9 @@ async function llamar({ prov, modelo, sistema, mensajes, temp, max, json, tipo, 
     cuerpo = { systemInstruction: { parts: [{ text: sistema }] }, contents: lista.map((m) => ({ role: m.rol === "user" ? "user" : "model", parts: [{ text: m.texto }] })), generationConfig: gc, safetySettings: SEGURIDAD_GEMINI };
   } else {
     ruta = "messages";
-    cuerpo = { model: modelo, max_tokens: max, temperature: Math.min(temp, 1), system: sistema, messages: lista.map((m) => ({ role: m.rol, content: m.texto })) };
+    // Claude 5.5 ya no acepta «temperature» (responde 400): la decide el modelo
+    temp = null;
+    cuerpo = { model: modelo, max_tokens: max, system: sistema, messages: lista.map((m) => ({ role: m.rol, content: m.texto })) };
   }
   const t0 = performance.now();
   const r = await puente(prov, ruta, cuerpo);
@@ -804,7 +806,7 @@ function vLab() {
     + '<label class="et">Mensajes que se mandan: <b id="lCtxT">' + D.aj.contexto + '</b></label><input type="range" id="lCtx" min="4" max="40" step="2" value="' + D.aj.contexto + '"></div>'
     + '<div class="panel"><h3>3. Los recuerdos</h3><p>Cada cierto número de mensajes, la IA resume lo importante en una lista corta. Esa lista se agrega a las instrucciones, así el personaje se acuerda de tu nombre aunque haya pasado mucho.</p>'
     + '<label class="et">Resumir cada: <b id="lMemT">' + D.aj.cadaMemoria + '</b> mensajes</label><input type="range" id="lMem" min="4" max="30" step="2" value="' + D.aj.cadaMemoria + '"></div>'
-    + '<div class="panel"><h3>4. Temperatura</h3><p>Qué tan creativa (o loca) responde. Bajo: más predecible. Alto: más sorpresas. Claude llega hasta 1.</p>'
+    + '<div class="panel"><h3>4. Temperatura</h3><p>Qué tan creativa (o loca) responde Gemini. Bajo: más predecible. Alto: más sorpresas. Claude 5.5 ya no deja cambiarla: la decide solo.</p>'
     + '<label class="et">Temperatura: <b id="lTempT">' + D.aj.temp.toFixed(2) + '</b></label><input type="range" id="lTemp" min="0" max="1.5" step="0.05" value="' + D.aj.temp + '"></div>'
     + '<div class="panel"><h3>5. Pensar antes de responder</h3><p>Los modelos nuevos de Gemini «piensan» antes de escribir. Pensar más ayuda en lo difícil, pero tarda más. En la radiografía ves cuántos tokens usó pensando.</p>'
     + '<div class="interruptor"><span>Dejar que Gemini piense más</span><input type="checkbox" id="lPensar"' + (D.aj.pensar ? " checked" : "") + "></div></div>"
@@ -854,7 +856,7 @@ function metricasDe(r) {
 function radiografia(id) {
   const r = D.registro.find((x) => x.id === id);
   if (!r) return aviso("Esa llamada ya no está en el registro (se guardan las últimas 15)");
-  hoja("🔬 Por dentro", '<p style="margin:0 0 4px;color:var(--tenue)">' + esc(NOMBRE_PROV[r.prov]) + " · " + esc(r.modelo) + " · temperatura " + r.temp + "</p>" + metricasDe(r)
+  hoja("🔬 Por dentro", '<p style="margin:0 0 4px;color:var(--tenue)">' + esc(NOMBRE_PROV[r.prov]) + " · " + esc(r.modelo) + (r.temp == null ? " · temperatura: la decide Claude" : " · temperatura " + r.temp) + "</p>" + metricasDe(r)
     + (r.piensa ? '<p class="intro" style="margin:4px 2px 0">Gemini usó ' + r.piensa + " tokens «pensando» antes de responder.</p>" : "")
     + '<label class="et">Instrucciones (sistema)</label><pre class="codigo">' + esc(r.sistema) + "</pre>"
     + '<label class="et">Mensajes que se mandaron (' + r.mensajes.length + ')</label><pre class="codigo">' + esc(r.mensajes.map((m) => (m.rol === "user" ? "PERSONA" : "IA") + ": " + m.texto).join("\n\n")) + "</pre>"

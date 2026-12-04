@@ -46,6 +46,7 @@ FALSO = r"""
     const sis = g ? b.systemInstruction.parts[0].text : b.system;
     // solo lo último que dijo la persona (Fábula junta mensajes seguidos de la persona en uno)
     const u = (g ? b.contents[b.contents.length - 1].parts[0].text : b.messages[b.messages.length - 1].content).split("\n\n").pop();
+    if (!g && "temperature" in b && /-5-5/.test(modelo)) return [400, { type: "error", error: { type: "invalid_request_error", message: "`temperature` is deprecated for this model." } }];
     if (u.includes("FORZAR429") && modelo === "gemini-3.8-flash") return [429, { error: { code: 429, message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 10", status: "RESOURCE_EXHAUSTED" } }];
     if (u.includes("FORZARCERO") && modelo === "gemini-3.8-flash") return [429, { error: { code: 429, message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3.8-flash", status: "RESOURCE_EXHAUSTED" } }];
     if (u.includes("FORZAR400THINK") && b.generationConfig && b.generationConfig.thinkingConfig) return [400, { error: { code: 400, message: "Thinking level is not supported for this model.", status: "INVALID_ARGUMENT" } }];
@@ -145,7 +146,7 @@ def principal(pg):
         r = ev("() => D.registro[0]")
         print("Kiro:", pg.locator(".msj.ellos").last.inner_text().split("\n▶")[0])
         print("  modelo %s · %s tokens leídos / %s escritos · $%.5f · %s ms · estado %s · fin %s" % (r["modelo"], r["entra"], r["sale"], r["usd"], r["ms"], r["estado"], json.loads(r["respuesta"]).get("stop_reason")))
-        ok(r["estado"] == 200 and bool(r["texto"]), "Claude responde en el chat con el formato de Fábula (temperatura, sistema, mensajes)")
+        ok(r["estado"] == 200 and bool(r["texto"]), "Claude responde en el chat con el formato de Fábula (sistema y mensajes)")
         ev("() => { D.aj.cadaMemoria = 4; }")
         enviar("Me llamo Jose y soy barbero en Apopa.", 90000)
         enviar("¿Te acordás de cómo me llamo?", 90000)
@@ -234,7 +235,7 @@ def principal(pg):
     cerrar(); tab("personajes"); pg.click("[data-p=chepa]")
     enviar("Hola Claude, ¿qué tal?")
     b = ultimo_chat()["b"]; roles = [m["role"] for m in b["messages"]]
-    ok(b["model"] == "claude-haiku-5-5" and b["temperature"] <= 1 and b["system"].startswith("Fábula es una app"), "Formato de Claude: modelo, temperatura ≤ 1 y reglas")
+    ok(b["model"] == "claude-haiku-5-5" and "temperature" not in b and b["system"].startswith("Fábula es una app"), "Formato de Claude: modelo, sin temperatura (5.5 no la acepta) y reglas")
     ok(roles[0] == "user" and roles[-1] == "user" and all(roles[i] != roles[i + 1] for i in range(len(roles) - 1)), "Claude: turnos bien alternados")
     ok(abs(ev("() => D.registro[0].usd") - (900 * 0.10 + 70 * 0.50) / 1e6) < 1e-9, "Costo de Haiku bien calculado")
     tab("ajustes"); pg.select_option("#aTope", "0.5")
