@@ -1,0 +1,54 @@
+name: REA — analizar una página web
+# REA (github.com/morluto/rea, paquete oficial rea-agents) mira una página en línea: qué scripts carga y a qué
+# direcciones llama. Corre aquí porque el espacio de Claude no llega a cualquier página de internet.
+# El registro de GitHub es público: aquí solo salen los conteos; el detalle queda en el archivo «rea-web» (7 días).
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Página a analizar (empieza con https://)"
+        required: true
+        default: "https://merakibarbershop.com/"
+      espera:
+        description: "Milisegundos mirando la página"
+        required: false
+        default: "5000"
+jobs:
+  analizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - name: Instalar REA
+        run: npm install --global rea-agents@7.0.0 && rea --version
+      - name: Abrir la página y analizarla
+        env:
+          URL: ${{ inputs.url }}
+          ESPERA: ${{ inputs.espera }}
+        run: |
+          case "$URL" in https://*) ;; *) echo "La dirección tiene que empezar con https://"; exit 1;; esac
+          case "$ESPERA" in ''|*[!0-9]*) ESPERA=5000;; esac
+          google-chrome --headless=new --no-sandbox --disable-gpu --remote-debugging-port=9333 --user-data-dir=/tmp/chrome-rea "$URL" > /tmp/chrome.log 2>&1 &
+          sleep 10
+          rea list-browser-targets http://127.0.0.1:9333 --format json > /tmp/destinos.json
+          T=$(python3 -c "import json; j=json.load(open('/tmp/destinos.json')); t=[x for x in j['normalized_result']['targets'] if x['type']=='page']; print(t[0]['target_id'])")
+          rea analyze-web-bundle http://127.0.0.1:9333 "$T" --observation-ms "$ESPERA" --detail summary --evidence_output "$PWD/evidencia.json" --format json > /tmp/resumen.json
+          python3 - <<'PY'
+          import json
+          r = json.load(open("/tmp/resumen.json"))
+          s = r.get("summary", r).get("normalized_result", {}).get("summary", {})
+          print("Scripts vistos:", s.get("scripts_observed"), "| analizados:", s.get("scripts_analyzed"))
+          print("Conteos:", json.dumps(s.get("counts", {}), ensure_ascii=False))
+          print("Completo:", (s.get("completeness") or {}).get("status"))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rea-web
+          path: evidencia.json
+          retention-days: 7
+          if-no-files-found: warn
