@@ -134,12 +134,13 @@ public class MainActivity extends Activity {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
         }
 
-        /** Guarda la clave de un proveedor (gemini o claude). La página nunca la vuelve a leer. */
-        @JavascriptInterface public void guardarClave(String proveedor, String clave) {
-            if (!"gemini".equals(proveedor) && !"claude".equals(proveedor)) return;
-            String c = clave == null ? "" : clave.trim();
-            if (c.length() < 20 || c.length() > 300 || !c.matches("[A-Za-z0-9_\\-]+")) return;
-            claves().edit().putString(proveedor, c).apply();
+        /** Guarda la clave de un proveedor (gemini o claude). La página nunca la vuelve a leer.
+         *  Acepta cualquier clave de caracteres visibles: las nuevas de Google traen punto («AQ.…»). */
+        @JavascriptInterface public boolean guardarClave(String proveedor, String clave) {
+            if (!"gemini".equals(proveedor) && !"claude".equals(proveedor)) return false;
+            String c = clave == null ? "" : clave.replaceAll("[\\s\\u00A0\\u200B-\\u200D\\u2060\\uFEFF]", "");
+            if (c.length() < 20 || c.length() > 400 || !c.matches("[\\x21-\\x7E]+")) return false;
+            return claves().edit().putString(proveedor, c).commit();
         }
 
         /** Solo dice si hay clave y sus últimos 4 caracteres. */

@@ -71,7 +71,11 @@ FALSO = r"""
   }
   window.Android = {
     version: () => "1.0.prueba",
-    guardarClave: (p, c) => { if ((p === "gemini" || p === "claude") && /^[A-Za-z0-9_\-]{20,300}$/.test(c)) { claves[p] = c; guardarFalsas(); } },
+    guardarClave: (p, c) => {
+      c = String(c || "").replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF]/g, "");
+      if (!(p === "gemini" || p === "claude") || !/^[\x21-\x7E]{20,400}$/.test(c)) return false;
+      claves[p] = c; guardarFalsas(); return true;
+    },
     claveInfo: (p) => (claves[p] ? "…" + claves[p].slice(-4) : ""),
     borrarClave: (p) => { delete claves[p]; guardarFalsas(); },
     ia: (id, prov, ruta, cuerpo) => {
@@ -189,10 +193,13 @@ def principal(pg):
     ok(ev("() => window.__abiertos[0]") == "https://aistudio.google.com/apikey", "El botón abre Google AI Studio")
     pg.click("#hojaC [data-a=clave]")
     pg.fill("#kClave", "corta"); pg.click("#kOk")
-    ok("no se ve completa" in toast(), "Rechaza una clave incompleta")
-    pg.fill("#kClave", "PRUEBA_gemini_0123456789abcdefXYZ"); pg.click("#kOk")
+    ok("incompleta" in pg.inner_text("#kError") and pg.is_visible("#kError"), "Rechaza una clave incompleta y lo dice dentro de la hoja")
+    # Las claves nuevas de Google empiezan con «AQ.» (con punto); se arma por partes para que no parezca una clave real
+    clave_nueva = "AQ" + "." + "PRUEBA-gemini_0123456789abcdefXYZ"
+    pg.fill("#kClave", '  "' + clave_nueva + '"\n'); pg.click("#kOk")
     pg.wait_for_selector("#hojaT:has-text('funciona')", timeout=5000)
-    ok(ev("() => ruta.vista") == "ajustes", "Después de la clave queda en Ajustes")
+    ok(ev("() => ruta.vista") == "ajustes", "Acepta las claves nuevas con punto (AQ.…), aunque se peguen con espacios o comillas")
+    ok(ev("() => Android.claveInfo('gemini')") == "…fXYZ", "Guarda la clave limpia")
     ok(ev("() => D.modelos.gemini.slice(0, 3).join()") == "gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash", "Ordena los modelos de Gemini (el flash más nuevo primero)")
     ok(not ev("() => D.modelos.gemini.some(m => /image|embedding/.test(m))"), "Quita los modelos de imagen y embeddings")
     p = ultimo_chat()["b"]
