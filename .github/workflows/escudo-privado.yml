@@ -38,7 +38,7 @@ jobs:
           PW=$(cat "$P/firma.txt"); echo "::add-mask::$PW"; export PW
           S=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
           BT=$(ls -d "$S"/build-tools/* | sort -V | tail -1)
-          PL=$(ls -d "$S"/platforms/android-* | sort -V | tail -1)
+          PL=$(ls -d "$S"/platforms/android-* | grep -E '/android-[0-9]+$' | sort -V | tail -1)   # la estable más nueva
           J="$PL/android.jar"
           echo "build-tools $(basename "$BT") · $(basename "$PL")"
           B="$W/b"; mkdir -p "$B/classes" "$B/gen" "$B/dex"
