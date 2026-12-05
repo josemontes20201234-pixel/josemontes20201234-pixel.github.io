@@ -1,0 +1,27 @@
+name: Borrar ramas temporales
+# Borra las ramas que deja «Transcribir privado» (audio y texto cifrados) cuando ya se bajó el texto.
+# Solo acepta nombres de ramas temporales, para no borrar nada más por error.
+on:
+  workflow_dispatch:
+    inputs:
+      ramas:
+        description: Ramas a borrar, separadas por espacios (solo tmp-transcribir-* o privado-tmp)
+        required: true
+permissions:
+  contents: write
+jobs:
+  borrar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Borrar las ramas temporales
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RAMAS: ${{ inputs.ramas }}
+        run: |
+          for r in $RAMAS; do
+            case "$r" in
+              tmp-transcribir-*|privado-tmp)
+                if gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$r" > /dev/null; then echo "Borrada: $r"; else echo "::warning::No se pudo borrar $r"; fi ;;
+              *) echo "::warning::$r no es una rama temporal; no se borra" ;;
+            esac
+          done
