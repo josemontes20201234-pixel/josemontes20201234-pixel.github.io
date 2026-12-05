@@ -221,11 +221,13 @@ public class MainActivity extends Activity {
     }
 
     /** Guarda la foto en la galería (Pictures/Meraki CRM) y devuelve su dirección para compartirla. */
-    Uri guardarEnGaleria(String dataUrl) throws Exception {
+    Uri guardarEnGaleria(String dataUrl) throws Exception { return guardarEnGaleria(dataUrl, "Meraki CRM", "meraki-"); }
+
+    Uri guardarEnGaleria(String dataUrl, String carpeta, String prefijo) throws Exception {
         ContentValues v = new ContentValues();
-        v.put(MediaStore.Images.Media.DISPLAY_NAME, "meraki-" + System.currentTimeMillis() + ".jpg");
+        v.put(MediaStore.Images.Media.DISPLAY_NAME, prefijo + System.currentTimeMillis() + ".jpg");
         v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-        v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Meraki CRM");
+        v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + carpeta);
         Uri u = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
         if (u == null) throw new Exception("sin galería");
         try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(deDataUrl(dataUrl)); }
@@ -387,6 +389,30 @@ public class MainActivity extends Activity {
                 if (paq == null) return "sin-whatsapp";
                 i.setPackage(paq);
                 runOnUiThread(() -> { try { startActivity(i); } catch (Exception e) { Toast.makeText(MainActivity.this, "No se pudo abrir WhatsApp", Toast.LENGTH_SHORT).show(); } });
+                return "ok";
+            } catch (Exception e) {
+                return "error: " + e.getMessage();
+            }
+        }
+
+        /** Comprobante de una venta: lo guarda en Pictures/Meraki Comprobantes y abre el chat de WhatsApp de ese número
+         *  con la imagen y el texto puestos (Jose solo toca enviar). Sin número, abre el menú de compartir. */
+        @JavascriptInterface
+        public String comprobante(final String tel, final String texto, final String foto) {
+            try {
+                Uri u = guardarEnGaleria(foto, "Meraki Comprobantes", "comprobante-");
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("image/jpeg");
+                i.putExtra(Intent.EXTRA_STREAM, u);
+                i.putExtra(Intent.EXTRA_TEXT, texto);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (tel != null && !tel.isEmpty()) {
+                    for (String p : new String[]{"com.whatsapp.w4b", "com.whatsapp"}) {
+                        try { getPackageManager().getPackageInfo(p, 0); i.setPackage(p); i.putExtra("jid", tel + "@s.whatsapp.net"); break; } catch (Exception e) { }
+                    }
+                }
+                final Intent fin = i.getPackage() == null ? Intent.createChooser(i, "Mandar comprobante") : i;
+                runOnUiThread(() -> { try { startActivity(fin); } catch (Exception e) { Toast.makeText(MainActivity.this, "No se pudo abrir WhatsApp", Toast.LENGTH_SHORT).show(); } });
                 return "ok";
             } catch (Exception e) {
                 return "error: " + e.getMessage();
