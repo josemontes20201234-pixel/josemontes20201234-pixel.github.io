@@ -1,0 +1,46 @@
+name: Instagram — bajar una foto original (temporal)
+# Baja en tamaño completo la primera foto de una publicación de @meraki20256 y la deja en la rama temporal
+# privado-tmp (se borra con limpiar-ramas.yml). Nunca imprime la llave ni los enlaces de Instagram: solo el tamaño.
+on:
+  workflow_dispatch:
+    inputs:
+      media:
+        description: ID numérico de la publicación de Instagram
+        required: true
+permissions:
+  contents: write
+jobs:
+  bajar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bajar la foto
+        env:
+          T: ${{ secrets.META_IG_TOKEN }}
+          M: ${{ inputs.media }}
+        run: |
+          set -euo pipefail
+          case "$M" in (*[!0-9]*|'') echo "ID no válido"; exit 1;; esac
+          mkdir out
+          python3 - <<'PY'
+          import json, os, urllib.request
+          G = "https://graph.facebook.com/v23.0/"
+          def pedir(url):
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["T"]})
+              with urllib.request.urlopen(req, timeout=40) as r:
+                  return r.read()
+          d = json.loads(pedir(G + os.environ["M"] + "?fields=media_type,media_url,children{media_type,media_url}"))
+          hijos = (d.get("children") or {}).get("data") or []
+          fotos = [h["media_url"] for h in hijos if h.get("media_type") == "IMAGE"] or [d["media_url"]]
+          for i, u in enumerate(fotos[:4], 1):
+              b = urllib.request.urlopen(u, timeout=60).read()
+              open("out/%d.jpg" % i, "wb").write(b)
+              print("foto %d: %d bytes" % (i, len(b)))
+          PY
+      - name: Dejarla en la rama temporal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          git init -q -b privado-tmp && git config user.name "meraki-bot" && git config user.email "bot@users.noreply.github.com"
+          git add . && git commit -q -m "foto original temporal"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" privado-tmp
