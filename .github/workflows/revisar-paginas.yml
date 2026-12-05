@@ -27,3 +27,12 @@ jobs:
           citas = (d.get("potentialAction") or {}).get("target", {})
           print("JSON-LD:", d.get("@type"), "| servicios con precio:", len(ofertas), "| citas:", citas.get("urlTemplate") if isinstance(citas, dict) else citas)
           PY
+      - name: Meraki Caja en la web
+        run: |
+          b="https://josemontes20201234-pixel.github.io"
+          for p in caja/ caja/manifest.webmanifest caja/sw.js caja/refs.js "crm/login.html?app=caja"; do
+            code=$(curl -s -o /tmp/c -w "%{http_code}" "$b/$p"); echo "$p -> $code ($(wc -c < /tmp/c) bytes)"
+          done
+          curl -s -o /tmp/caja.html "$b/caja/"
+          grep -q 'name="meraki-modo" content="caja"' /tmp/caja.html && echo "modo caja: sí" || echo "::error::/caja/ no tiene el modo caja"
+          echo "merakibarbershop.com/caja -> $(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://merakibarbershop.com/caja)"

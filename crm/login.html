@@ -33,13 +33,19 @@ import { firebaseConfig, ADMIN_EMAIL } from "../config.js";
 const auth = getAuth(initializeApp(firebaseConfig));
 const $ = s => document.querySelector(s);
 const prov = new GoogleAuthProvider(); prov.setCustomParameters({prompt:"select_account"});
+// ?app=caja: Meraki Caja en la web (misma cuenta). La llave se deja en este mismo sitio y se vuelve a la caja.
+const CAJA = new URLSearchParams(location.search).get("app") === "caja";
+if (CAJA) { document.title = "Meraki Caja · Entrar"; $("h1").textContent = "MERAKI CAJA"; $("#t").textContent = "Entrá con la cuenta de Google de la barbería para ver tu caja."; }
 getRedirectResult(auth).catch(()=>{});
+// ?salir=1 (desde Meraki Caja): cierra la sesión de Google en este aparato antes de mostrar el botón
+let listo = !(CAJA && new URLSearchParams(location.search).get("salir") === "1");
+if (!listo) signOut(auth).catch(()=>{}).finally(()=>{ listo = true; $("#t").textContent = "Cerraste sesión en este aparato. Para volver a entrar, tocá el botón."; history.replaceState(null, "", location.pathname + "?app=caja"); });
 $("#entrar").onclick = async () => {
   try { await signInWithPopup(auth, prov); }
   catch(e){ const c = String(e.code||""); if (c.includes("popup-blocked")||c.includes("operation-not-supported")||c.includes("popup-closed")) signInWithRedirect(auth, prov); else $("#t").innerHTML = '<span class="e">No se pudo entrar ('+c+').</span>'; }
 };
 onAuthStateChanged(auth, u => {
-  if (!u) return;
+  if (!u || !listo) return;
   if ((u.email||"").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
     $("#t").innerHTML = '<span class="e">Esa cuenta no es la de Meraki. Entrá con la cuenta de la barbería.</span>';
     $("#a").innerHTML = '<button class="b g" id="otra">Usar otra cuenta</button>';
@@ -47,6 +53,13 @@ onAuthStateChanged(auth, u => {
     return;
   }
   const rt = u.refreshToken;
+  if (CAJA) {
+    try { localStorage.setItem("meraki_caja_rt", rt); } catch(e) {}
+    $("#t").textContent = "¡Listo, " + (u.displayName||"Jose").split(" ")[0] + "! Abriendo tu caja…";
+    $("#a").innerHTML = '<a class="b" href="../caja/">Abrir Meraki Caja</a>';
+    setTimeout(()=>{ location.href = "../caja/"; }, 400);
+    return;
+  }
   const url = "intent://login?rt=" + encodeURIComponent(rt) + "#Intent;scheme=merakicrm;package=com.josemontes.crm;end";
   $("#t").textContent = "¡Listo, " + (u.displayName||"Jose").split(" ")[0] + "! Tocá el botón para volver al CRM.";
   $("#a").innerHTML = '<a class="b" href="'+url+'">Volver a Meraki CRM</a>';

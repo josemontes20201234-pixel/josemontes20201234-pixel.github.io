@@ -3,7 +3,7 @@
 const ORIGEN = "https://josemontes20201234-pixel.github.io";
 const DOMINIO = "merakibarbershop.com";
 // Apps que se quedan en su dirección de GitHub (sus datos y su instalación dependen de esa dirección)
-const APPS = ["/citas", "/academy", "/alumnos", "/privacidad", "/terminos", "/eliminar-datos"];
+const APPS = ["/citas", "/academy", "/alumnos", "/privacidad", "/terminos", "/eliminar-datos", "/caja"];
 // Archivos compartidos que sí se sirven desde aquí
 const COMPARTIDOS = ["/leo/media/", "/icon-192.png", "/icon-512.png"];
 const QUITAR = ["x-github-request-id", "x-served-by", "x-cache", "x-cache-hits", "x-timer", "x-fastly-request-id", "via"];

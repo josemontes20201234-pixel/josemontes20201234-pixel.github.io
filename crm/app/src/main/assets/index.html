@@ -19,6 +19,9 @@ body{padding-bottom:88px;min-height:100vh;background:radial-gradient(ellipse 90%
 button,input,select,textarea{font-family:inherit}
 button{cursor:pointer}
 .wrap{max-width:600px;margin:0 auto;padding:14px 16px}
+body.modo-caja nav{display:none}
+body.modo-caja{padding-bottom:96px}
+body.modo-caja #fabVoz{bottom:calc(22px + env(safe-area-inset-bottom))}
 header{display:flex;align-items:center;gap:12px;padding:8px 0 10px}
 .logo{width:42px;height:42px;border-radius:50%;border:2px solid var(--gold);display:grid;place-items:center;font:italic 800 24px "Playfair Display",Georgia,serif;color:var(--gold2);flex:none}
 .brand{flex:1;min-width:0}
@@ -235,6 +238,7 @@ code{background:var(--card2);border:1px solid var(--line);border-radius:6px;padd
 /* ================================================================ base */
 const $ = s => document.querySelector(s);
 const APP = !!window.Android;
+const CAJA = (document.querySelector('meta[name="meraki-modo"]') || {}).content === "caja"; // Meraki Caja en la web (teléfono, tablet o compu)
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const DIA = 86400000;
@@ -293,6 +297,7 @@ D.inv = D.inv || [{id:"cafe",n:"Café",p:0.3,stock:0,min:5},{id:"gaseosa",n:"Gas
 D.prov = D.prov || [];       // proveedores
 D.compras = D.compras || [];   // compras a proveedores (contado o a crédito)
 D.pedidos = D.pedidos || [];   // pedidos de la Tienda Meraki (bajo pedido)
+D.pend = D.pend || {};       // subidas pendientes (sin internet)
 D.tstock = D.tstock || [];     // existencias de productos de la tienda
 D.aj.frecCorte = D.aj.frecCorte || 21; // cada cuántos días vuelve un cliente
 D.aj.metaMes = D.aj.metaMes || 800;
@@ -377,15 +382,36 @@ async function traerTarjeta(forzar) {
     await bajarCrm(t);
     guardar();
   } finally { traendo = false; $("#btnSync").textContent = "↻"; }
+  await reintentarPend();
 }
 /* copia de seguridad del CRM en Firebase (colección «crm», sólo vos la ves) */
 const sinFoto = p => { const o = Object.assign({}, p); delete o.foto; return o; };
 async function subirDoc(id, obj) {
-  if (!D.aj.rt || D.aj.crmNube === false) return;
-  const t = await token(); if (!t) return;
+  if (!D.aj.rt || D.aj.crmNube === false) return false;
+  const t = await token(); if (!t) { marcarPend(id); return false; }
   const r = await http("PATCH", FS + "/crm/" + id, {headers:{Authorization:"Bearer " + t}, body:{fields:{d:{stringValue:JSON.stringify(obj)}, u:{integerValue:String(obj.u || Date.now())}}}});
-  if (r.estado === 403) { D.aj.crmNube = false; guardar(); }
+  if (r.estado === 403) { D.aj.crmNube = false; guardar(); return false; }
+  if (r.estado >= 200 && r.estado < 300) { if (D.pend[id]) { delete D.pend[id]; guardar(); } return true; }
+  marcarPend(id); return false;
 }
+/* lo que no se pudo subir (sin internet) queda en D.pend y se reintenta al volver el internet o al actualizar */
+const PREF = ["p_", "x_", "v_", "g_", "f_", "z_", "i_", "pv_", "cp_", "pd_", "ts_"];
+const listaDe = pre => ({p_:D.personas, x_:D.posts, v_:D.ventas, g_:D.gastos, f_:D.fiados, z_:D.cierres, i_:D.inv, pv_:D.prov, cp_:D.compras, pd_:D.pedidos, ts_:D.tstock})[pre];
+function marcarPend(id) { if (!D.pend[id]) { D.pend[id] = Date.now(); guardar(); } }
+const nPend = () => Object.keys(D.pend || {}).length;
+let reintentando = false;
+async function reintentarPend() {
+  if (reintentando || !D.aj.rt || D.aj.crmNube === false || !nPend()) return;
+  reintentando = true;
+  try {
+    for (const id of Object.keys(D.pend)) {
+      const pre = PREF.find(x => id.startsWith(x)), L = pre && listaDe(pre), o = L && L.find(x => String(x.id) === id.slice(pre.length));
+      if (!o) { delete D.pend[id]; continue; }
+      if (!(await subirDoc(id, pre === "x_" ? sinFoto(o) : o))) break;
+    }
+  } finally { reintentando = false; guardar(); }
+}
+window.addEventListener("online", () => { reintentarPend().then(() => { try { if (vista === "caja" && !$("#hoja").classList.contains("on")) pintar(); } catch (e) {} }); });
 async function borrarDoc(id) { if (!D.aj.rt || D.aj.crmNube === false) return; const t = await token(); if (t) http("DELETE", FS + "/crm/" + id, {headers:{Authorization:"Bearer " + t}}); }
 async function bajarCrm(t) {
   const r = await listar("crm", t);
@@ -1411,7 +1437,7 @@ function pintarAjustes() {
   };
   const pg = $("#aPag"); if (pg) pg.onchange = () => toast("Pegá el token otra vez en Bandeja para cambiar de página");
 }
-function entrarTarjeta() { if (APP) Android.entrarTarjeta(); else abrir("https://josemontes20201234-pixel.github.io/crm/login.html"); toast("Entrá con tu cuenta de Google y tocá «Volver a Meraki CRM»"); }
+function entrarTarjeta() { if (CAJA && !APP) { location.href = "https://josemontes20201234-pixel.github.io/crm/login.html?app=caja"; return; } if (APP) Android.entrarTarjeta(); else abrir("https://josemontes20201234-pixel.github.io/crm/login.html"); toast("Entrá con tu cuenta de Google y tocá «Volver a Meraki CRM»"); }
 
 /* ================================================================ CITAS (página pública + agenda) */
 const LINK_CITAS = "https://josemontes20201234-pixel.github.io/citas/";
@@ -2086,6 +2112,8 @@ function pintarCajaTab() {
   const ing = sumaEntre(a, b), gas = gastoEntre(a, b), gan = ing - gas;
   const debe = fPend().reduce((s, f) => s + saldoF(f), 0), bajo = invBajo().length;
   let x = '<div class="row" style="margin-top:8px"><h2 style="margin:0">Caja</h2><span class="sp"></span><button class="mini" id="cjGraf">📊 Gráficas</button></div>';
+  if (D.aj.rt && D.aj.crmNube !== false && nPend()) x += '<div class="small mut" style="margin-top:6px">⏳ ' + nPend() + (nPend() === 1 ? ' cambio espera' : ' cambios esperan') + ' internet para subirse a la nube. Se suben solos.</div>';
+  if (CAJA && !D.aj.rt) x = '<div class="card" style="margin-top:8px;border-color:var(--gold)"><div class="small" style="line-height:1.5">Entrá con la cuenta de Google de la barbería para ver aquí las mismas ventas, gastos y fiados del Meraki CRM.</div><button class="btn full" style="margin-top:10px" data-entrar>Entrar con Google</button></div>' + x;
   x += '<div class="chips" style="margin-top:10px" id="cjPer">' + [["hoy","Hoy"],["semana","Esta semana"],["mes","Este mes"]].map(([k, n]) => '<button class="chip' + (cjPer === k ? " on" : "") + '" data-per="' + k + '">' + n + '</button>').join("") + '</div>';
   x += '<div class="card" style="margin-top:12px"><div class="row"><div><div class="mut small">Ganancia</div><div style="font-size:32px;font-weight:800;color:' + (gan >= 0 ? "var(--gold2)" : "var(--warn)") + '">' + (gan < 0 ? "-" : "") + plata(Math.abs(gan)) + '</div></div></div>' +
     '<div class="row small" style="margin-top:10px;gap:14px"><span>Ventas <b class="ok">' + plata(ing) + '</b></span><span>Gastos <b class="warn">' + plata(gas) + '</b></span></div>' +
@@ -2095,6 +2123,7 @@ function pintarCajaTab() {
   ({balance:cjMovs, fiados:cjFiados, inv:cjInv, prov:cjProv, tienda:cjTienda, cierre:cjCierre})[cjTab](a, b, debe);
   el.onclick = e => {
     const t = e.target.closest("button"); if (!t) return;
+    if (t.hasAttribute("data-entrar")) { entrarTarjeta(); return; }
     if (t.dataset.per) { cjPer = t.dataset.per; pintarCajaTab(); }
     else if (t.dataset.tab) { cjTab = t.dataset.tab; pintarCajaTab(); }
     else if (t.id === "cjV") cobrar();
@@ -2242,7 +2271,7 @@ function guardarVenta(items, pago, nombre, pid, extra) {
 }
 
 /* ---------- comprobante ---------- */
-const folioDe = v => { const d = ymdSV(v.t); const n = D.ventas.filter(x => ymdSV(x.t) === d && x.t <= v.t).length; return d.slice(2).replace(/-/g, "") + "-" + n; };
+const folioDe = v => { if (v.folio) return v.folio; const d = ymdSV(v.t); const n = D.ventas.filter(x => ymdSV(x.t) === d && x.t <= v.t).length; return d.slice(2).replace(/-/g, "") + "-" + n; };
 function telDeVenta(v) {
   if (v.tel) return telSV(v.tel);
   const p = v.pid && (D.personas.find(x => x.id === v.pid) || gente().find(x => x.id === v.pid));
@@ -2293,10 +2322,24 @@ function imagenComprobante(v) {
   return c.toDataURL("image/jpeg", 0.9);
 }
 function mandarComprobante(v, tel) {
+  if (!v.folio) v.folio = folioDe(v); // el número queda fijo desde que el cliente lo recibe
   const img = imagenComprobante(v);
   const texto = "¡Gracias por tu visita" + (v.nombre ? ", " + primerNombre(v.nombre) : "") + "! 💈 Aquí va tu comprobante de Meraki Barbershop. Cuando querás tu próxima cita: https://merakibarbershop.com/citas/";
   v.comp = v.comp || []; v.comp.push(Date.now()); v.u = Date.now(); guardar(); subirDoc("v_" + v.id, v);
-  if (!APP) { const a = document.createElement("a"); a.href = img; a.download = "comprobante-" + folioDe(v) + ".jpg"; a.click(); return "ok"; }
+  if (!APP) {
+    // en el navegador: con número, se baja la imagen y se abre el chat (sirve aunque no lo tengás guardado);
+    // sin número, el menú de compartir del teléfono o la tablet
+    const nombre = "comprobante-" + folioDe(v) + ".jpg";
+    const bajar = () => { const a = document.createElement("a"); a.href = img; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); };
+    if (!tel && navigator.canShare) {
+      let f = null; try { const b = atob(img.split(",")[1]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); f = new File([u8], nombre, {type:"image/jpeg"}); } catch (e) {}
+      if (f && navigator.canShare({files:[f]})) { navigator.share({files:[f], text:texto}).catch(e => { if (!e || e.name !== "AbortError") bajar(); }); return "ok"; }
+    }
+    bajar();
+    if (tel) window.open("https://wa.me/" + tel + "?text=" + encodeURIComponent(texto), "_blank");
+    toast(tel ? "Comprobante descargado: adjuntalo en el chat de WhatsApp que se abrió" : "Comprobante descargado");
+    return "ok";
+  }
   if (typeof Android.comprobante === "function") return Android.comprobante(tel || "", texto, img);
   if (tel && typeof Android.whatsapp === "function") return Android.whatsapp(tel, texto, img);
   return Android.compartir(texto, img, "");
@@ -2590,6 +2633,42 @@ $("#fabVoz").onclick = () => {
   if (SR) { const r = new SR(); r.lang = "es-SV"; $("#fabVoz").classList.add("on"); r.onresult = e => window.onVoz(e.results[0][0].transcript); r.onerror = r.onend = () => $("#fabVoz").classList.remove("on"); r.start(); return; }
   const t = prompt("Escribí el cobro (ej.: un combo el patrón en efectivo a Carlos)"); window.onVoz(t);
 };
+
+/* ================================================================ Meraki Caja: la misma app, solo la caja */
+function ajustesCaja() {
+  const C = hoja("Ajustes de Meraki Caja", '<div class="card"><div class="small" style="line-height:1.6">' + (D.aj.rt ? '✅ Conectada con la cuenta de la barbería. Lo que anotás aquí aparece en el Meraki CRM de tu teléfono, y al revés.' : 'Todavía no entraste: lo que anotés se queda solo en este aparato.') + '</div>' +
+    (D.aj.rt && nPend() ? '<div class="small" style="margin-top:8px;color:var(--warn)">⏳ ' + nPend() + (nPend() === 1 ? ' cambio espera' : ' cambios esperan') + ' internet para subirse.</div>' : '') +
+    (D.aj.rt ? '<button class="btn full" style="margin-top:12px" id="acSync">↻ Actualizar ahora</button>' : '<button class="btn full" style="margin-top:12px" data-entrar>Entrar con Google</button>') + '</div>' +
+    '<label class="l">Tu meta del mes ($)</label><div class="row" style="gap:8px"><input type="number" id="acMeta" inputmode="decimal" value="' + D.aj.metaMes + '" style="flex:1"><button class="mini" id="acMetaOk">Guardar</button></div>' +
+    '<div class="small mut" style="margin-top:14px;line-height:1.5">Para tenerla como app: en el teléfono o la tablet, abrí el menú del navegador y tocá «Agregar a la pantalla principal». En la compu, el ícono de instalar en la barra de direcciones.</div>' +
+    (D.aj.rt ? '<button class="btn dark full" style="margin-top:18px;color:var(--warn)" id="acSalir">Cerrar sesión y borrar los datos de este aparato</button>' : ''));
+  C.onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-entrar")) return entrarTarjeta();
+    if (b.id === "acSync") { b.innerHTML = '<span class="cargando"></span>'; await traerTarjeta(true).catch(() => {}); toast("Actualizado"); cerrarHoja(); }
+    if (b.id === "acMetaOk") { const m = parseFloat($("#acMeta").value); if (m > 0) { D.aj.metaMes = m; guardar(); toast("Meta guardada"); } }
+    if (b.id === "acSalir") {
+      const n = nPend();
+      if (!confirm((n ? "OJO: " + n + (n === 1 ? " cambio todavía no se ha subido" : " cambios todavía no se han subido") + " a la nube y se perderían.\n\n" : "") + "¿Cerrar sesión? Se borran los datos guardados en este aparato (en la nube y en tu CRM no se borra nada).")) return;
+      try { localStorage.removeItem("crm"); } catch (err) {}
+      location.href = "https://josemontes20201234-pixel.github.io/crm/login.html?app=caja&salir=1";
+    }
+  };
+}
+if (CAJA) {
+  document.body.classList.add("modo-caja");
+  document.title = "Meraki Caja";
+  const b0 = document.querySelector("header .brand"); if (b0) b0.innerHTML = "<b>MERAKI CAJA</b><small id=\"subt\">Ventas · Gastos · Fiados</small>";
+  let rtWeb = null; try { rtWeb = localStorage.getItem("meraki_caja_rt"); localStorage.removeItem("meraki_caja_rt"); } catch (e) {}
+  if (rtWeb) { D.aj.rt = rtWeb; D.aj.crmNube = true; D.tm.cuando = 0; ficha = null; guardar(); setTimeout(() => toast("¡Listo! Ya estás en tu caja"), 400); }
+  $("#btnAj").onclick = ajustesCaja;
+  ir("caja");
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !D.aj.rt) return;
+    traerTarjeta(Date.now() - D.tm.cuando > 60e3).catch(() => {}).then(reintentarPend).then(() => { if (!$("#hoja").classList.contains("on")) pintarTodo(); });
+  });
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 
 pintarTodo();
 traerTarjeta(false).catch(() => {}).then(traerCitas).then(() => { pintarTodo(); alarmas(); });
