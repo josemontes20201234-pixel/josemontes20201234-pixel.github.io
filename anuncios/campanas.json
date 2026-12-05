@@ -1,0 +1,12 @@
+{
+  "campanas": [
+    {
+      "id": "referidos-2026-12",
+      "titulo": "Traé a un amigo",
+      "seg": "clientes",
+      "hasta": "2026-12-31",
+      "imagen": "https://josemontes20201234-pixel.github.io/anuncios/referidos-feed.jpg",
+      "mensaje": "¡Hola, {nombre}! 💈 Te cuento algo nuevo en Meraki: si traés a un amigo, su bebida va por la casa y vos te ganás un sello extra en tu Tarjeta Meraki ✨ Solo que nos diga que viene de tu parte. Válido hasta el 31 de diciembre. ¡Te esperamos!"
+    }
+  ]
+}
