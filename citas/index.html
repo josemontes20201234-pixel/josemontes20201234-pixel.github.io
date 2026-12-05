@@ -132,15 +132,17 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 const WA_MERAKI = "50360618603";
+// [nombre, precio hasta el 14 de diciembre, precio desde el martes 15 de diciembre de 2026, descripción, nombre desde el 15 (si cambia)]
 const SERVICIOS = [
-  ["Corte clásico", "3.50", "Corte a tijera o máquina con acabado limpio y perfilado de patillas."],
-  ["Corte moderno", "4.00", "Degradados, cortes a cero y técnicas de tendencia, terminado con producto."],
-  ["Combo el patrón", "5.00", "Corte moderno o clásico, perfilado de cejas y tónico refrescante."],
-  ["Servicio full detalle", "6.00", "Corte moderno o clásico, barba perfilada con navaja y toalla tibia de limpieza."],
-  ["Diseño de barba el patrón", "3.50", "Diseño y definición de barba con acabado profesional."],
-  ["Perfilado express", "2.00", "Perfilado rápido para mantener tu línea impecable."],
-  ["Ritual Meraki Spa", "5.00", "Una experiencia de cuidado y relajación al estilo Meraki."]
+  ["Corte clásico", "3.50", "4.00", "Corte a tijera o máquina con acabado limpio y perfilado de patillas."],
+  ["Corte moderno", "4.00", "5.00", "Degradados, cortes a cero y técnicas de tendencia, terminado con producto."],
+  ["Combo el patrón", "5.00", "6.50", "Corte moderno o clásico, perfilado de cejas y tónico refrescante."],
+  ["Servicio full detalle", "6.00", "8.00", "Corte moderno o clásico, barba perfilada con navaja y toalla tibia de limpieza."],
+  ["Diseño de barba el patrón", "3.50", "4.50", "Diseño y definición de barba con acabado profesional.", "Diseño de barba Meraki"],
+  ["Perfilado express", "2.00", "2.50", "Perfilado rápido para mantener tu línea impecable."],
+  ["Ritual Meraki Spa", "5.00", "6.50", "Una experiencia de cuidado y relajación al estilo Meraki."]
 ];
+const CAMBIO = "2026-12-15", FIN_TARJETA = "2027-01-31";   // precios nuevos desde el 15; Tarjeta Meraki de antes respeta el anterior hasta el 31 de enero
 const HORAS = [6,7,8,9,10,11,13,14,15,16];   // de 12 a 1 es almuerzo
 const DIAS_ADELANTE = 14;
 const DS = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
@@ -156,7 +158,7 @@ const idDe = (f, h) => f + "_" + String(h).padStart(2, "0");
 const hTxt = h => (h % 12 || 12) + ":00 " + (h < 12 ? "a.m." : "p.m.");
 const fTxt = f => { const d = new Date(f + "T12:00:00Z"); return DL[d.getUTCDay()] + " " + d.getUTCDate() + " de " + MS[d.getUTCMonth()]; };
 
-const sel = {serv:null, dia:null, hora:null};
+const sel = {serv:null, si:null, dia:null, hora:null};   // si = servicio elegido; serv = su nombre según el día
 let ocupado = new Set();
 // Horario especial que Jose pone en su app (cerrado, abre más tarde, cierra más temprano). Esas horas además quedan
 // bloqueadas en la agenda; esto es para que el día diga «cerrado» y no «lleno».
@@ -187,9 +189,17 @@ function pintarMia() {
   $("#mia").innerHTML = c ? '<div class="mia"><div class="nota" style="margin:0">Ya tenés cita apartada</div><div style="font:500 20px/1.3 var(--f-display);margin-top:2px">' + esc(fTxt(c.f)) + ', ' + hTxt(c.h) + '</div><div class="nota" style="margin-top:4px">' + esc(c.s) + '. Para cambiarla o cancelarla escribinos al WhatsApp.</div></div>' : "";
 }
 
-/* ---------- servicios ---------- */
-$("#serv").innerHTML = SERVICIOS.map((s, i) => '<button class="op" data-i="' + i + '"><div class="n">' + esc(s[0]) + '</div><div class="p">$' + s[1] + '</div><div class="x">' + esc(s[2] || "") + '</div></button>').join("");
-$("#serv").onclick = e => { const b = e.target.closest(".op"); if (!b) return; sel.serv = SERVICIOS[b.dataset.i][0]; $("#serv").querySelectorAll(".op").forEach(x => x.classList.toggle("on", x === b)); revisar(); };
+/* ---------- servicios (el precio va según el día de la cita) ---------- */
+const hoyF = () => ymd(ahoraSV());
+const precioDe = (s, f) => ((f || hoyF()) >= CAMBIO ? s[2] : s[1]);
+const nombreDe = (s, f) => ((f || hoyF()) >= CAMBIO && s[4] ? s[4] : s[0]);
+function pintarServ() {
+  const antes = !sel.dia && hoyF() < CAMBIO;   // sin día elegido y todavía antes del 15: se avisa el precio nuevo
+  $("#serv").innerHTML = SERVICIOS.map((s, i) => '<button class="op' + (sel.si === i ? " on" : "") + '" data-i="' + i + '"><div class="n">' + esc(nombreDe(s, sel.dia)) + '</div><div class="p">$' + precioDe(s, sel.dia) + '</div>' +
+    (antes ? '<div class="x" style="margin-top:2px">Desde el 15 de dic.: $' + s[2] + '</div>' : '') + '<div class="x">' + esc(s[3] || "") + '</div></button>').join("");
+}
+pintarServ();
+$("#serv").onclick = e => { const b = e.target.closest(".op"); if (!b) return; sel.si = Number(b.dataset.i); $("#serv").querySelectorAll(".op").forEach(x => x.classList.toggle("on", x === b)); revisar(); };
 
 /* ---------- días ---------- */
 function diasDisponibles() {
@@ -209,7 +219,7 @@ function pintarDias() {
     return '<button class="dia' + (sel.dia === d.f ? " on" : "") + '" data-f="' + d.f + '"' + (cerrado || !n ? " disabled" : "") + '><div class="d">' + (d.i === 0 ? "Hoy" : d.i === 1 ? "Mañ." : DS[d.dow]) + '</div><div class="n">' + d.n + '</div><div class="s">' + s + '</div></button>';
   }).join("");
 }
-$("#dias").onclick = e => { const b = e.target.closest(".dia"); if (!b || b.disabled) return; sel.dia = b.dataset.f; sel.hora = null; pintarDias(); pintarHoras(); revisar(); };
+$("#dias").onclick = e => { const b = e.target.closest(".dia"); if (!b || b.disabled) return; sel.dia = b.dataset.f; sel.hora = null; pintarDias(); pintarHoras(); pintarServ(); revisar(); };
 
 /* ---------- horas ---------- */
 function pintarHoras() {
@@ -223,11 +233,14 @@ $("#horas").onclick = e => { const b = e.target.closest(".hr"); if (!b || b.disa
 const telLimpio = () => $("#tel").value.replace(/\D/g, "").replace(/^503(?=\d{8}$)/, "");
 ["nom", "tel"].forEach(id => $("#" + id).addEventListener("input", revisar));
 function revisar() {
+  sel.serv = sel.si != null ? nombreDe(SERVICIOS[sel.si], sel.dia) : null;
   const listo = sel.serv && sel.dia && sel.hora != null && $("#nom").value.trim().length >= 2 && /^[67]\d{7}$/.test(telLimpio());
   $("#ok").disabled = !listo;
   if (sel.serv && sel.dia && sel.hora != null) {
     $("#res").hidden = false;
-    $("#res").innerHTML = '<div class="k">Tu cita</div><div class="v">' + esc(fTxt(sel.dia)) + ', ' + hTxt(sel.hora) + '</div><div class="nota" style="margin-top:4px">' + esc(sel.serv) + '</div>';
+    const s = SERVICIOS[sel.si];
+    const tarjeta = sel.dia >= CAMBIO && sel.dia <= FIN_TARJETA && s[1] !== s[2] ? '<div class="nota" style="margin-top:6px">¿Tu Tarjeta Meraki es de antes del 15 de diciembre? Te respetamos el precio anterior ($' + s[1] + ') hasta el 31 de enero.</div>' : '';
+    $("#res").innerHTML = '<div class="k">Tu cita</div><div class="v">' + esc(fTxt(sel.dia)) + ', ' + hTxt(sel.hora) + '</div><div class="nota" style="margin-top:4px">' + esc(sel.serv) + ' · $' + precioDe(s, sel.dia) + '</div>' + tarjeta;
   } else $("#res").hidden = true;
 }
 
@@ -278,7 +291,7 @@ $("#ok").onclick = async () => {
 /* ---------- arranque ---------- */
 try { const yo = JSON.parse(localStorage.getItem("meraki_yo") || "null"); if (yo) { $("#nom").value = yo.nombre || ""; $("#tel").value = yo.tel || ""; } } catch(e) {}
 const q = new URLSearchParams(location.search);
-if (q.get("s")) { const i = SERVICIOS.findIndex(s => s[0].toLowerCase().startsWith(q.get("s").toLowerCase())); if (i >= 0) { sel.serv = SERVICIOS[i][0]; $("#serv").children[i].classList.add("on"); } }
+if (q.get("s")) { const i = SERVICIOS.findIndex(s => s[0].toLowerCase().startsWith(q.get("s").toLowerCase())); if (i >= 0) { sel.si = i; pintarServ(); } }
 pintarMia(); pintarDias(); cargar();
 fetch("https://merakibarbershop.com/api/horario", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(j => {
   if (!j || !Array.isArray(j.dias)) return;
