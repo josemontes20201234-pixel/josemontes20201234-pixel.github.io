@@ -1,0 +1,64 @@
+name: Meraki Escudo privado (cifrado)
+# El proyecto de Meraki Escudo llega cifrado a la rama temporal privado-tmp y el APK firmado se devuelve cifrado.
+# En los registros no aparecen la clave, la contraseña de la llave de firma ni el código.
+on:
+  workflow_dispatch:
+    inputs:
+      archivo:
+        description: Ruta del proyecto cifrado dentro de la rama privado-tmp
+        required: true
+      clave:
+        description: Clave (no se muestra en los registros)
+        required: true
+permissions:
+  contents: write
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Ocultar la clave
+        run: echo "::add-mask::$(jq -r '.inputs.clave' "$GITHUB_EVENT_PATH")"
+      - uses: actions/checkout@v4
+        with:
+          ref: privado-tmp
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilar y firmar
+        run: |
+          set -euo pipefail
+          K=$(jq -r '.inputs.clave' "$GITHUB_EVENT_PATH")
+          F=$(jq -r '.inputs.archivo' "$GITHUB_EVENT_PATH")
+          W=$(mktemp -d)
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass "pass:$K" -in "$F" -out "$W/p.zip"
+          (cd "$W" && unzip -q p.zip)
+          P="$W/escudo"
+          PW=$(cat "$P/firma.txt"); echo "::add-mask::$PW"; export PW
+          S=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
+          BT=$(ls -d "$S"/build-tools/* | sort -V | tail -1)
+          PL=$(ls -d "$S"/platforms/android-* | sort -V | tail -1)
+          J="$PL/android.jar"
+          echo "build-tools $(basename "$BT") · $(basename "$PL")"
+          B="$W/b"; mkdir -p "$B/classes" "$B/gen" "$B/dex"
+          "$BT/aapt2" compile --dir "$P/res" -o "$B/res.zip"
+          "$BT/aapt2" link -I "$J" --manifest "$P/AndroidManifest.xml" -A "$P/assets" -o "$B/base.apk" "$B/res.zip" --java "$B/gen"
+          javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$J" -d "$B/classes" \
+              $(find "$P/src" "$B/gen" -name '*.java')
+          (cd "$B/classes" && jar cf "$B/classes.jar" .)
+          java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 28 --lib "$J" --output "$B/dex" "$B/classes.jar"
+          cp "$B/base.apk" "$B/unsigned.apk"
+          (cd "$B/dex" && zip -q -j "$B/unsigned.apk" classes.dex)
+          "$BT/zipalign" -f -p 4 "$B/unsigned.apk" "$B/aligned.apk"
+          "$BT/apksigner" sign --ks "$P/escudo.keystore" --ks-key-alias meraki --ks-pass env:PW --key-pass env:PW \
+              --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false \
+              --out "$B/escudo.apk" "$B/aligned.apk"
+          "$BT/apksigner" verify "$B/escudo.apk" && echo "Firma verificada"
+          openssl enc -aes-256-cbc -pbkdf2 -pass "pass:$K" -in "$B/escudo.apk" -out "$GITHUB_WORKSPACE/$F.apk.enc"
+          rm -rf "$W"
+          git config user.name "compilador"
+          git config user.email "compilador@users.noreply.github.com"
+          git add "$F.apk.enc"
+          git commit -qm "APK cifrado"
+          git push -q origin HEAD:privado-tmp
