@@ -2,7 +2,7 @@ name: Meraki Enfoque APK
 on:
   push:
     branches: [main]
-    paths: ['enfoque/**', '.github/workflows/enfoque.yml']
+    paths: ['enfoque/**', '.github/workflows/enfoque.yml', '.github/scripts/enfoque-firmar.sh']
   workflow_dispatch:
 permissions:
   contents: write
@@ -24,11 +24,12 @@ jobs:
         run: |
           if [ -z "$ENFOQUE_KEY_PASSWORD" ]; then echo "::error::Falta el secreto ENFOQUE_KEY_PASSWORD en Settings > Secrets and variables > Actions"; exit 1; fi
           gradle -p enfoque assembleRelease --no-daemon --stacktrace
+          # Firma final: llave nueva + prueba de rotación, para instalarse encima de las versiones con la llave vieja.
+          bash .github/scripts/enfoque-firmar.sh enfoque/app/build/outputs/apk/release/app-release.apk meraki-enfoque.apk
       - name: Publicar APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp enfoque/app/build/outputs/apk/release/app-release.apk meraki-enfoque.apk
           gh release create "enfoque-${GITHUB_RUN_NUMBER}" meraki-enfoque.apk \
             --title "Meraki Enfoque 1.0.${GITHUB_RUN_NUMBER}" \
             --notes "Descargá meraki-enfoque.apk e instalalo en tu Android." --latest=false

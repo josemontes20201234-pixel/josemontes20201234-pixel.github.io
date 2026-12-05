@@ -6,3 +6,12 @@ vive en los secretos de GitHub Actions (`LAUNCHER_KEY_PASSWORD` para Launcher y 
 
 Las llaves anteriores (`meraki-launcher.jks`, `meraki-enfoque.jks`) quedaron retiradas el 14 nov 2026
 porque estaban públicas.
+
+## Puente de la llave vieja a la nueva (desde la 1.0.4)
+
+Las versiones 1.0.1 y 1.0.2 se firmaron con la llave vieja, así que Android no dejaba instalar la 1.0.3
+encima (error `failureConflict`). Desde la 1.0.4, cada APK va firmada con la llave nueva más
+`app/enfoque-rotacion.lineage`, la prueba de rotación (APK Signature Scheme v3) en la que la llave vieja da
+fe de la nueva. Con eso, la app instalada con la llave vieja se actualiza sin perder sus datos, y después
+Android ya no acepta APKs firmadas solo con la llave vieja. El archivo `.lineage` no es secreto: solo trae
+certificados y firmas. La firma la hace `.github/scripts/enfoque-firmar.sh`.

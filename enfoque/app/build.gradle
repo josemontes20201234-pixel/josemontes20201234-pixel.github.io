@@ -5,7 +5,9 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId 'com.josemontes.enfoque'
-        minSdk 26
+        // 28 (Android 9) porque la APK final va firmada solo con el esquema v3, el que lleva
+        // la prueba de rotación de la llave vieja a la nueva (ver .github/scripts/enfoque-firmar.sh).
+        minSdk 28
         targetSdk 34
         versionCode build
         versionName "1.0." + build
@@ -14,6 +16,7 @@ android {
         release {
             // Firma fija para que cada versión nueva se instale encima de la anterior.
             // La llave está cifrada (AES-256); su contraseña vive solo en el secreto ENFOQUE_KEY_PASSWORD de GitHub.
+            // Después del build, el flujo vuelve a firmar con apksigner y le agrega enfoque-rotacion.lineage.
             storeFile file('meraki-enfoque-2026.jks')
             storePassword System.getenv('ENFOQUE_KEY_PASSWORD')
             keyAlias 'meraki'
