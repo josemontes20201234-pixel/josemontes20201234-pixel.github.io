@@ -15,3 +15,7 @@ encima (error `failureConflict`). Desde la 1.0.4, cada APK va firmada con la lla
 fe de la nueva. Con eso, la app instalada con la llave vieja se actualiza sin perder sus datos, y después
 Android ya no acepta APKs firmadas solo con la llave vieja. El archivo `.lineage` no es secreto: solo trae
 certificados y firmas. La firma la hace `.github/scripts/enfoque-firmar.sh`.
+
+La prueba se creó una sola vez el 5 dic 2026 con el flujo `enfoque-puente.yml`, que además la probó en un
+emulador con Android 14 (la 1.0.2 se actualizó sin perder datos y una APK firmada solo con la llave vieja
+fue rechazada). Ese flujo se borró después de usarlo; queda en el historial (commit 3269646).
