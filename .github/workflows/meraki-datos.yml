@@ -1,0 +1,36 @@
+name: Meraki web — datos para agentes de IA
+# Cada día pone al día los precios y promociones que leen los agentes de IA en merakibarbershop.com:
+# el JSON-LD y la lista de servicios de meraki/index.html, y meraki/llms.txt (ver .github/scripts/meraki-datos.py).
+on:
+  schedule:
+    - cron: '7 6 * * *'   # 12:07 a. m. en El Salvador
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/scripts/meraki-datos.py', 'meraki/meraki.js']
+permissions:
+  contents: write
+concurrency:
+  group: meraki-datos
+  cancel-in-progress: false
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Poner los datos al día
+        run: python3 .github/scripts/meraki-datos.py
+      - name: Guardar si cambió algo
+        run: |
+          if git diff --quiet -- meraki/index.html meraki/llms.txt && [ -z "$(git status --porcelain -- meraki/llms.txt)" ]; then
+            echo "Sin cambios"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add meraki/index.html meraki/llms.txt
+          git commit -q -m "Meraki web: precios y promociones del día para agentes de IA [skip ci]"
+          for i in 1 2 3; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep 10
+          done
+          echo "::error::No se pudo guardar"; exit 1

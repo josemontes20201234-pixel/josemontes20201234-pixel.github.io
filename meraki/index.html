@@ -36,15 +36,175 @@
   "image": "https://merakibarbershop.com/img/og.jpg",
   "logo": "https://merakibarbershop.com/img/logo-meraki.png",
   "telephone": "+503 6061-8603",
-  "priceRange": "$2 - $8",
+  "priceRange": "$2 - $6",
   "currenciesAccepted": "USD",
   "paymentAccepted": "Efectivo, tarjeta de crédito, tarjeta de débito",
   "hasMap": "https://maps.app.goo.gl/ztvWChtwbf371wTP6",
-  "geo": {"@type": "GeoCoordinates", "latitude": 13.8006125, "longitude": -89.1791094},
-  "address": {"@type": "PostalAddress", "streetAddress": "1a Calle Poniente", "addressLocality": "Apopa", "addressRegion": "San Salvador", "addressCountry": "SV"},
-  "openingHoursSpecification": [{"@type": "OpeningHoursSpecification", "dayOfWeek": ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], "opens": "06:00", "closes": "17:00"}],
-  "sameAs": ["https://www.instagram.com/meraki20256/", "https://www.tiktok.com/@merakibarbershop.sv", "https://www.facebook.com/share/18z2LGQuB7/"],
-  "potentialAction": {"@type": "ReserveAction", "target": "https://josemontes20201234-pixel.github.io/citas/"}
+  "geo": {
+    "@type": "GeoCoordinates",
+    "latitude": 13.8006125,
+    "longitude": -89.1791094
+  },
+  "address": {
+    "@type": "PostalAddress",
+    "streetAddress": "1a Calle Poniente",
+    "addressLocality": "Apopa",
+    "addressRegion": "San Salvador",
+    "addressCountry": "SV"
+  },
+  "openingHoursSpecification": [
+    {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": [
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday"
+      ],
+      "opens": "06:00",
+      "closes": "17:00"
+    }
+  ],
+  "sameAs": [
+    "https://www.instagram.com/meraki20256/",
+    "https://www.tiktok.com/@merakibarbershop.sv",
+    "https://www.facebook.com/share/18z2LGQuB7/"
+  ],
+  "potentialAction": {
+    "@type": "ReserveAction",
+    "name": "Apartar cita",
+    "target": {
+      "@type": "EntryPoint",
+      "urlTemplate": "https://merakibarbershop.com/citas/",
+      "inLanguage": "es",
+      "actionPlatform": [
+        "https://schema.org/DesktopWebPlatform",
+        "https://schema.org/MobileWebPlatform"
+      ]
+    },
+    "result": {
+      "@type": "Reservation",
+      "name": "Cita en Meraki Barbershop"
+    }
+  },
+  "areaServed": [
+    "Apopa",
+    "Nejapa",
+    "Tonacatepeque"
+  ],
+  "hasOfferCatalog": {
+    "@type": "OfferCatalog",
+    "name": "Servicios de Meraki Barbershop",
+    "itemListElement": [
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Corte clásico",
+          "description": "Corte a tijera o máquina, acabado limpio y perfilado de patillas."
+        },
+        "price": "3.50",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Corte moderno",
+          "description": "Degradados, cortes a cero, técnicas de tendencia y acabado con producto."
+        },
+        "price": "4.00",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Combo el patrón",
+          "description": "Corte moderno o clásico, perfilado de cejas y tónico refrescante."
+        },
+        "price": "5.00",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Servicio full detalle",
+          "description": "Corte moderno o clásico, barba perfilada con navaja y toalla tibia."
+        },
+        "price": "6.00",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Diseño de barba el patrón",
+          "description": "Diseño y definición de barba."
+        },
+        "price": "3.50",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Perfilado express",
+          "description": "Perfilado rápido."
+        },
+        "price": "2.00",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Ritual Meraki Spa",
+          "description": "Cuidado y relajación. Preguntanos los detalles."
+        },
+        "price": "5.00",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Servicio a domicilio",
+          "description": "Corte en tu casa en Apopa, Nejapa o Tonacatepeque. Se agenda por WhatsApp."
+        },
+        "priceSpecification": {
+          "@type": "PriceSpecification",
+          "minPrice": "2.00",
+          "priceCurrency": "USD",
+          "description": "Costo extra que se suma al servicio, según la zona."
+        }
+      }
+    ]
+  },
+  "event": {
+    "@type": "Event",
+    "name": "Semana Aniversario Meraki",
+    "description": "Meraki cumple un año en su local. Con cada visita, un boleto para la rifa de un Servicio full detalle el domingo 13 de diciembre.",
+    "startDate": "2026-12-08",
+    "endDate": "2026-12-13",
+    "eventStatus": "https://schema.org/EventScheduled",
+    "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+    "location": {
+      "@type": "Place",
+      "name": "Meraki Barbershop",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "1a Calle Poniente",
+        "addressLocality": "Apopa",
+        "addressRegion": "San Salvador",
+        "addressCountry": "SV"
+      }
+    },
+    "url": "https://merakibarbershop.com/aniversario/"
+  }
 }
 </script>
 </head>
