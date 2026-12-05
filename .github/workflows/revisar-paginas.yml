@@ -12,3 +12,18 @@ jobs:
             code=$(curl -s -o /tmp/p.html -w "%{http_code}" -A "facebookexternalhit/1.1" "$u")
             echo "$u -> $code | $(grep -o '<title>[^<]*' /tmp/p.html | sed 's/<title>//')"
           done
+      - name: Datos para agentes de IA en merakibarbershop.com
+        run: |
+          code=$(curl -s -o /tmp/llms.txt -w "%{http_code}" "https://merakibarbershop.com/llms.txt")
+          echo "llms.txt -> $code | $(head -1 /tmp/llms.txt)"
+          grep -m3 -E "^- Corte" /tmp/llms.txt || true
+          curl -s -A "Mozilla/5.0" -o /tmp/inicio.html "https://merakibarbershop.com/"
+          python3 - <<'PY'
+          import re, json
+          t = open("/tmp/inicio.html", encoding="utf-8").read()
+          m = re.search(r'<script type="application/ld\+json">(.*?)</script>', t, re.S)
+          d = json.loads(m.group(1)) if m else {}
+          ofertas = d.get("hasOfferCatalog", {}).get("itemListElement", [])
+          citas = (d.get("potentialAction") or {}).get("target", {})
+          print("JSON-LD:", d.get("@type"), "| servicios con precio:", len(ofertas), "| citas:", citas.get("urlTemplate") if isinstance(citas, dict) else citas)
+          PY
