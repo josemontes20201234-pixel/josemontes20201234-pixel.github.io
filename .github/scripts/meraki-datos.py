@@ -130,7 +130,8 @@ L = [
     f"- WhatsApp: {WHATSAPP} (https://wa.me/50360618603)",
     "- Horario: martes a domingo, de 6:00 a. m. a 5:00 p. m. Lunes cerrado. De 12:00 a 1:00 p. m. no hay citas (almuerzo).",
     "- Citas de una hora, hasta 14 días adelante y con al menos una hora de aviso.",
-    f"- Dirección: 1a Calle Poniente, cerca del Mercado Municipal, Apopa, San Salvador. Google Maps: {MAPA}",
+    "- Dirección: 1a Calle Poniente, Apopa, San Salvador, en el Mercado Municipal (Av. Quirino Chávez N.º 91). "
+    f"Referencia: atrás de ex ANTEL, una cuadra antes de la cuadra del CAN. Google Maps: {MAPA}",
     "- Pagos: efectivo y tarjeta de crédito o débito.",
     "",
     f"## Servicios y precios (dólares, vigentes al {fecha_larga(hoy)})",
