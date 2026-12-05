@@ -35,7 +35,7 @@ const $ = s => document.querySelector(s);
 const prov = new GoogleAuthProvider(); prov.setCustomParameters({prompt:"select_account"});
 // ?app=caja: Meraki Caja en la web (misma cuenta). La llave se deja en este mismo sitio y se vuelve a la caja.
 const CAJA = new URLSearchParams(location.search).get("app") === "caja";
-if (CAJA) { document.title = "Meraki Caja · Entrar"; $("h1").textContent = "MERAKI CAJA"; $("#t").textContent = "Entrá con la cuenta de Google de la barbería para ver tu caja."; }
+if (CAJA) { document.title = "Meraki Caja · Entrar"; $("h1").textContent = "MERAKI CAJA"; $("#t").textContent = "Entrá con la misma cuenta de Google de Tarjeta Meraki para ver tu caja."; }
 getRedirectResult(auth).catch(()=>{});
 // ?salir=1 (desde Meraki Caja): cierra la sesión de Google en este aparato antes de mostrar el botón
 let listo = !(CAJA && new URLSearchParams(location.search).get("salir") === "1");
@@ -47,7 +47,7 @@ $("#entrar").onclick = async () => {
 onAuthStateChanged(auth, u => {
   if (!u || !listo) return;
   if ((u.email||"").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
-    $("#t").innerHTML = '<span class="e">Esa cuenta no es la de Meraki. Entrá con la cuenta de la barbería.</span>';
+    $("#t").innerHTML = '<span class="e">Esa cuenta no es la de Meraki. Entrá con la misma cuenta de Google de Tarjeta Meraki.</span>';
     $("#a").innerHTML = '<button class="b g" id="otra">Usar otra cuenta</button>';
     $("#otra").onclick = () => signOut(auth).then(()=>location.reload());
     return;

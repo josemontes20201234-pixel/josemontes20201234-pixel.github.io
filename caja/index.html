@@ -2119,7 +2119,7 @@ function pintarCajaTab() {
   const debe = fPend().reduce((s, f) => s + saldoF(f), 0), bajo = invBajo().length;
   let x = '<div class="row" style="margin-top:8px"><h2 style="margin:0">Caja</h2><span class="sp"></span><button class="mini" id="cjGraf">📊 Gráficas</button></div>';
   if (D.aj.rt && D.aj.crmNube !== false && nPend()) x += '<div class="small mut" style="margin-top:6px">⏳ ' + nPend() + (nPend() === 1 ? ' cambio espera' : ' cambios esperan') + ' internet para subirse a la nube. Se suben solos.</div>';
-  if (CAJA && !D.aj.rt) x = '<div class="card" style="margin-top:8px;border-color:var(--gold)"><div class="small" style="line-height:1.5">Entrá con la cuenta de Google de la barbería para ver aquí las mismas ventas, gastos y fiados del Meraki CRM.</div><button class="btn full" style="margin-top:10px" data-entrar>Entrar con Google</button></div>' + x;
+  if (CAJA && !D.aj.rt) x = '<div class="card" style="margin-top:8px;border-color:var(--gold)"><div class="small" style="line-height:1.5">Entrá con la misma cuenta de Google de Tarjeta Meraki para ver aquí las mismas ventas, gastos y fiados del Meraki CRM.</div><button class="btn full" style="margin-top:10px" data-entrar>Entrar con Google</button></div>' + x;
   x += '<div class="chips" style="margin-top:10px" id="cjPer">' + [["hoy","Hoy"],["semana","Esta semana"],["mes","Este mes"]].map(([k, n]) => '<button class="chip' + (cjPer === k ? " on" : "") + '" data-per="' + k + '">' + n + '</button>').join("") + '</div>';
   x += '<div class="card" style="margin-top:12px"><div class="row"><div><div class="mut small">Ganancia</div><div style="font-size:32px;font-weight:800;color:' + (gan >= 0 ? "var(--gold2)" : "var(--warn)") + '">' + (gan < 0 ? "-" : "") + plata(Math.abs(gan)) + '</div></div></div>' +
     '<div class="row small" style="margin-top:10px;gap:14px"><span>Ventas <b class="ok">' + plata(ing) + '</b></span><span>Gastos <b class="warn">' + plata(gas) + '</b></span></div>' +
@@ -2642,7 +2642,7 @@ $("#fabVoz").onclick = () => {
 
 /* ================================================================ Meraki Caja: la misma app, solo la caja */
 function ajustesCaja() {
-  const C = hoja("Ajustes de Meraki Caja", '<div class="card"><div class="small" style="line-height:1.6">' + (D.aj.rt ? '✅ Conectada con la cuenta de la barbería. Lo que anotás aquí aparece en el Meraki CRM de tu teléfono, y al revés.' : 'Todavía no entraste: lo que anotés se queda solo en este aparato.') + '</div>' +
+  const C = hoja("Ajustes de Meraki Caja", '<div class="card"><div class="small" style="line-height:1.6">' + (D.aj.rt ? '✅ Conectada con tu cuenta de Tarjeta Meraki. Lo que anotás aquí aparece en el Meraki CRM de tu teléfono, y al revés.' : 'Todavía no entraste: lo que anotés se queda solo en este aparato.') + '</div>' +
     (D.aj.rt && nPend() ? '<div class="small" style="margin-top:8px;color:var(--warn)">⏳ ' + nPend() + (nPend() === 1 ? ' cambio espera' : ' cambios esperan') + ' internet para subirse.</div>' : '') +
     (D.aj.rt ? '<button class="btn full" style="margin-top:12px" id="acSync">↻ Actualizar ahora</button>' : '<button class="btn full" style="margin-top:12px" data-entrar>Entrar con Google</button>') + '</div>' +
     '<label class="l">Tu meta del mes ($)</label><div class="row" style="gap:8px"><input type="number" id="acMeta" inputmode="decimal" value="' + D.aj.metaMes + '" style="flex:1"><button class="mini" id="acMetaOk">Guardar</button></div>' +
