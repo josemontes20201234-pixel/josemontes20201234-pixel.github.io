@@ -56,6 +56,7 @@ jobs:
           REHACER: ${{ inputs.rehacer }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_CUENTA: bcefe39d21eb6d4d1db006a3f7db17a9
+          MAXIMO: 30
         run: python .github/scripts/fabula-retratos.py
       - name: Borrar el trabajador temporal
         if: always()

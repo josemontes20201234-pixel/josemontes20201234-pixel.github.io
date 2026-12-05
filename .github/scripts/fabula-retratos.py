@@ -1,4 +1,4 @@
-# Hace los retratos de Fábula con FLUX.1 [schnell] (Workers AI, cuota gratis diaria de Cloudflare):
+# Hace los retratos de Fábula con FLUX.1 [schnell] (Workers AI, cuota gratis de Cloudflare: 10,000 neuronas en 24 horas, compartida con Leo):
 # por el trabajador temporal «fabula-retratos» o, si Cloudflare no deja llegar a él, por la API de Workers AI.
 # Entradas por entorno: CLAVE (clave de un solo uso del trabajador), SOLO (ids separados por coma),
 # REHACER ("true" para volver a hacer los que ya existen: cada vez sale una foto distinta), CF_TOKEN y CF_CUENTA (plan B).
@@ -36,6 +36,12 @@ sin = [i for i in ids if i not in desc]
 if sin: print("Personajes sin descripción (no se hacen):", ", ".join(sin))
 
 pendientes = [] if SOLO_INDICE else [i for i in ids if i in desc and (not SOLO or i in SOLO) and (REHACER or not (DESTINO / (i + ".webp")).exists())]
+# Tope por corrida: la cuota gratis de Workers AI (10,000 neuronas en 24 horas) la comparte Leo para escuchar audios.
+# Cada retrato gastó unas 160 neuronas, así que 30 dejan más de la mitad libre para Leo.
+MAXIMO = int(os.environ.get("MAXIMO") or 30)
+if len(pendientes) > MAXIMO:
+    print(f"Hoy solo se hacen {MAXIMO} de {len(pendientes)} (para dejarle cuota a Leo); el resto, en otra corrida 24 horas después.")
+    pendientes = pendientes[:MAXIMO]
 print(f"Personajes: {len(ids)} · por hacer: {len(pendientes)}", flush=True)
 
 def por_trabajador(cuerpo):
