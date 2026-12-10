@@ -67,11 +67,13 @@ if [ "${CAPTURAS:-0}" = "1" ]; then
     python3 -c "import PIL" 2>/dev/null || pip3 install -q pillow >/dev/null 2>&1 || pip3 install -q --break-system-packages pillow >/dev/null 2>&1
     python3 -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im = im.resize((im.width * 2 // 5, im.height * 2 // 5)); im.save(sys.argv[2], quality=72)" "$1" "$2"
   }
-  foto() { adb exec-out screencap -p > /tmp/$1.png && achicar /tmp/$1.png /tmp/$1.jpg && echo "CAPTURA_$1_INICIO" && base64 -w0 /tmp/$1.jpg && echo && echo "CAPTURA_$1_FIN"; }
+  foto() { adb exec-out screencap -p > /tmp/$1.png && achicar /tmp/$1.png /tmp/$1.jpg && echo "CAPTURA_$1_INICIO" && base64 /tmp/$1.jpg && echo "CAPTURA_$1_FIN"; }
+  tam=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); AN=${tam%x*}; AL=${tam#*x}
+  bajar() { adb shell input swipe $((AN / 2)) $((AL * 4 / 5)) $((AN / 2)) $((AL / 5)) 500; sleep 2; }
   foto arriba
-  adb shell input swipe 540 1700 540 500 400; sleep 2; foto medio
-  adb shell input swipe 540 1700 540 500 400; sleep 2; foto abajo
-  adb shell input swipe 540 1700 540 500 400; sleep 2; foto final
+  bajar; foto medio
+  bajar; foto abajo
+  bajar; foto final
   # la misma pantalla con otra paleta (Neón JARVIS)
   adb shell am force-stop $P
   sed 's#<boolean name="vinculado" value="true" />#<boolean name="vinculado" value="true" />\n    <string name="paleta">neon</string>#' /tmp/mateo.xml > /tmp/mateo2.xml
