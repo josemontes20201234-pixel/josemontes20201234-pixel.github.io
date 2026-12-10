@@ -1304,7 +1304,8 @@ async function claudeZeus(env, sistema, mensajes, herramientas, maxTokens) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.LEO_ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: env.ZEUS_MODELO || env.OJO_MODELO || MODELO, max_tokens: maxTokens, system: sistema, messages: mensajes, ...(herramientas && herramientas.length ? { tools: herramientas } : {}) }),
+    // Sonnet 5.5 piensa antes de responder si no se le dice nada; «between_tools» lo apaga (más rápido y más barato).
+    body: JSON.stringify({ model: env.ZEUS_MODELO || env.OJO_MODELO || MODELO, max_tokens: maxTokens, system: sistema, messages: mensajes, ...(herramientas && herramientas.length ? { tools: herramientas } : {}), ...(env.ZEUS_PENSAR === "ninguno" ? {} : { thinking: { type: env.ZEUS_PENSAR || "between_tools" } }) }),
   });
   if (!r.ok) {
     const t = await r.text().catch(() => "");
@@ -1424,7 +1425,7 @@ async function zeus(request, env, ruta) {
       if (e instanceof SinSaldo) return avisoSaldo();
       return json({ texto: "No pude pensar la respuesta (" + e.message + "). Probá otra vez.", gastado, limite });
     }
-    return json({ texto: respuesta || "Listo.", ...(pendiente ? { pendiente } : {}), gastado, limite });
+    return json({ texto: respuesta || (pendiente ? "¿Lo anoto?" : "No me salió la respuesta. Decímelo otra vez, porfa."), ...(pendiente ? { pendiente } : {}), gastado, limite });
   }
   if (ruta === "/zeus/resumen") {
     if (gastado >= limite) return agotado();
@@ -1436,7 +1437,7 @@ async function zeus(request, env, ruta) {
       : "Armale a Jose el resumen de la mañana para leérselo en voz alta: saludo corto, cuántas citas tiene hoy y a qué hora es la primera, quién cumple años, a quién le toca corte (máximo tres nombres), qué se está acabando, cuánto le deben y cómo le fue ayer. Si algo no tiene datos o no se pudo leer, no lo inventés. Máximo 8 oraciones cortas.";
     try {
       const r = await claudeZeus(env, ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + ".", [{ role: "user", content: pedido + "\n\nAgenda (JSON):\n" + agendaParaClaude(agenda) + "\n\nCaja:\n" + caja + "\n\nFiados:\n" + fiados }], null, 450);
-      return json({ texto: textoDe(r.j) || "No hay nada que contar hoy.", gastado: r.gastado, limite });
+      return json({ texto: textoDe(r.j) || "Hoy no me salió el resumen. Tocá «Escuchar» otra vez en un ratito.", gastado: r.gastado, limite });
     } catch (e) {
       if (e instanceof SinSaldo) return avisoSaldo();
       return json({ texto: "No pude armar el resumen (" + e.message + ").", gastado, limite });

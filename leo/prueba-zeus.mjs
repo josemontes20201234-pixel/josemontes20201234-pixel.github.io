@@ -170,4 +170,24 @@ await prueba("usa el enlace interno al conector (Cloudflare no deja que un worke
     assert.deepEqual(porEnlace, ["/mcp/" + "c".repeat(48)]);
   } finally { globalThis.fetch = fetchPublico; delete env.CONECTOR; }
 });
+await prueba("Zeus apaga el pensamiento previo de Sonnet 5.5 (between_tools) para gastar menos", async () => {
+  respuestasClaude = [texto("Hoy llevás $0.00.")];
+  await zeus("/zeus/chat", { texto: "¿cuánto llevo?" });
+  assert.deepEqual(llamadasClaude[llamadasClaude.length - 1].thinking, { type: "between_tools" });
+  respuestasClaude = [texto("Buenos días.")];
+  await zeus("/zeus/resumen", { tipo: "manana" });
+  assert.deepEqual(llamadasClaude[llamadasClaude.length - 1].thinking, { type: "between_tools" });
+});
+await prueba("si Claude no alcanza a escribir el resumen, no dice que no hay nada", async () => {
+  respuestasClaude = [{ stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "", signature: "x" }], usage: { input_tokens: 900, output_tokens: 450 } }];
+  const { j } = await zeus("/zeus/resumen", { tipo: "manana" });
+  assert.doesNotMatch(j.texto, /nada que contar/);
+  assert.match(j.texto, /no me salió/i);
+});
+await prueba("si Claude se queda dando vueltas sin responder, Zeus no dice «Listo»", async () => {
+  respuestasClaude = Array.from({ length: 5 }, () => herramienta("ver_fiados", {}, { input_tokens: 100, output_tokens: 10 }));
+  const { j } = await zeus("/zeus/chat", { texto: "¿quién me debe?" });
+  assert.notEqual(j.texto, "Listo.");
+  assert.match(j.texto, /otra vez/);
+});
 console.log(pasan + " pruebas pasaron");
