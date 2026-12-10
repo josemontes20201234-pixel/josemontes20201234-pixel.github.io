@@ -1337,7 +1337,7 @@ async function herramientasZeus(env) {
     name: t.name,
     description: (t.description || "") + (ZEUS_ESCRIBIR.includes(t.name) ? " IMPORTANTE: al usarla todavía NO se anota; queda pendiente hasta que Jose diga que sí." : ""),
     input_schema: t.inputSchema || { type: "object", properties: {} },
-  }));
+  })).map((t, i, todas) => (i === todas.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t)); // caché: las vueltas siguientes leen las herramientas a 1/10 del precio
 }
 const dolares = (n) => "$" + (Number(n) || 0).toFixed(2);
 function describirPendiente(nombre, a) {

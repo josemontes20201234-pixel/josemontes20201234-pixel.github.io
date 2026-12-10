@@ -190,4 +190,11 @@ await prueba("si Claude se queda dando vueltas sin responder, Zeus no dice «Lis
   assert.notEqual(j.texto, "Listo.");
   assert.match(j.texto, /otra vez/);
 });
+await prueba("las herramientas van con caché para que las vueltas siguientes salgan más baratas", async () => {
+  respuestasClaude = [texto("Nadie te debe.")];
+  await zeus("/zeus/chat", { texto: "¿quién me debe?" });
+  const tools = llamadasClaude[llamadasClaude.length - 1].tools;
+  assert.deepEqual(tools[tools.length - 1].cache_control, { type: "ephemeral" });
+  assert.ok(tools.slice(0, -1).every(t => !t.cache_control));
+});
 console.log(pasan + " pruebas pasaron");
