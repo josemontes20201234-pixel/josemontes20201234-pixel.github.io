@@ -128,16 +128,17 @@ public class Ojo extends Service {
         d = getResources().getDisplayMetrics().density;
         int tam = (int) (58 * d);
         burbuja = new TextView(this);
-        burbuja.setText("M");
-        burbuja.setTextSize(24);
-        burbuja.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        burbuja.setTextColor(0xFF14110B);
+        burbuja.setText("Z");
+        burbuja.setTextSize(26);
+        burbuja.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
+        burbuja.setTextColor(0xFF0B1405);
         burbuja.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFFE9C46A, 0xFFC9A24A});
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFFC7F45B, 0xFF8FD728});
         g.setShape(GradientDrawable.OVAL);
-        g.setStroke((int) (2 * d), 0xFF14110B);
+        g.setStroke((int) (2 * d), 0xFF0B1405);
         burbuja.setBackground(g);
         burbuja.setElevation(10 * d);
+        if (android.os.Build.VERSION.SDK_INT >= 28) { burbuja.setOutlineAmbientShadowColor(0xFF8FD728); burbuja.setOutlineSpotShadowColor(0xFF8FD728); }
         lpB = new WindowManager.LayoutParams(tam, tam, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
         lpB.gravity = Gravity.TOP | Gravity.START;
@@ -186,21 +187,21 @@ public class Ojo extends Service {
         int p = (int) (16 * d);
         panel.setPadding(p, p, p, (int) (10 * d));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xF2141210);
-        g.setCornerRadius(18 * d);
-        g.setStroke((int) (1.5f * d), 0xFFC9A24A);
+        g.setColor(0xF20B1405);
+        g.setCornerRadius(20 * d);
+        g.setStroke((int) (1.5f * d), 0xFF8FD728);
         panel.setBackground(g);
         panel.setElevation(12 * d);
 
         TextView quien = new TextView(this);
         quien.setText("Zeus");
-        quien.setTextColor(0xFFE9C46A);
-        quien.setTextSize(15);
-        quien.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        quien.setTextColor(0xFFC7F45B);
+        quien.setTextSize(16);
+        quien.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
         panel.addView(quien);
 
         panelTexto = new TextView(this);
-        panelTexto.setTextColor(0xFFF4EEE0);
+        panelTexto.setTextColor(0xFFEAFED6);
         panelTexto.setTextSize(16);
         panelTexto.setLineSpacing(0, 1.15f);
         ScrollView sv = new ScrollView(this);
@@ -224,7 +225,7 @@ public class Ojo extends Service {
     private TextView botonPanel(String t, View.OnClickListener l) {
         TextView b = new TextView(this);
         b.setText(t);
-        b.setTextColor(0xFFE9C46A);
+        b.setTextColor(0xFFC7F45B);
         b.setTextSize(15);
         int p = (int) (12 * d);
         b.setPadding(p, (int) (10 * d), p, (int) (6 * d));

@@ -7,9 +7,12 @@ import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
@@ -32,12 +35,15 @@ import java.util.Locale;
 /** Pantalla de Zeus (antes Mateo): hablarle, escuchar el resumen, lo de hoy con mensajes listos, ajustes y la burbuja que mira la pantalla. */
 public class MainActivity extends Activity {
     static final int PEDIR_PANTALLA = 41, ESCUCHAR = 51, PERMISOS_BURBUJA = 7, PERMISOS_ZEUS = 8, PERMISO_MICRO = 9;
-    static final int ORO = 0xFFE9C46A, ORO2 = 0xFFC9A24A, CREMA = 0xFFF4EEE0, GRIS = 0xFFCFC8B8, TENUE = 0xFF9C958A, FONDO = 0xFF0D0C0A, TARJETA = 0xFF1A1712;
+    // Paleta Cyber Lime: casi negro verde, verdes de fondo, lima neón y un blanco verdoso para leer
+    static final int FONDO = 0xFF0B1405, BOSQUE = 0xFF1F3D0D, MUSGO = 0xFF4A7C0E, LIMA2 = 0xFF8FD728, LIMA = 0xFFC7F45B, CLARO = 0xFFEAFED6,
+            TARJETA = 0xFF13240A, SUAVE = 0xCCEAFED6, TENUE = 0x99EAFED6;
 
     private TextView estado, gasto, respuesta, resumen, pendienteTxt, horaTxt;
     private LinearLayout pendienteCaja, hoy;
     private Button encender, hablar;
-    private boolean yaPedi;
+    private boolean yaPedi, vinculando;
+    private String errorVinculo;
     private Voz voz;
     private String pendienteId;
     private final JSONArray historial = new JSONArray();
@@ -52,14 +58,20 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(24), dp(40), dp(24), dp(32));
 
-        TextView titulo = texto("Zeus", 42, ORO);
-        titulo.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        col.addView(titulo);
-        TextView sub = texto("Tu asistente personal: te escucha, te habla y te ayuda con la barbería.", 16, GRIS);
-        sub.setPadding(0, dp(6), 0, dp(16));
-        col.addView(sub);
+        col.addView(lema("TU ASISTENTE PERSONAL"), margen(0));
+        TextView titulo = texto("Zeus", 60, LIMA);
+        titulo.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
+        titulo.setGravity(Gravity.CENTER);
+        titulo.setPadding(dp(12), dp(6), dp(12), dp(6));
+        titulo.setShadowLayer(dp(18), 0, 0, 0xDD8FD728); // brillo neón
+        col.addView(titulo, margen(0));
+        TextView sub = texto("Te escucha, te habla y te ayuda con la barbería.", 16, SUAVE);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, 0, 0, dp(14));
+        col.addView(sub, margen(0));
         estado = texto("", 14, TENUE);
-        col.addView(estado);
+        estado.setGravity(Gravity.CENTER);
+        col.addView(estado, margen(0));
 
         hablar = boton("🎙  Hablale a Zeus", true);
         hablar.setMinHeight(dp(72));
@@ -67,7 +79,7 @@ public class MainActivity extends Activity {
         hablar.setOnClickListener(v -> escuchar());
         col.addView(hablar, margen(12));
 
-        respuesta = texto("Tocá el botón y decile, por ejemplo: «cobré dos cortes clásicos», «¿quién me debe?» o «¿qué citas tengo hoy?».", 17, CREMA);
+        respuesta = texto("Tocá el botón y decile, por ejemplo: «cobré dos cortes clásicos», «¿quién me debe?» o «¿qué citas tengo hoy?».", 17, CLARO);
         respuesta.setPadding(0, dp(14), 0, dp(4));
         respuesta.setOnClickListener(v -> voz.decir(respuesta.getText().toString()));
         col.addView(respuesta);
@@ -76,7 +88,7 @@ public class MainActivity extends Activity {
         pendienteCaja.setOrientation(LinearLayout.VERTICAL);
         pendienteCaja.setPadding(dp(16), dp(14), dp(16), dp(14));
         pendienteCaja.setBackground(fondoTarjeta(true));
-        pendienteTxt = texto("", 16, CREMA);
+        pendienteTxt = texto("", 16, CLARO);
         pendienteCaja.addView(pendienteTxt);
         LinearLayout siNo = new LinearLayout(this);
         siNo.setOrientation(LinearLayout.HORIZONTAL);
@@ -95,7 +107,7 @@ public class MainActivity extends Activity {
         Button oirResumen = boton("▶  Escuchar el resumen", false);
         oirResumen.setOnClickListener(v -> escucharResumen(true));
         col.addView(oirResumen);
-        resumen = texto("", 15, GRIS);
+        resumen = texto("", 15, SUAVE);
         resumen.setPadding(0, dp(10), 0, 0);
         col.addView(resumen);
 
@@ -106,12 +118,12 @@ public class MainActivity extends Activity {
         Button actualizar = boton("↻  Actualizar", false);
         actualizar.setOnClickListener(v -> actualizar(true));
         col.addView(actualizar, margen(12));
-        gasto = texto("", 15, ORO);
+        gasto = texto("", 15, LIMA);
         gasto.setPadding(0, dp(12), 0, 0);
         col.addView(gasto);
 
         col.addView(seccion("Ajustes"));
-        horaTxt = texto("", 15, CREMA);
+        horaTxt = texto("", 15, CLARO);
         col.addView(horaTxt);
         Button cambiarHora = boton("Cambiar la hora del resumen", false);
         cambiarHora.setOnClickListener(v -> new TimePickerDialog(this, (tp, h, m) -> {
@@ -122,7 +134,7 @@ public class MainActivity extends Activity {
         col.addView(cambiarHora, margen(10));
 
         col.addView(seccion("La burbuja (lo que antes era Mateo)"));
-        col.addView(texto("Tocá la burbuja dorada en cualquier app y Zeus te dice lo que ve en tu pantalla. Dejala apretada para preguntarle con tu voz.", 15, GRIS));
+        col.addView(texto("Tocá la burbuja dorada en cualquier app y Zeus te dice lo que ve en tu pantalla. Dejala apretada para preguntarle con tu voz.", 15, SUAVE));
         encender = boton("Encender la burbuja", true);
         encender.setOnClickListener(v -> encender());
         col.addView(encender, margen(12));
@@ -135,11 +147,10 @@ public class MainActivity extends Activity {
         col.addView(nota);
 
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(FONDO);
+        sv.setBackground(fondoNeon());
         sv.addView(col);
         setContentView(sv);
 
-        vincular();
         Avisos.canales(this);
         pedirPermisos();
         Alarmas.programarTodo(this);
@@ -167,7 +178,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() { super.onResume(); pintar(); actualizar(false); }
+    protected void onResume() { super.onResume(); vincular(); pintar(); actualizar(false); }
 
     @Override
     protected void onDestroy() { voz.cerrar(); super.onDestroy(); }
@@ -292,7 +303,7 @@ public class MainActivity extends Activity {
                 if (r.has("citas")) pintarAgenda(r);
                 else if (hoy.getChildCount() == 0) {
                     hoy.removeAllViews();
-                    hoy.addView(texto("No pude leer la agenda: " + error(r), 15, GRIS));
+                    hoy.addView(texto("No pude leer la agenda: " + error(r), 15, SUAVE));
                 }
                 pintarGasto(r);
             });
@@ -344,7 +355,7 @@ public class MainActivity extends Activity {
         }
         double fiados = a.optDouble("fiados", 0);
         hoy.addView(fila(fiados > 0.001 ? "💵 Te deben " + Red.dinero(fiados) : "💵 Nadie te debe nada", null, null));
-        if (filas == 0) hoy.addView(texto("Hoy no hay citas, cumpleaños ni clientes pendientes.", 15, GRIS), 0);
+        if (filas == 0) hoy.addView(texto("Hoy no hay citas, cumpleaños ni clientes pendientes.", 15, SUAVE), 0);
     }
 
     private LinearLayout fila(String t, String boton, String enlace) {
@@ -353,7 +364,7 @@ public class MainActivity extends Activity {
         f.setGravity(Gravity.CENTER_VERTICAL);
         f.setPadding(dp(14), dp(10), dp(10), dp(10));
         f.setBackground(fondoTarjeta(false));
-        TextView tv = texto(t, 15, CREMA);
+        TextView tv = texto(t, 15, CLARO);
         f.addView(tv, new LinearLayout.LayoutParams(0, -2, 1));
         if (boton != null && enlace != null) {
             Button b = boton(boton, false);
@@ -395,18 +406,20 @@ public class MainActivity extends Activity {
 
     private void pintar() {
         boolean ok = Red.prefs(this).getBoolean("vinculado", false);
-        estado.setText(!ok ? "Vinculando este teléfono…" : Ojo.encendido ? "● La burbuja está encendida." : "");
+        estado.setText(!ok ? (errorVinculo != null ? "No se pudo vincular: " + errorVinculo : "Vinculando este teléfono…") : Ojo.encendido ? "● La burbuja está encendida." : "");
         encender.setEnabled(ok && !Ojo.encendido);
         encender.setAlpha(encender.isEnabled() ? 1f : 0.5f);
     }
 
     private void vincular() {
-        if (Red.prefs(this).getBoolean("vinculado", false)) return;
+        if (vinculando || Red.prefs(this).getBoolean("vinculado", false)) return;
+        vinculando = true;
         new Thread(() -> {
             JSONObject r = Red.post(this, "/ojo/vincular", null);
             runOnUiThread(() -> {
-                if (r.optBoolean("ok")) { Red.prefs(this).edit().putBoolean("vinculado", true).apply(); pintar(); actualizar(true); }
-                else estado.setText("No se pudo vincular: " + r.optString("error", "error"));
+                vinculando = false;
+                if (r.optBoolean("ok")) { errorVinculo = null; Red.prefs(this).edit().putBoolean("vinculado", true).apply(); pintar(); actualizar(true); }
+                else { errorVinculo = r.optString("error", "error"); pintar(); }
             });
         }).start();
     }
@@ -460,17 +473,54 @@ public class MainActivity extends Activity {
     }
 
     private TextView seccion(String t) {
-        TextView v = texto(t, 20, ORO);
-        v.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        TextView v = texto(t, 22, LIMA);
+        v.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
         v.setPadding(0, dp(30), 0, dp(10));
         return v;
     }
 
+    /** Letras separadas entre dos rayitas lima, como en la paleta Cyber Lime. */
+    private LinearLayout lema(String t) {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.HORIZONTAL);
+        f.setGravity(Gravity.CENTER);
+        TextView v = texto(t, 12, SUAVE);
+        v.setLetterSpacing(0.32f);
+        v.setPadding(dp(12), 0, dp(12), 0);
+        f.addView(raya());
+        f.addView(v);
+        f.addView(raya());
+        return f;
+    }
+
+    private View raya() {
+        View r = new View(this);
+        r.setBackgroundColor(LIMA2);
+        r.setLayoutParams(new LinearLayout.LayoutParams(dp(32), Math.max(1, dp(1))));
+        return r;
+    }
+
+    /** Fondo casi negro verde con cuatro luces lima suaves a los lados (no se mueve al bajar). */
+    private Drawable fondoNeon() {
+        float[][] luces = {{0f, 0.14f}, {1f, 0.14f}, {0f, 0.68f}, {1f, 0.68f}};
+        Drawable[] capas = new Drawable[luces.length + 1];
+        capas[0] = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{FONDO, 0xFF060C02});
+        for (int i = 0; i < luces.length; i++) {
+            GradientDrawable luz = new GradientDrawable();
+            luz.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+            luz.setColors(new int[]{i < 2 ? 0x608FD728 : 0x3C8FD728, 0x008FD728});
+            luz.setGradientCenter(luces[i][0], luces[i][1]);
+            luz.setGradientRadius(dp(170));
+            capas[i + 1] = luz;
+        }
+        return new LayerDrawable(capas);
+    }
+
     private GradientDrawable fondoTarjeta(boolean resaltada) {
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(14 * d);
+        g.setCornerRadius(dp(20));
         g.setColor(TARJETA);
-        g.setStroke((int) (1 * d), resaltada ? ORO2 : 0xFF2E2A22);
+        g.setStroke(Math.max(1, dp(1)), resaltada ? LIMA2 : BOSQUE);
         return g;
     }
 
@@ -483,19 +533,25 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    /** Botón en forma de píldora: el lleno es lima con resplandor; el otro, borde lima sobre verde transparente. */
     private Button boton(String t, boolean lleno) {
         Button b = new Button(this);
         b.setText(t);
         b.setAllCaps(false);
         b.setTextSize(17);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(lleno ? 0xFF14110B : ORO);
+        b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        b.setTextColor(lleno ? FONDO : LIMA);
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(14 * d);
-        if (lleno) g.setColors(new int[]{ORO, ORO2});
-        else { g.setColor(Color.TRANSPARENT); g.setStroke((int) (1.5f * d), ORO2); }
-        b.setBackground(g);
+        g.setCornerRadius(dp(100));
+        if (lleno) { g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM); g.setColors(new int[]{LIMA, LIMA2}); }
+        else { g.setColor(0x1A8FD728); g.setStroke(Math.max(1, dp(1.5f)), LIMA2); }
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(lleno ? 0x330B1405 : 0x40C7F45B), g, null));
         b.setMinHeight(dp(54));
+        b.setStateListAnimator(null);
+        if (lleno) {
+            b.setElevation(dp(12));
+            if (Build.VERSION.SDK_INT >= 28) { b.setOutlineAmbientShadowColor(LIMA2); b.setOutlineSpotShadowColor(LIMA2); }
+        }
         return b;
     }
 }

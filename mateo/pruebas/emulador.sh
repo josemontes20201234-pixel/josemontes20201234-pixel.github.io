@@ -14,6 +14,19 @@ P=com.josemontes.mateo
 APK=mateo/app/build/outputs/apk/debug/app-debug.apk
 adb wait-for-device
 adb shell getprop ro.build.version.sdk
+
+# La prueba nunca habla con el servidor de verdad: sin internet, la app no puede vincularse en lugar del teléfono
+# de Jose ni gastar nada. Primero se comprueba que la verificación sirve (con internet) y después que ya no hay.
+puede_conectar() { adb shell 'echo | toybox nc -w 4 meraki-leo.merakibarbershop.workers.dev 443' >/dev/null 2>&1; }
+if puede_conectar; then VERIF=1; else VERIF=0; fi
+adb shell cmd connectivity airplane-mode enable
+adb shell svc wifi disable
+adb shell svc data disable
+sleep 5
+if [ $VERIF -eq 0 ]; then echo "FALLA: no se pudo comprobar la conexión; por seguridad no se abre la app"; exit 1; fi
+if puede_conectar; then echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1; fi
+echo "Emulador sin internet: listo para probar"
+
 adb install -r -g "$APK" || exit 1
 
 echo "=== CASO 1: primera vez, sin vincular ==="
@@ -44,6 +57,13 @@ adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 sleep 15
 revisar "caso 2"
+
+if [ "${CAPTURAS:-0}" = "1" ]; then
+  foto() { adb exec-out screencap -p > /tmp/$1.png && convert /tmp/$1.png -resize 40% -quality 72 /tmp/$1.jpg && echo "CAPTURA_$1_INICIO" && base64 -w0 /tmp/$1.jpg && echo && echo "CAPTURA_$1_FIN"; }
+  foto arriba
+  adb shell input swipe 540 1700 540 500 400; sleep 2; foto medio
+  adb shell input swipe 540 1700 540 500 400; sleep 2; foto abajo
+fi
 
 echo "=== CASO 3: reinstalar encima (como la actualizacion) y abrir ==="
 adb logcat -c

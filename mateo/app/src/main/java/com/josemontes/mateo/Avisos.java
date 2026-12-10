@@ -47,7 +47,7 @@ final class Avisos {
     private static Notification.Builder base(Context c, String canal, String titulo, String texto) {
         return new Notification.Builder(c, canal)
                 .setSmallIcon(R.drawable.ic_noti)
-                .setColor(0xFFC9A24A)
+                .setColor(0xFF8FD728)
                 .setContentTitle(titulo)
                 .setContentText(texto)
                 .setStyle(new Notification.BigTextStyle().bigText(texto))
