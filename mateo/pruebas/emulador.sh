@@ -16,15 +16,16 @@ adb wait-for-device
 adb shell getprop ro.build.version.sdk
 
 # La prueba nunca habla con el servidor de verdad: sin internet, la app no puede vincularse en lugar del teléfono
-# de Jose ni gastar nada. Primero se comprueba que la verificación sirve (con internet) y después que ya no hay.
-puede_conectar() { adb shell 'echo | toybox nc -w 4 meraki-leo.merakibarbershop.workers.dev 443' >/dev/null 2>&1; }
-if puede_conectar; then VERIF=1; else VERIF=0; fi
+# de Jose ni gastar nada. Se mira la red que Android les da a las apps: antes debe haber una y después ninguna.
+red() { adb shell dumpsys connectivity | grep -m1 "Active default network" | tr -d '\r'; }
+antes=$(red); echo "Red antes: $antes"
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-sleep 5
-if [ $VERIF -eq 0 ]; then echo "FALLA: no se pudo comprobar la conexión; por seguridad no se abre la app"; exit 1; fi
-if puede_conectar; then echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1; fi
+for i in 1 2 3 4 5 6; do sleep 3; despues=$(red); case "$despues" in *"network: none"*) break;; esac; done
+echo "Red después: $despues"
+case "$antes" in *"network: "[0-9]*) ;; *) echo "FALLA: no se pudo leer la red del emulador; por seguridad no se abre la app"; exit 1;; esac
+case "$despues" in *"network: none"*) ;; *) echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1;; esac
 echo "Emulador sin internet: listo para probar"
 
 adb install -r -g "$APK" || exit 1

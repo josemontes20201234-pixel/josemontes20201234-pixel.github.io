@@ -39,9 +39,10 @@ public class MainActivity extends Activity {
     static final int FONDO = 0xFF0B1405, BOSQUE = 0xFF1F3D0D, MUSGO = 0xFF4A7C0E, LIMA2 = 0xFF8FD728, LIMA = 0xFFC7F45B, CLARO = 0xFFEAFED6,
             TARJETA = 0xFF13240A, SUAVE = 0xCCEAFED6, TENUE = 0x99EAFED6;
 
-    private TextView estado, gasto, respuesta, resumen, pendienteTxt, horaTxt;
-    private LinearLayout pendienteCaja, hoy;
-    private Button encender, hablar;
+    private TextView estado, gasto, respuesta, resumen, pendienteTxt, horaTxt, saludo, pregunta, dia;
+    private LinearLayout pendienteCaja, hoy, portada;
+    private Button encender;
+    private Nucleo nucleo;
     private boolean yaPedi, vinculando;
     private String errorVinculo;
     private Voz voz;
@@ -54,35 +55,45 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         d = getResources().getDisplayMetrics().density;
         voz = new Voz(this);
+        voz.alHablar(() -> runOnUiThread(() -> nucleo.estado(Nucleo.HABLANDO)),
+                () -> runOnUiThread(() -> { if (nucleo.estado() == Nucleo.HABLANDO) nucleo.estado(Nucleo.REPOSO); }));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(24), dp(40), dp(24), dp(32));
+        col.setPadding(dp(24), dp(12), dp(24), dp(32));
 
-        col.addView(lema("TU ASISTENTE PERSONAL"), margen(0));
-        TextView titulo = texto("Zeus", 60, LIMA);
+        // ---------- portada: saludo, el núcleo de Zeus y tu día
+        portada = new LinearLayout(this);
+        portada.setOrientation(LinearLayout.VERTICAL);
+        portada.setGravity(Gravity.CENTER_HORIZONTAL);
+        portada.setMinimumHeight(getResources().getDisplayMetrics().heightPixels - dp(90));
+        portada.addView(lema("TU ASISTENTE PERSONAL"), margen(10));
+        TextView titulo = texto("Zeus", 56, LIMA);
         titulo.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
         titulo.setGravity(Gravity.CENTER);
-        titulo.setPadding(dp(12), dp(6), dp(12), dp(6));
+        titulo.setPadding(dp(12), dp(4), dp(12), dp(2));
         titulo.setShadowLayer(dp(18), 0, 0, 0xDD8FD728); // brillo neón
-        col.addView(titulo, margen(0));
-        TextView sub = texto("Te escucha, te habla y te ayuda con la barbería.", 16, SUAVE);
-        sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, 0, 0, dp(14));
-        col.addView(sub, margen(0));
+        portada.addView(titulo, margen(0));
+        saludo = texto("", 20, CLARO);
+        saludo.setGravity(Gravity.CENTER);
+        portada.addView(saludo, margen(0));
         estado = texto("", 14, TENUE);
         estado.setGravity(Gravity.CENTER);
-        col.addView(estado, margen(0));
+        portada.addView(estado, margen(4));
+        portada.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        hablar = boton("🎙  Hablale a Zeus", true);
-        hablar.setMinHeight(dp(72));
-        hablar.setTextSize(19);
-        hablar.setOnClickListener(v -> escuchar());
-        col.addView(hablar, margen(12));
+        int lado = Math.min((int) (getResources().getDisplayMetrics().widthPixels * 0.8f), dp(340));
+        nucleo = new Nucleo(this);
+        nucleo.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escuchar(); });
+        portada.addView(nucleo, new LinearLayout.LayoutParams(lado, lado));
 
-        respuesta = texto("Tocá el botón y decile, por ejemplo: «cobré dos cortes clásicos», «¿quién me debe?» o «¿qué citas tengo hoy?».", 17, CLARO);
-        respuesta.setPadding(0, dp(14), 0, dp(4));
-        respuesta.setOnClickListener(v -> voz.decir(respuesta.getText().toString()));
-        col.addView(respuesta);
+        pregunta = texto("", 14, TENUE);
+        pregunta.setGravity(Gravity.CENTER);
+        pregunta.setVisibility(View.GONE);
+        portada.addView(pregunta, margen(6));
+        respuesta = texto("Tocá el núcleo y hablale", 17, SUAVE);
+        respuesta.setGravity(Gravity.CENTER);
+        respuesta.setOnClickListener(v -> { if (pregunta.getVisibility() == View.VISIBLE) voz.decir(respuesta.getText().toString()); });
+        portada.addView(respuesta, margen(6));
 
         pendienteCaja = new LinearLayout(this);
         pendienteCaja.setOrientation(LinearLayout.VERTICAL);
@@ -101,7 +112,17 @@ public class MainActivity extends Activity {
         siNo.addView(no, lpNo);
         pendienteCaja.addView(siNo, margen(10));
         pendienteCaja.setVisibility(View.GONE);
-        col.addView(pendienteCaja, margen(12));
+        portada.addView(pendienteCaja, margen(12));
+
+        portada.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
+        dia = texto("", 15, SUAVE);
+        dia.setGravity(Gravity.CENTER);
+        portada.addView(dia, margen(12));
+        TextView mas = texto("⌄", 26, LIMA2);
+        mas.setGravity(Gravity.CENTER);
+        mas.setContentDescription("Más abajo: resumen, tu día y ajustes");
+        portada.addView(mas, margen(0));
+        col.addView(portada, new LinearLayout.LayoutParams(-1, -2));
 
         col.addView(seccion("Resumen de hoy"));
         Button oirResumen = boton("▶  Escuchar el resumen", false);
@@ -150,6 +171,7 @@ public class MainActivity extends Activity {
         sv.setBackground(fondoNeon());
         sv.addView(col);
         setContentView(sv);
+        sv.post(() -> { int alto = sv.getHeight() - col.getPaddingTop(); if (alto > 0) portada.setMinimumHeight(alto); });
 
         Avisos.canales(this);
         pedirPermisos();
@@ -178,7 +200,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() { super.onResume(); vincular(); pintar(); actualizar(false); }
+    protected void onResume() {
+        super.onResume();
+        saludo.setText(Logica.saludo(System.currentTimeMillis()) + ", Jose");
+        if (nucleo.estado() == Nucleo.ESCUCHANDO) nucleo.estado(Nucleo.REPOSO);
+        nucleo.seguir();
+        vincular();
+        pintar();
+        actualizar(false);
+    }
+
+    @Override
+    protected void onPause() { nucleo.pausar(); super.onPause(); }
 
     @Override
     protected void onDestroy() { voz.cerrar(); super.onDestroy(); }
@@ -190,12 +223,13 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISO_MICRO);
             return;
         }
+        nucleo.estado(Nucleo.ESCUCHANDO);
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-US")
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, pendienteId != null ? "¿Lo anoto? Decí sí o no" : "Hablale a Zeus");
         try { startActivityForResult(i, ESCUCHAR); }
-        catch (ActivityNotFoundException e) { respuesta.setText("Tu teléfono no tiene activo el dictado por voz de Google. Activalo en Ajustes y probá otra vez."); }
+        catch (ActivityNotFoundException e) { nucleo.estado(Nucleo.REPOSO); respuesta.setText("Tu teléfono no tiene activo el dictado por voz de Google. Activalo en Ajustes y probá otra vez."); }
     }
 
     private void oir(String texto) {
@@ -207,15 +241,18 @@ public class MainActivity extends Activity {
     }
 
     private void preguntar(String texto) {
-        respuesta.setText("Vos: «" + texto + "»\n\nZeus está pensando…");
-        hablar.setEnabled(false);
+        pregunta.setText("Vos: «" + texto + "»");
+        pregunta.setVisibility(View.VISIBLE);
+        respuesta.setTextColor(CLARO);
+        respuesta.setText("Pensando…");
+        nucleo.estado(Nucleo.PENSANDO);
         JSONArray copia;
         try { copia = new JSONArray(historial.toString()); } catch (Exception e) { copia = new JSONArray(); }
         JSONArray h = copia;
         new Thread(() -> {
             JSONObject r = Zeus.chat(this, texto, h);
             runOnUiThread(() -> {
-                hablar.setEnabled(true);
+                nucleo.estado(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
                 if (t.isEmpty()) t = error(r);
                 respuesta.setText(t);
@@ -259,9 +296,11 @@ public class MainActivity extends Activity {
         if (id == null) return;
         ocultarPendiente();
         respuesta.setText(si ? "Anotando…" : "Listo, no lo anoto.");
+        nucleo.estado(Nucleo.PENSANDO);
         new Thread(() -> {
             JSONObject r = Zeus.confirmar(this, id, si);
             runOnUiThread(() -> {
+                nucleo.estado(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
                 if (t.isEmpty()) t = error(r);
                 respuesta.setText(t);
@@ -354,6 +393,9 @@ public class MainActivity extends Activity {
             filas++;
         }
         double fiados = a.optDouble("fiados", 0);
+        java.util.List<Long> tiempos = new ArrayList<>();
+        if (citas != null) for (int i = 0; i < citas.length(); i++) { JSONObject c = citas.optJSONObject(i); if (c != null) tiempos.add(c.optLong("t")); }
+        dia.setText(Logica.lineaDelDia(Logica.citasDeHoy(tiempos, System.currentTimeMillis()), fiados));
         hoy.addView(fila(fiados > 0.001 ? "💵 Te deben " + Red.dinero(fiados) : "💵 Nadie te debe nada", null, null));
         if (filas == 0) hoy.addView(texto("Hoy no hay citas, cumpleaños ni clientes pendientes.", 15, SUAVE), 0);
     }
@@ -450,6 +492,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int code, int res, Intent data) {
         super.onActivityResult(code, res, data);
         if (code == ESCUCHAR) {
+            if (nucleo.estado() == Nucleo.ESCUCHANDO) nucleo.estado(Nucleo.REPOSO);
             if (res != RESULT_OK || data == null) return;
             ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (r != null && !r.isEmpty() && !r.get(0).trim().isEmpty()) oir(r.get(0).trim());

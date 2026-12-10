@@ -74,6 +74,22 @@ public class LogicaPrueba {
         igual(true, Logica.esNo("cancelalo"), "cancelar");
         igual(false, Logica.esNo("noventa centavos de gaseosa"), "«noventa» no es no");
 
+        // Portada: saludo según la hora de El Salvador y la línea del día
+        igual("Buenos días", Logica.saludo(sv("2026-12-10T05:00:00")), "5 a. m. ya es buenos días");
+        igual("Buenos días", Logica.saludo(sv("2026-12-10T11:59:00")), "11:59 todavía buenos días");
+        igual("Buenas tardes", Logica.saludo(sv("2026-12-10T12:00:00")), "mediodía, buenas tardes");
+        igual("Buenas tardes", Logica.saludo(sv("2026-12-10T18:59:00")), "6:59 p. m. buenas tardes");
+        igual("Buenas noches", Logica.saludo(sv("2026-12-10T19:00:00")), "7 p. m. buenas noches");
+        igual("Buenas noches", Logica.saludo(sv("2026-12-11T04:59:00")), "madrugada, buenas noches");
+        java.util.List<Long> deHoy = java.util.Arrays.asList(sv("2026-12-10T08:00:00"), sv("2026-12-10T15:30:00"), sv("2026-12-11T09:00:00"));
+        igual(2, Logica.citasDeHoy(deHoy, sv("2026-12-10T16:45:00")), "cuenta las citas de hoy, no las de mañana");
+        igual(1, Logica.citasDeHoy(deHoy, sv("2026-12-11T06:00:00")), "al día siguiente cuenta solo la de ese día");
+        igual(0, Logica.citasDeHoy(null, sv("2026-12-10T10:00:00")), "sin agenda, cero");
+        igual("2 citas hoy · Te deben $12.00", Logica.lineaDelDia(2, 12.0), "línea del día con citas y fiados");
+        igual("1 cita hoy · Nadie te debe", Logica.lineaDelDia(1, 0), "una cita, en singular");
+        igual("Sin citas hoy · Te deben $3.50", Logica.lineaDelDia(0, 3.5), "sin citas pero con fiados");
+        igual("Sin citas hoy · Nadie te debe", Logica.lineaDelDia(0, 0.0004), "centavos de redondeo no cuentan como deuda");
+
         System.out.println("✓ " + pasan + " pruebas pasaron");
     }
 }

@@ -79,19 +79,41 @@ final class Logica {
 
     // Mensajes que Jose manda él mismo por WhatsApp: voseo, cortos, con 2 o 3 emojis y una invitación clara.
     static String msgRecordatorio(String nombre, String hora) {
-        return saludo("¡Hola", nombre) + " 💈 Te recordamos tu cita de hoy a las " + hora + " en Meraki Barbershop. ¡Te esperamos! ✂️";
+        return holaCon("¡Hola", nombre) + " 💈 Te recordamos tu cita de hoy a las " + hora + " en Meraki Barbershop. ¡Te esperamos! ✂️";
     }
 
     static String msgCumple(String nombre) {
-        return saludo("¡Feliz cumpleaños", nombre) + " 🎂 De parte de Meraki Barbershop te deseamos un gran día. Cuando querás, apartá tu corte aquí: https://merakibarbershop.com/citas 💈";
+        return holaCon("¡Feliz cumpleaños", nombre) + " 🎂 De parte de Meraki Barbershop te deseamos un gran día. Cuando querás, apartá tu corte aquí: https://merakibarbershop.com/citas 💈";
     }
 
     static String msgRegreso(String nombre, int dias) {
-        return saludo("¡Hola", nombre) + " 💈 Ya van " + dias + " días desde tu último corte en Meraki. ¿Te apartamos un espacio esta semana? Agendá aquí: https://merakibarbershop.com/citas ✂️";
+        return holaCon("¡Hola", nombre) + " 💈 Ya van " + dias + " días desde tu último corte en Meraki. ¿Te apartamos un espacio esta semana? Agendá aquí: https://merakibarbershop.com/citas ✂️";
+    }
+
+    /** «Buenos días» (5 a 11:59), «Buenas tardes» (12 a 6:59 p. m.) o «Buenas noches», con la hora de El Salvador. */
+    static String saludo(long t) {
+        long h = Math.floorMod(t - SV, DIA) / HORA;
+        return h >= 5 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches";
+    }
+
+    /** Cuántas citas caen el mismo día (en El Salvador) que «ahora». */
+    static int citasDeHoy(List<Long> tiempos, long ahora) {
+        if (tiempos == null) return 0;
+        long hoy = Math.floorDiv(ahora - SV, DIA);
+        int n = 0;
+        for (Long t : tiempos) if (t != null && Math.floorDiv(t - SV, DIA) == hoy) n++;
+        return n;
+    }
+
+    /** La línea de la portada: «2 citas hoy · Te deben $12.00». */
+    static String lineaDelDia(int citasHoy, double fiados) {
+        String c = citasHoy <= 0 ? "Sin citas hoy" : citasHoy == 1 ? "1 cita hoy" : citasHoy + " citas hoy";
+        String f = fiados > 0.005 ? "Te deben " + String.format(java.util.Locale.US, "$%.2f", fiados) : "Nadie te debe";
+        return c + " · " + f;
     }
 
     /** «¡Hola, Ana!» o, si no hay nombre, «¡Hola!». */
-    private static String saludo(String inicio, String nombre) {
+    private static String holaCon(String inicio, String nombre) {
         String n = primerNombre(nombre);
         return n.isEmpty() ? inicio + "!" : inicio + ", " + n + "!";
     }
