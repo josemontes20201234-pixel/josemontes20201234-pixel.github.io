@@ -145,6 +145,7 @@ await prueba("resumen de la mañana: una sola llamada a Claude, sin herramientas
   assert.equal(pedido.tools, undefined);
   assert.match(JSON.stringify(pedido.messages), /Juan/);
   assert.equal(j.texto, "Buenos días, Jose. Hoy tenés una cita a las 8.");
+  assert.equal(j.ok, true, "un resumen de verdad viene marcado ok para que el teléfono lo guarde");
   assert.ok(llamadasConector.some(c => c.name === "resumen_caja" && c.args.periodo === "ayer"));
 });
 await prueba("resumen del lunes: pide la semana pasada", async () => {
@@ -183,6 +184,7 @@ await prueba("si Claude no alcanza a escribir el resumen, no dice que no hay nad
   const { j } = await zeus("/zeus/resumen", { tipo: "manana" });
   assert.doesNotMatch(j.texto, /nada que contar/);
   assert.match(j.texto, /no me salió/i);
+  assert.ok(!j.ok, "un aviso de que no salió no se marca ok (el teléfono no lo guarda como resumen del día)");
 });
 await prueba("si Claude se queda dando vueltas sin responder, Zeus no dice «Listo»", async () => {
   respuestasClaude = Array.from({ length: 5 }, () => herramienta("ver_fiados", {}, { input_tokens: 100, output_tokens: 10 }));

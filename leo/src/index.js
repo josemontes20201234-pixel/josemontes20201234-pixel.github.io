@@ -1208,7 +1208,7 @@ const NOTA_WEB = "Esta persona te escribe desde el chat de la página web meraki
 // Precios de Claude Sonnet 5.5: $2 por millón de tokens de entrada y $10 por millón de salida.
 const OJO_PRECIO_IN = 2 / 1e6, OJO_PRECIO_OUT = 10 / 1e6;
 const OJO_SISTEMA = [
-  "Sos Mateo, el asistente de Jose. Jose es el dueño y barbero de Meraki Barbershop, en Apopa, El Salvador.",
+  "Sos Zeus, el asistente de Jose (antes te llamabas Mateo). Jose es el dueño y barbero de Meraki Barbershop, en Apopa, El Salvador.",
   "Jose te manda una captura de la pantalla de su teléfono (puede ser Facebook, Marketplace, Instagram, WhatsApp, una página, una app, un documento) y a veces una pregunta.",
   "Ayudale con lo que ve: explicá, resumí, compará precios, decile qué tocar, revisá un texto o dale tu opinión honesta. Si no hay pregunta, decile lo más útil de esa pantalla.",
   "Hablale en español salvadoreño con voseo, como amigo, con total honestidad. La respuesta se lee en voz alta: máximo 4 oraciones cortas, sin listas largas, sin markdown, sin emojis.",
@@ -1221,7 +1221,7 @@ async function ojo(request, env, ruta) {
   if (clave.length < 32) return json({ error: "No autorizado" }, 403);
   const huella = await sha256hex(clave), guardada = await env.LEO.get("ojo:huella");
   if (ruta === "/ojo/vincular") {
-    if (guardada) return json(guardada === huella ? { ok: true } : { error: "Mateo ya está vinculado a otro teléfono" }, guardada === huella ? 200 : 403);
+    if (guardada) return json(guardada === huella ? { ok: true } : { error: "Zeus ya está vinculado a otro teléfono" }, guardada === huella ? 200 : 403);
     if (!(await env.LEO.get("ojo:abierto"))) return json({ error: "El registro está cerrado. Pedile a Claude que lo abra." }, 403);
     await env.LEO.put("ojo:huella", huella);
     await env.LEO.delete("ojo:abierto");
@@ -1437,7 +1437,8 @@ async function zeus(request, env, ruta) {
       : "Armale a Jose el resumen de la mañana para leérselo en voz alta: saludo corto, cuántas citas tiene hoy y a qué hora es la primera, quién cumple años, a quién le toca corte (máximo tres nombres), qué se está acabando, cuánto le deben y cómo le fue ayer. Si algo no tiene datos o no se pudo leer, no lo inventés. Máximo 8 oraciones cortas.";
     try {
       const r = await claudeZeus(env, ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + ".", [{ role: "user", content: pedido + "\n\nAgenda (JSON):\n" + agendaParaClaude(agenda) + "\n\nCaja:\n" + caja + "\n\nFiados:\n" + fiados }], null, 450);
-      return json({ texto: textoDe(r.j) || "Hoy no me salió el resumen. Tocá «Escuchar» otra vez en un ratito.", gastado: r.gastado, limite });
+      const t = textoDe(r.j);
+      return json({ texto: t || "Hoy no me salió el resumen. Tocá «Escuchar» otra vez en un ratito.", ...(t ? { ok: true } : {}), gastado: r.gastado, limite });
     } catch (e) {
       if (e instanceof SinSaldo) return avisoSaldo();
       return json({ texto: "No pude armar el resumen (" + e.message + ").", gastado, limite });
