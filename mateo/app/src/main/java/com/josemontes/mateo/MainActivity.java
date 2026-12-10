@@ -328,7 +328,7 @@ public class MainActivity extends Activity {
         Alarmas.programarTodo(this);
         pintarHora();
         try { JSONObject guardada = new JSONObject(Red.prefs(this).getString("agenda", "{}")); pintarAgenda(guardada); pintarGasto(guardada); } catch (Exception ignored) {}
-        marcarSeccion(0);
+        scroll.post(() -> marcarSeccion(scroll.getScrollY()));
         manejar(getIntent());
     }
 
@@ -934,11 +934,13 @@ public class MainActivity extends Activity {
         c.setPadding(dp(14), dp(12), dp(12), dp(12));
         TextView e = texto(etiqueta, 10, TENUE);
         e.setTypeface(techoSemi);
-        e.setLetterSpacing(0.16f);
-        c.addView(e);
+        e.setLetterSpacing(0.12f);
+        unaLinea(e, 7, 10);
+        c.addView(e, new LinearLayout.LayoutParams(-1, -2));
         valor.setTypeface(techoSemi);
+        unaLinea(valor, 14, 22);
         c.addView(valor, margen(2));
-        c.addView(sub);
+        c.addView(sub, new LinearLayout.LayoutParams(-1, -2));
         return c;
     }
 
@@ -953,8 +955,9 @@ public class MainActivity extends Activity {
         t.setOrientation(LinearLayout.VERTICAL);
         TextView e = texto("RESUMEN DEL DÍA", 10, TENUE);
         e.setTypeface(techoSemi);
-        e.setLetterSpacing(0.16f);
-        t.addView(e);
+        e.setLetterSpacing(0.12f);
+        unaLinea(e, 7, 10);
+        t.addView(e, new LinearLayout.LayoutParams(-1, -2));
         TextView s = texto("Escuchalo en voz alta", 15, TEXTO);
         s.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.addView(s, margen(4));
@@ -1097,6 +1100,12 @@ public class MainActivity extends Activity {
             capas[i + 1] = n;
         }
         return new LayerDrawable(capas);
+    }
+
+    /** Que el texto quepa en una sola línea: se achica entre «min» y «max» (sp) según el espacio. */
+    private void unaLinea(TextView v, int min, int max) {
+        v.setMaxLines(1);
+        v.setAutoSizeTextTypeUniformWithConfiguration(min, max, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
     }
 
     private TextView texto(String t, int sp, int color) {
