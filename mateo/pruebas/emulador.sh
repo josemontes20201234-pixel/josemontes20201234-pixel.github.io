@@ -74,6 +74,11 @@ if [ "${CAPTURAS:-0}" = "1" ]; then
   bajar; foto medio
   bajar; foto abajo
   bajar; foto final
+  # el menú lateral abierto (se toca el logo de arriba a la izquierda) y se cierra con «atrás»
+  DEN=$(adb shell wm density | grep -o '[0-9]*' | tail -1)
+  adb shell input swipe $((AN / 2)) $((AL / 5)) $((AN / 2)) $((AL * 4 / 5)) 300; adb shell input swipe $((AN / 2)) $((AL / 5)) $((AN / 2)) $((AL * 4 / 5)) 300; sleep 1
+  adb shell input tap $((39 * DEN / 160)) $((42 * DEN / 160)); sleep 2; foto menu
+  adb shell input keyevent 4; sleep 1
   # la misma pantalla con otra paleta (Neón JARVIS)
   adb shell am force-stop $P
   sed 's#<boolean name="vinculado" value="true" />#<boolean name="vinculado" value="true" />\n    <string name="paleta">neon</string>#' /tmp/mateo.xml > /tmp/mateo2.xml

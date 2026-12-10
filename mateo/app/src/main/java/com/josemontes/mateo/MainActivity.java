@@ -23,6 +23,7 @@ import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.transition.TransitionManager;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -30,6 +31,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -42,8 +45,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Pantalla de Zeus: la portada (reloj, núcleo, respuesta y cuadro para escribirle), el tablero del día,
- * las acciones rápidas, el estado del sistema, lo de hoy con mensajes listos, los ajustes y la burbuja.
+ * Pantalla de Zeus, en vidrio sobre nubes de color: un menú lateral de vidrio para saltar entre secciones,
+ * cajitas de distintos tamaños (el núcleo, tus números y las acciones rápidas), la conversación,
+ * lo de hoy con mensajes listos, el estado del sistema, los ajustes (colores) y la burbuja.
+ * Abajo queda siempre la barra para escribirle o hablarle.
  */
 public class MainActivity extends Activity {
     static final int PEDIR_PANTALLA = 41, ESCUCHAR = 51, PERMISOS_BURBUJA = 7, PERMISOS_ZEUS = 8, PERMISO_MICRO = 9;
@@ -51,40 +56,47 @@ public class MainActivity extends Activity {
 
     // colores de la paleta escogida en Ajustes › Colores
     private Paleta P;
-    private int FONDO, BORDE, ACENTO, BRILLO, TEXTO, SUPERFICIE, SUAVE, TENUE;
-    private Typeface techo, techoSemi, techoTitulo;
+    private int FONDO, ACENTO, BRILLO, TEXTO, SUAVE, TENUE;
+    private Typeface techoSemi, techoTitulo;
 
-    private TextView estado, respuesta, pendienteTxt, horaTxt, saludo, pregunta, dia, relojTxt, segTxt, fechaTxt, chip, nucleoTxt;
+    private TextView estado, respuesta, pendienteTxt, horaTxt, saludo, pregunta, relojTxt, segTxt, fechaTxt, chip, nucleoTxt;
     private TextView vendidoTxt, vendidoSub, citasTxt, citasSub, debenTxt, debenSub, zeusTxt, zeusSub;
     private TextView sisTelefono, sisCaja, sisVoz, sisPresupuesto, sisResumen;
-    private View barraLlena, barraResto;
-    private LinearLayout pendienteCaja, hoy, portada;
+    private View barraLlena, barraResto, velo;
+    private LinearLayout pendienteCaja, hoy, riel;
+    private FrameLayout raiz;
     private EditText campo;
     private ScrollView scroll;
     private Button encender;
     private Nucleo nucleo;
-    private boolean yaPedi, vinculando, sinConexion, cajaOk;
+    private boolean yaPedi, vinculando, sinConexion, cajaOk, rielAbierto;
     private String errorVinculo, errorCaja;
     private double gastado = -1, limite = 3;
     private Voz voz;
     private String pendienteId;
     private final JSONArray historial = new JSONArray();
+    private final List<Item> items = new ArrayList<>();
+    private final List<View> soloAbierto = new ArrayList<>();
     private float d;
     private final Runnable tic = new Runnable() {
         @Override public void run() { pintarReloj(); relojTxt.postDelayed(this, 1000 - System.currentTimeMillis() % 1000); }
     };
+
+    /** Un botón del menú lateral y la sección a la que lleva. */
+    private static final class Item {
+        LinearLayout fila; ImageView icono; TextView nombre; View destino;
+    }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         d = getResources().getDisplayMetrics().density;
         P = Paleta.porId(Red.prefs(this).getString("paleta", "lima"));
-        FONDO = P.fondo; BORDE = P.borde; ACENTO = P.acento; BRILLO = P.brillo; TEXTO = P.texto; SUPERFICIE = P.superficie;
+        FONDO = P.fondo; ACENTO = P.acento; BRILLO = P.brillo; TEXTO = P.texto;
         SUAVE = P.suave(); TENUE = P.tenue();
         getWindow().setStatusBarColor(FONDO);
         getWindow().setNavigationBarColor(FONDO);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        techo = fuente(R.font.chakra_medio, Typeface.create("sans-serif-condensed", Typeface.NORMAL));
         techoSemi = fuente(R.font.chakra_semi, Typeface.create("sans-serif-condensed", Typeface.BOLD));
         techoTitulo = fuente(R.font.chakra_negra_italica, Typeface.create("sans-serif-black", Typeface.ITALIC));
         voz = new Voz(this);
@@ -93,30 +105,23 @@ public class MainActivity extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(20), dp(10), dp(20), dp(32));
+        col.setPadding(dp(84), dp(12), dp(14), dp(100)); // a la izquierda el menú; abajo, la barra para escribir
         col.setFocusableInTouchMode(true); // que el cuadro de escribir no se abra solo al entrar
 
-        // ---------- portada
-        portada = new LinearLayout(this);
-        portada.setOrientation(LinearLayout.VERTICAL);
-        portada.setGravity(Gravity.CENTER_HORIZONTAL);
-        portada.setMinimumHeight(getResources().getDisplayMetrics().heightPixels - dp(90));
-
-        // cabecera de tablero: ZEUS y su estado a la izquierda, el reloj a la derecha
+        // ---------- cabecera: ZEUS, su estado y el reloj
         LinearLayout cabeza = new LinearLayout(this);
         cabeza.setOrientation(LinearLayout.HORIZONTAL);
         cabeza.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout izq = new LinearLayout(this);
         izq.setOrientation(LinearLayout.VERTICAL);
-        TextView titulo = texto("ZEUS", 40, BRILLO);
+        TextView titulo = texto("ZEUS", 34, BRILLO);
         titulo.setTypeface(techoTitulo);
-        titulo.setLetterSpacing(0.04f);
-        titulo.setPadding(0, 0, dp(12), 0);
-        titulo.setShadowLayer(dp(14), 0, 0, Paleta.conAlfa(ACENTO, 0xDD)); // brillo neón
+        titulo.setPadding(0, 0, dp(10), 0);
+        titulo.setShadowLayer(dp(12), 0, 0, Paleta.conAlfa(ACENTO, 0xDD)); // brillo neón
         izq.addView(titulo);
         chip = texto("", 11, TENUE);
         chip.setTypeface(techoSemi);
-        chip.setLetterSpacing(0.16f);
+        chip.setLetterSpacing(0.14f);
         izq.addView(chip);
         cabeza.addView(izq, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout der = new LinearLayout(this);
@@ -124,53 +129,71 @@ public class MainActivity extends Activity {
         der.setGravity(Gravity.END);
         LinearLayout hora = new LinearLayout(this);
         hora.setOrientation(LinearLayout.HORIZONTAL);
-        relojTxt = texto("", 34, TEXTO);
-        relojTxt.setTypeface(techo);
-        segTxt = texto("", 18, BRILLO);
-        segTxt.setTypeface(techo);
+        relojTxt = texto("", 30, TEXTO);
+        relojTxt.setTypeface(techoSemi);
+        segTxt = texto("", 16, BRILLO);
+        segTxt.setTypeface(techoSemi);
         hora.addView(relojTxt);
         hora.addView(segTxt);
         der.addView(hora);
         fechaTxt = texto("", 11, TENUE);
         fechaTxt.setTypeface(techoSemi);
-        fechaTxt.setLetterSpacing(0.16f);
+        fechaTxt.setLetterSpacing(0.14f);
         der.addView(fechaTxt);
         cabeza.addView(der, new LinearLayout.LayoutParams(-2, -2));
-        portada.addView(cabeza, margen(6));
-        portada.addView(rayaHud(), margen(10));
-
+        col.addView(cabeza, margen(0));
         saludo = texto("", 22, TEXTO);
-        saludo.setGravity(Gravity.CENTER);
-        portada.addView(saludo, margen(18));
-        estado = texto("", 14, TENUE);
-        estado.setGravity(Gravity.CENTER);
-        portada.addView(estado, margen(2));
-        portada.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
+        saludo.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        col.addView(saludo, margen(14));
+        estado = texto("", 13, TENUE);
+        estado.setVisibility(View.GONE);
+        col.addView(estado, margen(2));
 
-        int lado = Math.min((int) (getResources().getDisplayMetrics().widthPixels * 0.8f), dp(340));
+        // ---------- cajitas: el núcleo grande y dos números a la par
+        int ancho = getResources().getDisplayMetrics().widthPixels - dp(84 + 14);
+        int alto = Math.min((int) (ancho * 0.62f), dp(260));
+        LinearLayout filaA = filaDeCajitas();
+        FrameLayout cajaNucleo = new FrameLayout(this);
+        cajaNucleo.setBackground(vidrio(26, true));
         nucleo = new Nucleo(this, P);
         nucleo.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escuchar(); });
-        portada.addView(nucleo, new LinearLayout.LayoutParams(lado, lado));
-        nucleoTxt = texto("SISTEMA LISTO", 12, BRILLO);
+        FrameLayout.LayoutParams lpN = new FrameLayout.LayoutParams(-1, -1);
+        lpN.setMargins(dp(6), dp(6), dp(6), dp(22));
+        cajaNucleo.addView(nucleo, lpN);
+        nucleoTxt = texto("SISTEMA LISTO", 10, BRILLO);
         nucleoTxt.setTypeface(techoSemi);
-        nucleoTxt.setLetterSpacing(0.3f);
-        nucleoTxt.setGravity(Gravity.CENTER);
-        portada.addView(nucleoTxt, margen(2));
+        nucleoTxt.setLetterSpacing(0.26f);
+        FrameLayout.LayoutParams lpNT = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lpNT.bottomMargin = dp(8);
+        cajaNucleo.addView(nucleoTxt, lpNT);
+        filaA.addView(cajaNucleo, peso(1.6f, true));
+        LinearLayout colDer = new LinearLayout(this);
+        colDer.setOrientation(LinearLayout.VERTICAL);
+        vendidoTxt = texto("—", 22, TEXTO); vendidoSub = texto("", 11, TENUE);
+        citasTxt = texto("—", 22, TEXTO); citasSub = texto("", 11, TENUE);
+        colDer.addView(dato("VENDIDO HOY", vendidoTxt, vendidoSub), new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout.LayoutParams lpC = new LinearLayout.LayoutParams(-1, 0, 1f);
+        lpC.topMargin = dp(10);
+        colDer.addView(dato("CITAS HOY", citasTxt, citasSub), lpC);
+        filaA.addView(colDer, peso(1f, false));
+        LinearLayout.LayoutParams lpA = new LinearLayout.LayoutParams(-1, alto);
+        lpA.topMargin = dp(14);
+        col.addView(filaA, lpA);
 
-        pregunta = texto("", 14, TENUE);
-        pregunta.setGravity(Gravity.CENTER);
+        // ---------- la conversación con Zeus
+        LinearLayout charla = new LinearLayout(this);
+        charla.setOrientation(LinearLayout.VERTICAL);
+        charla.setBackground(vidrio(22, false));
+        charla.setPadding(dp(16), dp(12), dp(16), dp(14));
+        pregunta = texto("", 13, TENUE);
         pregunta.setVisibility(View.GONE);
-        portada.addView(pregunta, margen(10));
-        respuesta = texto("Tocá el núcleo y hablale, o escribile abajo.", 17, SUAVE);
-        respuesta.setGravity(Gravity.CENTER);
+        charla.addView(pregunta);
+        respuesta = texto("Tocá el núcleo para hablarle, o escribile abajo.", 16, SUAVE);
         respuesta.setOnClickListener(v -> { if (pregunta.getVisibility() == View.VISIBLE) voz.decir(respuesta.getText().toString()); });
-        portada.addView(respuesta, margen(6));
-
+        charla.addView(respuesta, margen(2));
         pendienteCaja = new LinearLayout(this);
         pendienteCaja.setOrientation(LinearLayout.VERTICAL);
-        pendienteCaja.setPadding(dp(16), dp(14), dp(16), dp(14));
-        pendienteCaja.setBackground(panel(true));
-        pendienteTxt = texto("", 16, TEXTO);
+        pendienteTxt = texto("", 15, TEXTO);
         pendienteCaja.addView(pendienteTxt);
         LinearLayout siNo = new LinearLayout(this);
         siNo.setOrientation(LinearLayout.HORIZONTAL);
@@ -183,115 +206,38 @@ public class MainActivity extends Activity {
         siNo.addView(no, lpNo);
         pendienteCaja.addView(siNo, margen(10));
         pendienteCaja.setVisibility(View.GONE);
-        portada.addView(pendienteCaja, margen(12));
+        charla.addView(pendienteCaja, margen(12));
+        col.addView(charla, margen(10));
 
-        // barra de comandos: escribirle a Zeus cuando no se puede hablar
-        LinearLayout barra = new LinearLayout(this);
-        barra.setOrientation(LinearLayout.HORIZONTAL);
-        barra.setGravity(Gravity.CENTER_VERTICAL);
-        barra.setBackground(new Panel(Paleta.conAlfa(SUPERFICIE, 0xE6), BORDE, ACENTO, dp(10), Math.max(1, dp(1)), false));
-        barra.setPadding(dp(14), dp(4), dp(6), dp(4));
-        TextView prompt = texto(">", 18, BRILLO);
-        prompt.setTypeface(techoSemi);
-        barra.addView(prompt);
-        campo = new EditText(this);
-        campo.setHint("Escribile a Zeus…");
-        campo.setHintTextColor(TENUE);
-        campo.setTextColor(TEXTO);
-        campo.setTextSize(16);
-        campo.setBackground(null);
-        campo.setSingleLine(true);
-        campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        campo.setOnEditorActionListener((v, id, ev) -> {
-            if (id == EditorInfo.IME_ACTION_SEND) { enviar(); return true; }
-            return false;
-        });
-        LinearLayout.LayoutParams lpCampo = new LinearLayout.LayoutParams(0, -2, 1);
-        lpCampo.leftMargin = dp(8);
-        barra.addView(campo, lpCampo);
-        Button mandar = new Button(this);
-        mandar.setText("↑");
-        mandar.setTypeface(techoSemi);
-        mandar.setTextSize(20);
-        mandar.setTextColor(FONDO);
-        mandar.setStateListAnimator(null);
-        mandar.setMinWidth(0);
-        mandar.setMinimumWidth(0);
-        mandar.setMinHeight(0);
-        mandar.setMinimumHeight(0);
-        mandar.setPadding(0, 0, 0, 0);
-        mandar.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(FONDO, 0x33)), new Panel(ACENTO, ACENTO, 0, dp(8), Math.max(1, dp(1)), false), null));
-        mandar.setContentDescription("Mandar a Zeus");
-        mandar.setOnClickListener(v -> enviar());
-        barra.addView(mandar, new LinearLayout.LayoutParams(dp(46), dp(42)));
-        portada.addView(barra, margen(14));
-
-        portada.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
-        dia = texto("", 15, SUAVE);
-        dia.setGravity(Gravity.CENTER);
-        portada.addView(dia, margen(12));
-        TextView mas = texto("⌄", 26, ACENTO);
-        mas.setGravity(Gravity.CENTER);
-        mas.setContentDescription("Más abajo: tu día, acciones rápidas, sistema y ajustes");
-        portada.addView(mas, margen(0));
-        col.addView(portada, new LinearLayout.LayoutParams(-1, -2));
-
-        // ---------- tu día en números
-        col.addView(seccion("TU DÍA"));
-        vendidoTxt = texto("—", 26, TEXTO); vendidoSub = texto("", 12, TENUE);
-        citasTxt = texto("—", 26, TEXTO); citasSub = texto("", 12, TENUE);
-        debenTxt = texto("—", 26, TEXTO); debenSub = texto("", 12, TENUE);
-        zeusTxt = texto("—", 26, TEXTO); zeusSub = texto("", 12, TENUE);
-        LinearLayout f1 = new LinearLayout(this);
-        f1.setOrientation(LinearLayout.HORIZONTAL);
-        f1.addView(dato("VENDIDO HOY", vendidoTxt, vendidoSub), peso(true));
-        f1.addView(dato("CITAS HOY", citasTxt, citasSub), peso(false));
-        col.addView(f1, margen(0));
-        LinearLayout f2 = new LinearLayout(this);
-        f2.setOrientation(LinearLayout.HORIZONTAL);
-        f2.addView(dato("TE DEBEN", debenTxt, debenSub), peso(true));
+        // ---------- más cajitas: lo que te deben, el resumen, las acciones rápidas y el gasto de Zeus
+        debenTxt = texto("—", 22, TEXTO); debenSub = texto("", 11, TENUE);
+        LinearLayout filaC = filaDeCajitas();
+        filaC.addView(dato("TE DEBEN", debenTxt, debenSub), peso(1f, true));
+        filaC.addView(cajitaResumen(), peso(1.6f, false));
+        col.addView(filaC, margen(10));
+        LinearLayout filaD = filaDeCajitas();
+        filaD.addView(accion("¿Cómo voy hoy?", () -> oir("¿Cómo voy hoy en la Caja?")), peso(1f, true));
+        filaD.addView(accion("¿Quién me debe?", () -> oir("¿Quién me debe?")), peso(1f, false));
+        col.addView(filaD, margen(10));
+        zeusTxt = texto("—", 22, TEXTO); zeusSub = texto("", 11, TENUE);
         LinearLayout cz = dato("ZEUS ESTE MES", zeusTxt, zeusSub);
         LinearLayout barraZ = new LinearLayout(this);
         barraZ.setOrientation(LinearLayout.HORIZONTAL);
         barraLlena = new View(this);
-        barraLlena.setBackgroundColor(ACENTO);
+        barraLlena.setBackground(redondo(ACENTO, 4));
         barraResto = new View(this);
-        barraResto.setBackgroundColor(BORDE);
-        barraZ.addView(barraLlena, new LinearLayout.LayoutParams(0, dp(4), 0f));
-        barraZ.addView(barraResto, new LinearLayout.LayoutParams(0, dp(4), 100f));
+        barraResto.setBackground(redondo(0x26FFFFFF, 4));
+        barraZ.addView(barraLlena, new LinearLayout.LayoutParams(0, dp(5), 0f));
+        barraZ.addView(barraResto, new LinearLayout.LayoutParams(0, dp(5), 100f));
         cz.addView(barraZ, margen(8));
-        f2.addView(cz, peso(false));
-        col.addView(f2, margen(10));
-
-        // ---------- acciones rápidas (como las habilidades de un Jarvis)
-        col.addView(seccion("ACCIONES RÁPIDAS"));
-        LinearLayout a1 = new LinearLayout(this);
-        a1.setOrientation(LinearLayout.HORIZONTAL);
-        a1.addView(accion("¿Cómo voy hoy?", () -> oir("¿Cómo voy hoy en la Caja?")), peso(true));
-        a1.addView(accion("¿Quién me debe?", () -> oir("¿Quién me debe?")), peso(false));
-        col.addView(a1, margen(0));
-        LinearLayout a2 = new LinearLayout(this);
-        a2.setOrientation(LinearLayout.HORIZONTAL);
-        a2.addView(accion("Resumen del día", () -> escucharResumen(true)), peso(true));
-        a2.addView(accion("¿A quién le toca?", () -> oir("¿A quién le toca corte?")), peso(false));
-        col.addView(a2, margen(10));
-
-        // ---------- estado del sistema
-        col.addView(seccion("SISTEMA"));
-        LinearLayout sis = new LinearLayout(this);
-        sis.setOrientation(LinearLayout.VERTICAL);
-        sis.setBackground(panel(false));
-        sis.setPadding(dp(16), dp(6), dp(16), dp(6));
-        sisTelefono = filaSistema(sis, "Teléfono", false);
-        sisCaja = filaSistema(sis, "Caja (CRM)", true);
-        sisVoz = filaSistema(sis, "Voz", true);
-        sisPresupuesto = filaSistema(sis, "Presupuesto", true);
-        sisResumen = filaSistema(sis, "Resumen de la mañana", true);
-        col.addView(sis, margen(0));
+        LinearLayout filaE = filaDeCajitas();
+        filaE.addView(cz, peso(1.6f, true));
+        filaE.addView(accion("¿A quién le toca?", () -> oir("¿A quién le toca corte?")), peso(1f, false));
+        col.addView(filaE, margen(10));
 
         // ---------- lo de hoy, con mensajes listos
-        col.addView(seccion("HOY"));
+        View secHoy = seccion("HOY");
+        col.addView(secHoy);
         hoy = new LinearLayout(this);
         hoy.setOrientation(LinearLayout.VERTICAL);
         col.addView(hoy);
@@ -299,8 +245,23 @@ public class MainActivity extends Activity {
         actualizar.setOnClickListener(v -> actualizar(true));
         col.addView(actualizar, margen(12));
 
+        // ---------- estado del sistema
+        View secSistema = seccion("SISTEMA");
+        col.addView(secSistema);
+        LinearLayout sis = new LinearLayout(this);
+        sis.setOrientation(LinearLayout.VERTICAL);
+        sis.setBackground(vidrio(22, false));
+        sis.setPadding(dp(16), dp(4), dp(16), dp(4));
+        sisTelefono = filaSistema(sis, "Teléfono", false);
+        sisCaja = filaSistema(sis, "Caja (CRM)", true);
+        sisVoz = filaSistema(sis, "Voz", true);
+        sisPresupuesto = filaSistema(sis, "Presupuesto", true);
+        sisResumen = filaSistema(sis, "Resumen", true);
+        col.addView(sis);
+
         // ---------- ajustes: hora del resumen y colores
-        col.addView(seccion("AJUSTES"));
+        View secAjustes = seccion("AJUSTES");
+        col.addView(secAjustes);
         horaTxt = texto("", 15, TEXTO);
         col.addView(horaTxt);
         Button cambiarHora = boton("Cambiar la hora del resumen", false);
@@ -316,15 +277,15 @@ public class MainActivity extends Activity {
         colores.setLetterSpacing(0.16f);
         col.addView(colores, margen(18));
         for (int i = 0; i < Paleta.TODAS.length; i += 2) {
-            LinearLayout fp = new LinearLayout(this);
-            fp.setOrientation(LinearLayout.HORIZONTAL);
-            fp.addView(colorBoton(Paleta.TODAS[i]), peso(true));
-            if (i + 1 < Paleta.TODAS.length) fp.addView(colorBoton(Paleta.TODAS[i + 1]), peso(false));
+            LinearLayout fp = filaDeCajitas();
+            fp.addView(colorBoton(Paleta.TODAS[i]), peso(1f, true));
+            if (i + 1 < Paleta.TODAS.length) fp.addView(colorBoton(Paleta.TODAS[i + 1]), peso(1f, false));
             col.addView(fp, margen(8));
         }
 
         // ---------- la burbuja
-        col.addView(seccion("LA BURBUJA"));
+        View secBurbuja = seccion("LA BURBUJA");
+        col.addView(secBurbuja);
         col.addView(texto("Tocá la burbuja en cualquier app y Zeus te dice lo que ve en tu pantalla. Dejala apretada para preguntarle con tu voz.", 15, SUAVE));
         encender = boton("Encender la burbuja", true);
         encender.setOnClickListener(v -> encender());
@@ -332,22 +293,42 @@ public class MainActivity extends Activity {
         Button apagar = boton("Apagar la burbuja", false);
         apagar.setOnClickListener(v -> { stopService(new Intent(this, Ojo.class)); pintar(); });
         col.addView(apagar, margen(10));
-
         TextView nota = texto("Zeus nunca le manda mensajes a nadie: los deja listos en WhatsApp y vos tocás enviar. Para anotar en la Caja siempre te pregunta primero. Tiene un tope de $3 al mes y te avisa cuando va usando cada cuarto.", 13, TENUE);
         nota.setPadding(0, dp(24), 0, 0);
         col.addView(nota);
 
+        // ---------- todo junto: fondo de nubes, contenido, velo, barra para escribir y menú lateral
+        raiz = new FrameLayout(this);
+        raiz.setBackground(fondoNubes());
         scroll = new ScrollView(this);
-        scroll.setBackground(fondoNeon());
+        scroll.setClipToPadding(false);
         scroll.addView(col);
-        setContentView(scroll);
-        scroll.post(() -> { int alto = scroll.getHeight() - col.getPaddingTop(); if (alto > 0) portada.setMinimumHeight(alto); });
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> marcarSeccion(y));
+        raiz.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        velo = new View(this);
+        velo.setBackgroundColor(0x99000000);
+        velo.setVisibility(View.GONE);
+        velo.setOnClickListener(v -> abrirRiel(false));
+        raiz.addView(velo, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams lpB = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        lpB.setMargins(dp(84), 0, dp(14), dp(12));
+        raiz.addView(barraParaEscribir(), lpB);
+        riel = new LinearLayout(this);
+        riel.setOrientation(LinearLayout.VERTICAL);
+        riel.setBackground(vidrioRiel());
+        riel.setPadding(dp(7), dp(10), dp(7), dp(10));
+        armarRiel(new View[]{null, secHoy, secSistema, secAjustes, secBurbuja});
+        FrameLayout.LayoutParams lpR = new FrameLayout.LayoutParams(-2, -1, Gravity.START);
+        lpR.setMargins(dp(10), dp(10), 0, dp(10));
+        raiz.addView(riel, lpR);
+        setContentView(raiz);
 
         Avisos.canales(this);
         pedirPermisos();
         Alarmas.programarTodo(this);
         pintarHora();
         try { JSONObject guardada = new JSONObject(Red.prefs(this).getString("agenda", "{}")); pintarAgenda(guardada); pintarGasto(guardada); } catch (Exception ignored) {}
+        marcarSeccion(0);
         manejar(getIntent());
     }
 
@@ -388,7 +369,125 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onBackPressed() {
+        if (rielAbierto) abrirRiel(false); else super.onBackPressed();
+    }
+
+    @Override
     protected void onDestroy() { voz.cerrar(); super.onDestroy(); }
+
+    // ---------- menú lateral de vidrio
+    private void armarRiel(View[] destinos) {
+        // arriba: el logo de Zeus, que abre y cierra el menú
+        LinearLayout logo = new LinearLayout(this);
+        logo.setOrientation(LinearLayout.HORIZONTAL);
+        logo.setGravity(Gravity.CENTER_VERTICAL);
+        TextView z = texto("Z", 22, FONDO);
+        z.setTypeface(techoTitulo);
+        z.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{BRILLO, ACENTO});
+        g.setShape(GradientDrawable.OVAL);
+        z.setBackground(g);
+        logo.addView(z, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout marca = new LinearLayout(this);
+        marca.setOrientation(LinearLayout.VERTICAL);
+        TextView n1 = texto("ZEUS", 16, TEXTO);
+        n1.setTypeface(techoTitulo);
+        marca.addView(n1);
+        marca.addView(texto("Tu asistente", 12, TENUE));
+        LinearLayout.LayoutParams lpM = new LinearLayout.LayoutParams(-2, -2);
+        lpM.leftMargin = dp(12);
+        lpM.rightMargin = dp(14);
+        marca.setVisibility(View.GONE);
+        soloAbierto.add(marca);
+        logo.addView(marca, lpM);
+        logo.setContentDescription("Abrir o cerrar el menú");
+        logo.setOnClickListener(v -> abrirRiel(!rielAbierto));
+        riel.addView(logo);
+        View raya = new View(this);
+        raya.setBackgroundColor(0x26FFFFFF);
+        LinearLayout.LayoutParams lpRaya = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
+        lpRaya.setMargins(dp(6), dp(12), dp(6), dp(6));
+        riel.addView(raya, lpRaya);
+
+        String[] nombres = {"Inicio", "Hoy", "Sistema", "Ajustes", "La burbuja"};
+        int[] iconos = {R.drawable.ic_inicio, R.drawable.ic_hoy, R.drawable.ic_sistema, R.drawable.ic_ajustes, R.drawable.ic_burbuja};
+        for (int i = 0; i < nombres.length; i++) {
+            Item it = new Item();
+            it.destino = destinos[i];
+            it.fila = new LinearLayout(this);
+            it.fila.setOrientation(LinearLayout.HORIZONTAL);
+            it.fila.setGravity(Gravity.CENTER_VERTICAL);
+            it.fila.setPadding(dp(11), dp(11), dp(11), dp(11));
+            it.fila.setContentDescription(nombres[i]);
+            it.icono = new ImageView(this);
+            it.icono.setImageResource(iconos[i]);
+            it.fila.addView(it.icono, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            it.nombre = texto(nombres[i], 15, TEXTO);
+            it.nombre.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            it.nombre.setVisibility(View.GONE);
+            LinearLayout.LayoutParams lpN = new LinearLayout.LayoutParams(-2, -2);
+            lpN.leftMargin = dp(12);
+            lpN.rightMargin = dp(18);
+            it.fila.addView(it.nombre, lpN);
+            it.fila.setOnClickListener(v -> {
+                scroll.smoothScrollTo(0, it.destino == null ? 0 : Math.max(0, it.destino.getTop() - dp(8)));
+                abrirRiel(false);
+            });
+            LinearLayout.LayoutParams lpF = new LinearLayout.LayoutParams(-2, -2);
+            lpF.topMargin = dp(6);
+            riel.addView(it.fila, lpF);
+            items.add(it);
+        }
+        riel.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        // abajo: Jose
+        LinearLayout yo = new LinearLayout(this);
+        yo.setOrientation(LinearLayout.HORIZONTAL);
+        yo.setGravity(Gravity.CENTER_VERTICAL);
+        TextView j = texto("J", 17, TEXTO);
+        j.setTypeface(techoSemi);
+        j.setGravity(Gravity.CENTER);
+        GradientDrawable gj = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{P.nube2, P.nube3});
+        gj.setShape(GradientDrawable.OVAL);
+        gj.setStroke(Math.max(1, dp(1)), 0x55FFFFFF);
+        j.setBackground(gj);
+        yo.addView(j, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout quien = new LinearLayout(this);
+        quien.setOrientation(LinearLayout.VERTICAL);
+        quien.addView(texto("Jose", 15, TEXTO));
+        quien.addView(texto("Meraki Barbershop", 12, TENUE));
+        LinearLayout.LayoutParams lpQ = new LinearLayout.LayoutParams(-2, -2);
+        lpQ.leftMargin = dp(12);
+        lpQ.rightMargin = dp(14);
+        quien.setVisibility(View.GONE);
+        soloAbierto.add(quien);
+        yo.addView(quien, lpQ);
+        riel.addView(yo);
+    }
+
+    /** Abre el menú (con nombres) o lo deja angosto (solo íconos). */
+    private void abrirRiel(boolean abrir) {
+        if (rielAbierto == abrir) return;
+        rielAbierto = abrir;
+        TransitionManager.beginDelayedTransition(raiz);
+        for (Item it : items) it.nombre.setVisibility(abrir ? View.VISIBLE : View.GONE);
+        for (View v : soloAbierto) v.setVisibility(abrir ? View.VISIBLE : View.GONE);
+        velo.setVisibility(abrir ? View.VISIBLE : View.GONE);
+    }
+
+    /** Pinta como escogido el botón de la sección que se está viendo. */
+    private void marcarSeccion(int y) {
+        if (items.isEmpty()) return;
+        Item actual = items.get(0);
+        for (Item it : items) if (it.destino != null && it.destino.getTop() - dp(160) <= y) actual = it;
+        for (Item it : items) {
+            boolean es = it == actual;
+            it.fila.setBackground(es ? redondo(Paleta.conAlfa(TEXTO, 0xF2), 24) : null);
+            it.icono.setImageTintList(ColorStateList.valueOf(es ? FONDO : SUAVE));
+            it.nombre.setTextColor(es ? FONDO : TEXTO);
+        }
+    }
 
     // ---------- hablar o escribirle a Zeus
     private void estadoNucleo(int e) {
@@ -501,7 +600,7 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    // ---------- resumen, tablero y lo de hoy
+    // ---------- resumen, números y lo de hoy
     private void escucharResumen(boolean decirlo) {
         scroll.smoothScrollTo(0, 0);
         pregunta.setText(Logica.esLunesSV(System.currentTimeMillis()) ? "Resumen de la semana" : "Resumen de hoy");
@@ -597,9 +696,8 @@ public class MainActivity extends Activity {
         hoy.addView(fila(fiados > 0.001 ? "💵 Te deben " + Red.dinero(fiados) : "💵 Nadie te debe nada", null, null));
         if (filas == 0) hoy.addView(texto("Hoy no hay citas, cumpleaños ni clientes pendientes.", 15, SUAVE), 0);
 
-        // portada y tablero
+        // las cajitas de números
         int nCitas = Logica.citasDeHoy(tiempos, ahora);
-        dia.setText(Logica.lineaDelDia(nCitas, fiados));
         JSONObject h = a.optJSONObject("hoy");
         if (h != null) {
             int n = h.optInt("cobros");
@@ -611,7 +709,7 @@ public class MainActivity extends Activity {
         }
         String prox = Logica.proximaCita(tiempos, ahora);
         citasTxt.setText(String.valueOf(nCitas));
-        citasSub.setText(nCitas == 0 ? "Ninguna hoy" : prox.isEmpty() ? "Ya pasaron todas" : "Próxima " + prox);
+        citasSub.setText(nCitas == 0 ? "Ninguna hoy" : prox.isEmpty() ? "Ya pasaron" : "Próxima " + prox);
         debenTxt.setText(Red.dinero(fiados));
         debenSub.setText(fiados > 0.001 ? "por cobrar" : "Nadie te debe");
     }
@@ -621,7 +719,7 @@ public class MainActivity extends Activity {
         f.setOrientation(LinearLayout.HORIZONTAL);
         f.setGravity(Gravity.CENTER_VERTICAL);
         f.setPadding(dp(14), dp(10), dp(10), dp(10));
-        f.setBackground(panel(false));
+        f.setBackground(vidrio(18, false));
         TextView tv = texto(t, 15, TEXTO);
         f.addView(tv, new LinearLayout.LayoutParams(0, -2, 1));
         if (boton != null && enlace != null) {
@@ -677,7 +775,7 @@ public class MainActivity extends Activity {
         punto(sisTelefono, ok ? ACENTO : errorVinculo != null ? ROJO : AMBAR, ok ? "Vinculado" : errorVinculo != null ? "Sin vincular" : "Vinculando…");
         if (!ok) punto(sisCaja, TENUE, "Esperando vínculo");
         else if (sinConexion) punto(sisCaja, AMBAR, "Sin internet");
-        else if (errorCaja != null) punto(sisCaja, ROJO, errorCaja.length() > 28 ? errorCaja.substring(0, 28) + "…" : errorCaja);
+        else if (errorCaja != null) punto(sisCaja, ROJO, errorCaja.length() > 26 ? errorCaja.substring(0, 26) + "…" : errorCaja);
         else punto(sisCaja, cajaOk ? ACENTO : AMBAR, cajaOk ? "Conectada" : "Revisando…");
         punto(sisVoz, voz.lista() ? ACENTO : AMBAR, voz.lista() ? "Lista" : "Cargando…");
         if (gastado < 0) punto(sisPresupuesto, TENUE, "—");
@@ -686,8 +784,8 @@ public class MainActivity extends Activity {
             punto(sisPresupuesto, pct >= 100 ? ROJO : pct >= 75 ? AMBAR : ACENTO, Red.dinero(gastado) + " de " + Red.dinero(limite));
         }
         punto(sisResumen, ACENTO, String.format(Locale.US, "%02d:%02d · lunes 08:00", Alarmas.horaManana(this), Alarmas.minManana(this)));
-        String texto = !ok ? (errorVinculo != null ? "SIN VINCULAR" : "VINCULANDO") : sinConexion ? "SIN INTERNET" : errorCaja != null ? "REVISAR CAJA" : "EN LÍNEA";
-        punto(chip, !ok ? (errorVinculo != null ? ROJO : AMBAR) : sinConexion || errorCaja != null ? AMBAR : ACENTO, texto);
+        String txt = !ok ? (errorVinculo != null ? "SIN VINCULAR" : "VINCULANDO") : sinConexion ? "SIN INTERNET" : errorCaja != null ? "REVISAR CAJA" : "EN LÍNEA";
+        punto(chip, !ok ? (errorVinculo != null ? ROJO : AMBAR) : sinConexion || errorCaja != null ? AMBAR : ACENTO, txt);
     }
 
     private void punto(TextView v, int color, String texto) {
@@ -709,6 +807,7 @@ public class MainActivity extends Activity {
     private void pintar() {
         boolean ok = Red.prefs(this).getBoolean("vinculado", false);
         estado.setText(!ok ? (errorVinculo != null ? "No se pudo vincular: " + errorVinculo : "Vinculando este teléfono…") : Ojo.encendido ? "La burbuja está encendida." : "");
+        estado.setVisibility(estado.getText().length() == 0 ? View.GONE : View.VISIBLE);
         encender.setEnabled(ok && !Ojo.encendido);
         encender.setAlpha(encender.isEnabled() ? 1f : 0.5f);
         pintarSistema();
@@ -730,6 +829,7 @@ public class MainActivity extends Activity {
     private void encender() {
         if (!Settings.canDrawOverlays(this)) {
             estado.setText("Primero activá «Mostrar sobre otras apps» para Zeus y volvé aquí.");
+            estado.setVisibility(View.VISIBLE);
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
             return;
         }
@@ -760,7 +860,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (code != PEDIR_PANTALLA) return;
-        if (res != RESULT_OK || data == null) { estado.setText("Sin permiso para ver la pantalla, la burbuja no puede ayudarte."); return; }
+        if (res != RESULT_OK || data == null) { estado.setText("Sin permiso para ver la pantalla, la burbuja no puede ayudarte."); estado.setVisibility(View.VISIBLE); return; }
         Intent i = new Intent(this, Ojo.class).putExtra("codigo", res).putExtra("datos", data);
         startForegroundService(i);
         estado.postDelayed(this::pintar, 600);
@@ -780,96 +880,109 @@ public class MainActivity extends Activity {
         return lp;
     }
 
-    /** Media columna para las cuadrículas de dos (izquierda o derecha), del mismo alto. */
-    private LinearLayout.LayoutParams peso(boolean izquierda) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+    /** Un pedazo de una fila de cajitas: «cuanto» es su ancho relativo; todas quedan del mismo alto. */
+    private LinearLayout.LayoutParams peso(float cuanto, boolean izquierda) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, cuanto);
         if (izquierda) lp.rightMargin = dp(5); else lp.leftMargin = dp(5);
         return lp;
     }
 
-    /** Título de sección de tablero: letras tecnológicas separadas y una raya hasta el borde. */
-    private LinearLayout seccion(String t) {
+    private LinearLayout filaDeCajitas() {
         LinearLayout f = new LinearLayout(this);
         f.setOrientation(LinearLayout.HORIZONTAL);
-        f.setGravity(Gravity.CENTER_VERTICAL);
-        f.setPadding(0, dp(30), 0, dp(12));
-        TextView v = texto(t, 14, BRILLO);
+        return f;
+    }
+
+    private View seccion(String t) {
+        TextView v = texto(t, 12, TENUE);
         v.setTypeface(techoSemi);
-        v.setLetterSpacing(0.2f);
-        f.addView(v);
-        View r = new View(this);
-        r.setBackgroundColor(BORDE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1f);
-        lp.leftMargin = dp(12);
-        f.addView(r, lp);
-        return f;
+        v.setLetterSpacing(0.22f);
+        v.setPadding(dp(4), dp(30), 0, dp(10));
+        v.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return v;
     }
 
-    /** Raya de tablero: un tramo con el color de acento y el resto en borde. */
-    private LinearLayout rayaHud() {
-        LinearLayout f = new LinearLayout(this);
-        f.setOrientation(LinearLayout.HORIZONTAL);
-        View a = new View(this);
-        a.setBackgroundColor(ACENTO);
-        f.addView(a, new LinearLayout.LayoutParams(dp(56), Math.max(1, dp(2))));
-        View r = new View(this);
-        r.setBackgroundColor(BORDE);
-        f.addView(r, new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1f));
-        return f;
+    /** Vidrio: blanco casi transparente con un brillo arriba a la izquierda y un borde fino. «Resaltado» se tiñe del acento. */
+    private GradientDrawable vidrio(int radio, boolean resaltado) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                resaltado ? new int[]{Paleta.conAlfa(ACENTO, 0x3A), 0x14FFFFFF} : new int[]{0x2BFFFFFF, 0x0FFFFFFF});
+        g.setCornerRadius(dp(radio));
+        g.setStroke(Math.max(1, dp(1)), resaltado ? Paleta.conAlfa(BRILLO, 0x99) : 0x38FFFFFF);
+        return g;
     }
 
-    private Panel panel(boolean activo) {
-        return new Panel(Paleta.conAlfa(SUPERFICIE, 0xE6), activo ? ACENTO : BORDE, ACENTO, dp(12), Math.max(1, dp(1)), activo);
+    /** El menú lateral: vidrio un poco más oscuro para que se lea sobre lo que pase por detrás. */
+    private GradientDrawable vidrioRiel() {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Paleta.conAlfa(FONDO, 0xB3), Paleta.conAlfa(FONDO, 0xD9)});
+        g.setCornerRadius(dp(30));
+        g.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
+        return g;
     }
 
-    /** Tarjeta de un número del tablero: etiqueta, valor grande y una línea de detalle. */
+    private GradientDrawable redondo(int color, int radio) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radio));
+        return g;
+    }
+
+    /** Cajita de un número: etiqueta, valor grande y una línea de detalle. */
     private LinearLayout dato(String etiqueta, TextView valor, TextView sub) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(panel(false));
-        c.setPadding(dp(14), dp(12), dp(14), dp(12));
-        TextView e = texto(etiqueta, 11, TENUE);
+        c.setBackground(vidrio(22, false));
+        c.setPadding(dp(14), dp(12), dp(12), dp(12));
+        TextView e = texto(etiqueta, 10, TENUE);
         e.setTypeface(techoSemi);
         e.setLetterSpacing(0.16f);
         c.addView(e);
         valor.setTypeface(techoSemi);
-        c.addView(valor);
+        c.addView(valor, margen(2));
         c.addView(sub);
         return c;
     }
 
-    /** Fila del cuadro de SISTEMA; devuelve el texto de la derecha (con su lucecita). */
-    private TextView filaSistema(LinearLayout cuadro, String nombre, boolean raya) {
-        if (raya) {
-            View r = new View(this);
-            r.setBackgroundColor(BORDE);
-            cuadro.addView(r, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
-        }
-        LinearLayout f = new LinearLayout(this);
-        f.setOrientation(LinearLayout.HORIZONTAL);
-        f.setGravity(Gravity.CENTER_VERTICAL);
-        f.setPadding(0, dp(10), 0, dp(10));
-        f.addView(texto(nombre, 15, TEXTO), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView v = texto("", 14, SUAVE);
-        v.setGravity(Gravity.END);
-        f.addView(v, new LinearLayout.LayoutParams(-2, -2));
-        cuadro.addView(f);
-        return v;
+    /** Cajita del resumen del día, con su botón de reproducir. */
+    private LinearLayout cajitaResumen() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(dp(14), dp(12), dp(12), dp(12));
+        c.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), vidrio(22, true), null));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        TextView e = texto("RESUMEN DEL DÍA", 10, TENUE);
+        e.setTypeface(techoSemi);
+        e.setLetterSpacing(0.16f);
+        t.addView(e);
+        TextView s = texto("Escuchalo en voz alta", 15, TEXTO);
+        s.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.addView(s, margen(4));
+        c.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView play = texto("▶", 16, FONDO);
+        play.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{BRILLO, ACENTO});
+        g.setShape(GradientDrawable.OVAL);
+        play.setBackground(g);
+        c.addView(play, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        c.setContentDescription("Escuchar el resumen del día");
+        c.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escucharResumen(true); });
+        return c;
     }
 
-    /** Botón de acción rápida: hace la pregunta y sube a la portada para ver a Zeus responder. */
+    /** Cajita-botón de acción rápida: hace la pregunta y sube para ver a Zeus responder. */
     private Button accion(String t, Runnable r) {
         Button b = new Button(this);
-        b.setText(t + "  →");
+        b.setText(t + "\n→");
         b.setAllCaps(false);
-        b.setTypeface(techoSemi);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setTextSize(15);
         b.setTextColor(TEXTO);
         b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        b.setPadding(dp(16), dp(10), dp(12), dp(10));
-        b.setMinHeight(dp(58));
+        b.setPadding(dp(14), dp(12), dp(12), dp(12));
+        b.setMinHeight(dp(76));
         b.setStateListAnimator(null);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), panel(false), null));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), vidrio(22, false), null));
         b.setOnClickListener(v -> {
             if (nucleo.estado() == Nucleo.PENSANDO) return;
             scroll.smoothScrollTo(0, 0);
@@ -878,19 +991,89 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** Botón de una paleta: se ve con sus propios colores; la escogida brilla. */
+    /** La barra de abajo, siempre a la vista: escribirle, hablarle o mandar. */
+    private LinearLayout barraParaEscribir() {
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Paleta.conAlfa(FONDO, 0xE6));
+        g.setCornerRadius(dp(28));
+        g.setStroke(Math.max(1, dp(1)), 0x40FFFFFF);
+        barra.setBackground(g);
+        barra.setElevation(dp(8));
+        barra.setPadding(dp(18), dp(4), dp(6), dp(4));
+        campo = new EditText(this);
+        campo.setHint("Escribile a Zeus…");
+        campo.setHintTextColor(TENUE);
+        campo.setTextColor(TEXTO);
+        campo.setTextSize(16);
+        campo.setBackground(null);
+        campo.setSingleLine(true);
+        campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        campo.setOnEditorActionListener((v, id, ev) -> {
+            if (id == EditorInfo.IME_ACTION_SEND) { enviar(); return true; }
+            return false;
+        });
+        barra.addView(campo, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView mic = new ImageView(this);
+        mic.setImageResource(R.drawable.ic_mic);
+        mic.setImageTintList(ColorStateList.valueOf(SUAVE));
+        mic.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        mic.setPadding(dp(10), dp(10), dp(10), dp(10));
+        mic.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), null, redondo(0xFFFFFFFF, 22)));
+        mic.setContentDescription("Hablarle a Zeus");
+        mic.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escuchar(); });
+        barra.addView(mic, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView mandar = texto("↑", 20, FONDO);
+        mandar.setTypeface(techoSemi);
+        mandar.setGravity(Gravity.CENTER);
+        GradientDrawable gm = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{BRILLO, ACENTO});
+        gm.setShape(GradientDrawable.OVAL);
+        mandar.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(FONDO, 0x33)), gm, null));
+        mandar.setContentDescription("Mandar a Zeus");
+        mandar.setOnClickListener(v -> enviar());
+        LinearLayout.LayoutParams lpM = new LinearLayout.LayoutParams(dp(44), dp(44));
+        lpM.leftMargin = dp(4);
+        barra.addView(mandar, lpM);
+        return barra;
+    }
+
+    /** Fila del cuadro de SISTEMA; devuelve el texto de la derecha (con su lucecita). */
+    private TextView filaSistema(LinearLayout cuadro, String nombre, boolean raya) {
+        if (raya) {
+            View r = new View(this);
+            r.setBackgroundColor(0x26FFFFFF);
+            cuadro.addView(r, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+        }
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.HORIZONTAL);
+        f.setGravity(Gravity.CENTER_VERTICAL);
+        f.setPadding(0, dp(11), 0, dp(11));
+        f.addView(texto(nombre, 15, TEXTO), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView v = texto("", 14, SUAVE);
+        v.setGravity(Gravity.END);
+        f.addView(v, new LinearLayout.LayoutParams(-2, -2));
+        cuadro.addView(f);
+        return v;
+    }
+
+    /** Botón de una paleta: se ve con sus propias nubes; la escogida tiene ✓ y borde blanco. */
     private Button colorBoton(Paleta pa) {
         boolean es = pa.id.equals(P.id);
         Button b = new Button(this);
         b.setText((es ? "✓  " : "") + pa.nombre);
         b.setAllCaps(false);
-        b.setTypeface(techoSemi);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setTextSize(14);
-        b.setTextColor(pa.brillo);
+        b.setTextColor(pa.texto);
         b.setStateListAnimator(null);
-        b.setMinHeight(dp(50));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(pa.brillo, 0x40)),
-                new Panel(pa.superficie, es ? pa.acento : pa.borde, pa.acento, dp(10), Math.max(1, dp(es ? 2 : 1)), es), null));
+        b.setMinHeight(dp(52));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Paleta.conAlfa(pa.nube1, 0xCC), Paleta.conAlfa(pa.nube2, 0xCC)});
+        g.setCornerRadius(dp(18));
+        g.setStroke(Math.max(1, dp(es ? 2 : 1)), es ? 0xFFFFFFFF : 0x38FFFFFF);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), g, null));
         b.setOnClickListener(v -> {
             if (es) return;
             Red.prefs(this).edit().putString("paleta", pa.id).apply();
@@ -899,18 +1082,19 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** Fondo casi negro con cuatro luces suaves del color de acento a los lados (no se mueve al bajar). */
-    private Drawable fondoNeon() {
-        float[][] luces = {{0f, 0.14f}, {1f, 0.14f}, {0f, 0.68f}, {1f, 0.68f}};
-        Drawable[] capas = new Drawable[luces.length + 1];
+    /** Fondo de nubes de color (gradient mesh) con los colores de la paleta; no se mueve al bajar. */
+    private Drawable fondoNubes() {
+        float[][] nubes = {{0.05f, 0.05f, 280}, {1f, 0.28f, 300}, {0.15f, 0.62f, 320}, {0.9f, 0.86f, 280}, {0.45f, 1.02f, 300}};
+        int[] colores = {Paleta.conAlfa(P.nube1, 0x6E), Paleta.conAlfa(P.nube2, 0x88), Paleta.conAlfa(P.nube3, 0xA0), Paleta.conAlfa(P.nube1, 0x48), Paleta.conAlfa(P.nube2, 0x60)};
+        Drawable[] capas = new Drawable[nubes.length + 1];
         capas[0] = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{FONDO, P.fondo2});
-        for (int i = 0; i < luces.length; i++) {
-            GradientDrawable luz = new GradientDrawable();
-            luz.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-            luz.setColors(new int[]{Paleta.conAlfa(ACENTO, i < 2 ? 0x60 : 0x3C), Paleta.conAlfa(ACENTO, 0)});
-            luz.setGradientCenter(luces[i][0], luces[i][1]);
-            luz.setGradientRadius(dp(170));
-            capas[i + 1] = luz;
+        for (int i = 0; i < nubes.length; i++) {
+            GradientDrawable n = new GradientDrawable();
+            n.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+            n.setColors(new int[]{colores[i], Paleta.conAlfa(colores[i], 0)});
+            n.setGradientCenter(nubes[i][0], nubes[i][1]);
+            n.setGradientRadius(dp(nubes[i][2]));
+            capas[i + 1] = n;
         }
         return new LayerDrawable(capas);
     }
@@ -924,21 +1108,27 @@ public class MainActivity extends Activity {
         return v;
     }
 
-    /** Botón de esquinas cortadas: el lleno es del color de acento y brilla; el otro, borde de acento sobre transparente. */
+    /** Botón en forma de píldora: el lleno con el degradado de acento; el otro, de vidrio. */
     private Button boton(String t, boolean lleno) {
         Button b = new Button(this);
         b.setText(t);
         b.setAllCaps(false);
         b.setTextSize(16);
-        b.setTypeface(techoSemi);
-        b.setTextColor(lleno ? FONDO : BRILLO);
-        Panel forma = lleno ? new Panel(ACENTO, BRILLO, 0, dp(10), Math.max(1, dp(1)), false)
-                : new Panel(Paleta.conAlfa(ACENTO, 0x1A), ACENTO, BRILLO, dp(10), Math.max(1, dp(1)), false);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(lleno ? Paleta.conAlfa(FONDO, 0x33) : Paleta.conAlfa(BRILLO, 0x40)), forma, null));
-        b.setMinHeight(dp(54));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTextColor(lleno ? FONDO : TEXTO);
+        GradientDrawable g;
+        if (lleno) {
+            g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{BRILLO, ACENTO});
+        } else {
+            g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2BFFFFFF, 0x0FFFFFFF});
+            g.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
+        }
+        g.setCornerRadius(dp(100));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(lleno ? Paleta.conAlfa(FONDO, 0x33) : 0x33FFFFFF), g, null));
+        b.setMinHeight(dp(52));
         b.setStateListAnimator(null);
         if (lleno) {
-            b.setElevation(dp(10));
+            b.setElevation(dp(8));
             if (Build.VERSION.SDK_INT >= 28) { b.setOutlineAmbientShadowColor(ACENTO); b.setOutlineSpotShadowColor(ACENTO); }
         }
         return b;
