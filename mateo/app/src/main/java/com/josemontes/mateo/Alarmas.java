@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -44,8 +45,10 @@ final class Alarmas {
     private static void poner(Context c, long t, PendingIntent pi) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (am == null) return;
-        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
-        else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+            else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+        } catch (RuntimeException e) { Log.w("Zeus", "No se pudo poner la alarma", e); }
     }
 
     static int codigoCita(long t) { return 1000 + (int) ((t / 60000L) % 1000000L); }
@@ -86,19 +89,23 @@ final class Alarmas {
     static void programarRevisor(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js == null || js.getPendingJob(JOB_REVISOR) != null) return;
-        js.schedule(new JobInfo.Builder(JOB_REVISOR, new ComponentName(c, Revisor.class))
-                .setPeriodic(30 * 60 * 1000L)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPersisted(true)
-                .build());
+        try {
+            js.schedule(new JobInfo.Builder(JOB_REVISOR, new ComponentName(c, Revisor.class))
+                    .setPeriodic(30 * 60 * 1000L)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPersisted(true)
+                    .build());
+        } catch (RuntimeException e) { Log.w("Zeus", "No se pudo programar la revisión", e); }
     }
 
     /** Trae el texto del resumen en segundo plano, apenas el teléfono lo permita y haya internet. */
     static void pedirResumenLuego(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js == null) return;
-        js.schedule(new JobInfo.Builder(JOB_MANANA, new ComponentName(c, Revisor.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .build());
+        try {
+            js.schedule(new JobInfo.Builder(JOB_MANANA, new ComponentName(c, Revisor.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .build());
+        } catch (RuntimeException e) { Log.w("Zeus", "No se pudo pedir el resumen", e); }
     }
 }
