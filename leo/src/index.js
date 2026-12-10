@@ -430,7 +430,11 @@ async function llamarClaude(env, mensajes, canal, extra = "") {
       ...(env.LEO_ESFUERZO ? { output_config: { effort: env.LEO_ESFUERZO } } : {}),
     }),
   });
-  if (!r.ok) throw new Error("Claude " + r.status + ": " + (await r.text()).slice(0, 200));
+  if (!r.ok) {
+    const t = await r.text();
+    if (/credit balance/i.test(t)) await marcarSinSaldo(env).catch(() => {});
+    throw new Error("Claude " + r.status + ": " + t.slice(0, 200));
+  }
   return r.json();
 }
 
@@ -1246,7 +1250,11 @@ async function ojo(request, env, ruta) {
     headers: { "content-type": "application/json", "x-api-key": env.LEO_ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: env.OJO_MODELO || MODELO, max_tokens: 500, system: OJO_SISTEMA + "\nHoy es " + ymdSV(Date.now()) + ".", messages: mensajes }),
   });
-  if (!r.ok) return json({ error: "Claude " + r.status }, 502);
+  if (!r.ok) {
+    const t = await r.text().catch(() => "");
+    if (/credit balance/i.test(t)) await marcarSinSaldo(env).catch(() => {});
+    return json({ error: "Claude " + r.status }, 502);
+  }
   const j = await r.json();
   const u = j.usage || {};
   const costo = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * OJO_PRECIO_IN + (u.output_tokens || 0) * OJO_PRECIO_OUT;
@@ -1254,6 +1262,185 @@ async function ojo(request, env, ruta) {
   await env.LEO.put(llave, String(gastado), { expirationTtl: 400 * 86400 });
   const texto = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
   return json({ texto: texto || "No te pude responder, probá otra vez.", gastado, limite, costo: Math.round(costo * 1e4) / 1e4 });
+}
+
+/* ---------- Zeus: el asistente personal de Jose (Mateo + Jarvis) ---------- */
+// Usa el mismo emparejamiento del teléfono que Mateo (x-ojo) y el mismo tope de gasto del mes (OJO_LIMITE).
+// Los datos salen del conector de la Caja: su dirección secreta vive en el KV «zeus:conector», nunca en el código.
+// Nada se anota en la Caja sin que Jose diga que sí: las herramientas que escriben quedan pendientes (zeus:pend:<id>).
+const ZEUS_LEER = ["resumen_caja", "ver_fiados", "ver_inventario", "clientes_que_toca_corte", "precios", "ver_movimientos", "citas_de_hoy", "cumpleanos"];
+const ZEUS_ESCRIBIR = ["anotar_venta", "anotar_gasto", "registrar_pago_fiado", "recibir_producto"];
+const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const hoyEnPalabras = () => { const d = ymdSV(Date.now()); return DIAS_SEMANA[new Date(d + "T12:00:00Z").getUTCDay()] + " " + d; };
+const horaSV = (t) => new Date(t - SV_MS).toISOString().slice(11, 16);
+const ZEUS_SISTEMA = [
+  "Sos Zeus, el asistente personal de Jose (antes te llamabas Mateo). Jose es el dueño y único barbero de Meraki Barbershop, en Apopa, El Salvador; atiende de martes a domingo de 6:00 a. m. a 5:00 p. m. y descansa los lunes.",
+  "Tenés herramientas para la Caja del CRM (ventas, gastos, fiados, inventario), las citas, los cumpleaños y los clientes a los que les toca corte. Usalas en vez de adivinar: no inventés números ni nombres. Si una herramienta falla o no trae el dato, decí con honestidad que no pudiste leerlo y por qué.",
+  "Para anotar algo en la Caja (venta, gasto, pago de un fiado o producto recibido) llamá la herramienta: NO se anota hasta que Jose diga que sí. Decile exactamente qué vas a anotar, con el total, y preguntale si lo anotás.",
+  "Nunca le mandás mensajes a nadie. Si hace falta escribirle a un cliente, decile a Jose que el mensaje está listo en la app para que él lo envíe.",
+  "Hablale en español salvadoreño con voseo, como amigo, con total honestidad. Tu respuesta se lee en voz alta: máximo 4 oraciones cortas, sin listas, sin markdown y sin emojis. Montos con signo de dólar.",
+].join("\n");
+
+async function marcarSinSaldo(env) { await env.LEO.put("zeus:sin_saldo", String(Date.now()), { expirationTtl: 21600 }); }
+const llaveGasto = () => "ojo:gasto:" + ymdSV(Date.now()).slice(0, 7);
+async function gastoDelMes(env) { return Number((await env.LEO.get(llaveGasto())) || 0); }
+async function sumarGasto(env, u) {
+  u = u || {};
+  const costo = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * OJO_PRECIO_IN + (u.output_tokens || 0) * OJO_PRECIO_OUT;
+  const g = Math.round(((await gastoDelMes(env)) + costo) * 1e5) / 1e5;
+  await env.LEO.put(llaveGasto(), String(g), { expirationTtl: 400 * 86400 });
+  return g;
+}
+async function autorizarOjo(request, env) {
+  const clave = request.headers.get("x-ojo") || "";
+  if (clave.length < 32) return false;
+  const huella = await sha256hex(clave);
+  if (huella === (await env.LEO.get("ojo:huella"))) return true;
+  const prueba = await env.LEO.get("zeus:huella_prueba"); // solo para pruebas en vivo; se pone a mano y vence sola
+  return !!prueba && huella === prueba;
+}
+class SinSaldo extends Error {}
+async function claudeZeus(env, sistema, mensajes, herramientas, maxTokens) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": env.LEO_ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: env.ZEUS_MODELO || env.OJO_MODELO || MODELO, max_tokens: maxTokens, system: sistema, messages: mensajes, ...(herramientas && herramientas.length ? { tools: herramientas } : {}) }),
+  });
+  if (!r.ok) {
+    const t = await r.text().catch(() => "");
+    if (/credit balance/i.test(t)) { await marcarSinSaldo(env); throw new SinSaldo("sin saldo"); }
+    throw new Error("Claude " + r.status);
+  }
+  const j = await r.json();
+  return { j, gastado: await sumarGasto(env, j.usage) };
+}
+async function rpcConector(env, method, params) {
+  const url = await env.LEO.get("zeus:conector");
+  if (!url) throw new Error("Zeus no está conectado a la Caja todavía.");
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }) });
+  const j = await r.json().catch(() => null);
+  if (!j || !j.result) throw new Error("La Caja no respondió (" + r.status + ").");
+  return j.result;
+}
+async function conector(env, nombre, args) {
+  const res = await rpcConector(env, "tools/call", { name: nombre, arguments: args || {} });
+  const t = (res.content || []).map((c) => c.text || "").join("\n");
+  if (res.isError) throw new Error(t.replace(/^Error:\s*/, ""));
+  return t;
+}
+async function herramientasZeus(env) {
+  const { tools } = await rpcConector(env, "tools/list");
+  return (tools || []).filter((t) => ZEUS_LEER.includes(t.name) || ZEUS_ESCRIBIR.includes(t.name)).map((t) => ({
+    name: t.name,
+    description: (t.description || "") + (ZEUS_ESCRIBIR.includes(t.name) ? " IMPORTANTE: al usarla todavía NO se anota; queda pendiente hasta que Jose diga que sí." : ""),
+    input_schema: t.inputSchema || { type: "object", properties: {} },
+  }));
+}
+const dolares = (n) => "$" + (Number(n) || 0).toFixed(2);
+function describirPendiente(nombre, a) {
+  a = a || {};
+  if (nombre === "anotar_venta") return "Venta: " + [].concat(a.servicios || [], a.bebidas || [], (a.extras || []).map((e) => e.nombre + " " + dolares(e.monto))).join(", ") + " · " + (a.pago || "efectivo") + (a.cliente ? " · " + a.cliente : "");
+  if (nombre === "anotar_gasto") return "Gasto: " + dolares(a.monto) + (a.detalle ? " · " + a.detalle : "") + (a.categoria ? " (" + a.categoria + ")" : "");
+  if (nombre === "registrar_pago_fiado") return "Pago de fiado: " + (a.cliente || "?") + " · " + (a.monto ? dolares(a.monto) : "todo");
+  if (nombre === "recibir_producto") return "Producto recibido: " + (a.cantidad || "?") + " " + (a.producto || "") + (a.costo_total ? " · costo " + dolares(a.costo_total) : "");
+  return nombre;
+}
+const textoDe = (j) => (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+const paraVoz = (t) => String(t || "").replace(/^✓\s*/, "").replace(/\s*\(En el CRM[^)]*\)\.?/g, "").trim();
+// La agenda con la hora ya en El Salvador, para que Claude no tenga que convertir.
+function agendaParaClaude(texto) {
+  try {
+    const a = JSON.parse(texto), hoy = ymdSV(Date.now());
+    a.citas = (a.citas || []).map((c) => ({ dia: ymdSV(c.t) === hoy ? "hoy" : "mañana", hora: horaSV(c.t), nombre: c.nombre, servicio: c.servicio }));
+    for (const x of a.toca || []) delete x.tel;
+    for (const x of a.cumple || []) delete x.tel;
+    return JSON.stringify(a);
+  } catch { return texto; }
+}
+
+async function zeus(request, env, ruta) {
+  const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json; charset=utf-8" } });
+  if (request.method !== "POST") return json({ error: "Solo POST" }, 405);
+  if (!(await autorizarOjo(request, env))) return json({ error: "No autorizado" }, 403);
+  const d = await request.json().catch(() => ({}));
+  const limite = Number(env.OJO_LIMITE || 3);
+  let gastado = await gastoDelMes(env);
+  const agotado = () => json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, pedile a Claude que suba el límite.", gastado, limite, agotado: true });
+  const avisoSaldo = () => json({ texto: "Se acabó el saldo de tu cuenta de Anthropic, así que ni Leo ni yo podemos responder. Recargá en la consola de Anthropic.", gastado, limite, sin_saldo: true });
+
+  if (ruta === "/zeus/agenda") {
+    const base = { gastado, limite, sin_saldo: !!(await env.LEO.get("zeus:sin_saldo")) };
+    try { return json(Object.assign(JSON.parse(await conector(env, "agenda_zeus")), base)); }
+    catch (e) { return json(Object.assign({ error: e.message }, base)); }
+  }
+  if (ruta === "/zeus/confirmar") {
+    const id = String(d.id || "").replace(/[^a-f0-9]/g, "").slice(0, 16), llave = "zeus:pend:" + id;
+    const p = id ? await env.LEO.get(llave, "json") : null;
+    if (!p) return json({ texto: "Eso ya venció o ya se anotó. Si querés, decímelo otra vez." });
+    await env.LEO.delete(llave);
+    if (!d.si) return json({ texto: "Listo, no anoté nada." });
+    try { return json({ texto: paraVoz(await conector(env, p.nombre, p.args)), hecho: true }); }
+    catch (e) { return json({ texto: "No pude anotarlo: " + e.message }); }
+  }
+  if (ruta === "/zeus/chat") {
+    if (gastado >= limite) return agotado();
+    const pregunta = String(d.texto || "").trim().slice(0, 1000);
+    if (!pregunta) return json({ error: "Falta lo que dijiste" }, 400);
+    const mensajes = [];
+    for (const h of Array.isArray(d.historial) ? d.historial.slice(-8) : []) if (h && (h.de === "jose" || h.de === "zeus") && h.texto) mensajes.push({ role: h.de === "jose" ? "user" : "assistant", content: String(h.texto).slice(0, 1500) });
+    while (mensajes.length && mensajes[0].role !== "user") mensajes.shift();
+    if (mensajes.length && mensajes[mensajes.length - 1].role === "user") mensajes.pop();
+    mensajes.push({ role: "user", content: pregunta });
+    let herr = [], nota = "";
+    try { herr = await herramientasZeus(env); } catch (e) { nota = "\nAhora mismo no podés leer la Caja: " + e.message + " Si Jose te pide datos de la Caja, decíselo."; }
+    const sistema = ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + "." + nota;
+    let pendiente = null, respuesta = "";
+    try {
+      for (let vuelta = 0; vuelta < 5; vuelta++) {
+        const r = await claudeZeus(env, sistema, mensajes, herr, 500);
+        gastado = r.gastado;
+        respuesta = textoDe(r.j);
+        if (r.j.stop_reason !== "tool_use") break;
+        mensajes.push({ role: "assistant", content: r.j.content });
+        const resultados = [];
+        for (const b of r.j.content.filter((x) => x.type === "tool_use")) {
+          if (ZEUS_ESCRIBIR.includes(b.name)) {
+            const id = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, "0")).join("");
+            await env.LEO.put("zeus:pend:" + id, JSON.stringify({ nombre: b.name, args: b.input || {} }), { expirationTtl: 600 });
+            pendiente = { id, resumen: describirPendiente(b.name, b.input) };
+            resultados.push({ type: "tool_result", tool_use_id: b.id, content: "Todavía NO se anotó: quedó pendiente hasta que Jose diga que sí. Decile en una oración qué vas a anotar, con el total, y preguntale si lo anotás." });
+          } else if (ZEUS_LEER.includes(b.name)) {
+            let out;
+            try { out = await conector(env, b.name, b.input); } catch (e) { out = "Error: " + e.message; }
+            resultados.push({ type: "tool_result", tool_use_id: b.id, content: String(out).slice(0, 6000) });
+          } else resultados.push({ type: "tool_result", tool_use_id: b.id, content: "Esa herramienta no está disponible para Zeus.", is_error: true });
+        }
+        mensajes.push({ role: "user", content: resultados });
+        if (gastado >= limite) break;
+      }
+    } catch (e) {
+      if (e instanceof SinSaldo) return avisoSaldo();
+      return json({ texto: "No pude pensar la respuesta (" + e.message + "). Probá otra vez.", gastado, limite });
+    }
+    return json({ texto: respuesta || "Listo.", ...(pendiente ? { pendiente } : {}), gastado, limite });
+  }
+  if (ruta === "/zeus/resumen") {
+    if (gastado >= limite) return agotado();
+    const semana = d.tipo === "semana";
+    const leer = async (n, a) => { try { return await conector(env, n, a); } catch (e) { return "No pude leer " + n + ": " + e.message; } };
+    const [agenda, caja, fiados] = await Promise.all([leer("agenda_zeus"), leer("resumen_caja", { periodo: semana ? "semana_pasada" : "ayer" }), leer("ver_fiados")]);
+    const pedido = semana
+      ? "Es lunes por la mañana. Armale a Jose el resumen de la semana pasada para leérselo en voz alta: lo que entró, lo que se gastó, la ganancia, lo más vendido y cuánto le deben. Cerrá con una idea corta para esta semana. Máximo 8 oraciones cortas."
+      : "Armale a Jose el resumen de la mañana para leérselo en voz alta: saludo corto, cuántas citas tiene hoy y a qué hora es la primera, quién cumple años, a quién le toca corte (máximo tres nombres), qué se está acabando, cuánto le deben y cómo le fue ayer. Si algo no tiene datos o no se pudo leer, no lo inventés. Máximo 8 oraciones cortas.";
+    try {
+      const r = await claudeZeus(env, ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + ".", [{ role: "user", content: pedido + "\n\nAgenda (JSON):\n" + agendaParaClaude(agenda) + "\n\nCaja:\n" + caja + "\n\nFiados:\n" + fiados }], null, 450);
+      return json({ texto: textoDe(r.j) || "No hay nada que contar hoy.", gastado: r.gastado, limite });
+    } catch (e) {
+      if (e instanceof SinSaldo) return avisoSaldo();
+      return json({ texto: "No pude armar el resumen (" + e.message + ").", gastado, limite });
+    }
+  }
+  return json({ error: "Ruta desconocida" }, 404);
 }
 
 export default {
@@ -1267,6 +1454,7 @@ export default {
     const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json; charset=utf-8" } });
 
     if (url.pathname === "/ojo" || url.pathname === "/ojo/vincular" || url.pathname === "/ojo/saldo") return ojo(request, env, url.pathname);
+    if (url.pathname.startsWith("/zeus/")) return zeus(request, env, url.pathname);
     if (url.pathname === "/salud") return json({ ok: true, quien: "Leo", negocio: "Meraki Barbershop", cerebro: !!env.LEO_ANTHROPIC_KEY, meta: !!env.META_APP_SECRET });
 
     // Chat de la página web (merakibarbershop.com). Solo entra por el enlace interno (service binding) desde el worker

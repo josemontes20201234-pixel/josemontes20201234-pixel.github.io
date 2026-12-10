@@ -94,4 +94,10 @@ await prueba("clientes_que_toca_corte sigue funcionando", async () => {
   const t = await herramienta("clientes_que_toca_corte");
   assert.match(t, /Carlos Pérez/); assert.match(t, /Mario/);
 });
+await prueba("resumen de la semana pasada (para el lunes)", async () => {
+  // La venta de prueba es de hace 25 días: no cae en la semana pasada; el resumen igual debe responder con su rango.
+  const t = await herramienta("resumen_caja", { periodo: "semana_pasada" });
+  assert.match(t, /la semana pasada/);
+  assert.match(t, /Ventas que entraron: \$0\.00/);
+});
 console.log(pasan + " pruebas pasaron");

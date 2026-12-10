@@ -20,7 +20,7 @@ const sinTilde = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").t
 const hoy0 = () => { const d = ymdSV(Date.now()); return new Date(d + "T00:00:00Z").getTime() + SV; };
 const inicioSemana = () => { const h = hoy0(); const dow = new Date(h - SV).getUTCDay(); return h - ((dow + 6) % 7) * DIA; };
 const inicioMes = () => { const d = ymdSV(Date.now()); return new Date(d.slice(0, 8) + "01T00:00:00Z").getTime() + SV; };
-const rango = p => p === "semana" ? [inicioSemana(), Date.now() + DIA] : p === "mes" ? [inicioMes(), Date.now() + DIA] : p === "ayer" ? [hoy0() - DIA, hoy0()] : [hoy0(), hoy0() + DIA];
+const rango = p => p === "semana" ? [inicioSemana(), Date.now() + DIA] : p === "semana_pasada" ? [inicioSemana() - 7 * DIA, inicioSemana()] : p === "mes" ? [inicioMes(), Date.now() + DIA] : p === "ayer" ? [hoy0() - DIA, hoy0()] : [hoy0(), hoy0() + DIA];
 const hora = t => new Date(t - SV).toISOString().slice(11, 16);
 const fecha = t => { const s = ymdSV(t); return s.slice(8) + "/" + s.slice(5, 7); };
 
@@ -86,7 +86,7 @@ function resumen(D, periodo) {
   const cortes = V.reduce((s, v) => s + (v.items || []).filter(i => esServ(i.n)).length, 0);
   const fp = D.fiados.filter(f => !f.borrado && saldo(f) > 0.001), bajo = D.inv.filter(x => !x.borrado && (Number(x.stock) || 0) <= (Number(x.min) || 0));
   const mesT = vivas(D).filter(v => v.t >= inicioMes()).reduce((s, v) => s + dinero(v), 0);
-  let t = "Caja de Meraki · " + ({ hoy: "hoy", ayer: "ayer", semana: "esta semana", mes: "este mes" }[periodo] || "hoy") + "\n";
+  let t = "Caja de Meraki · " + ({ hoy: "hoy", ayer: "ayer", semana: "esta semana", semana_pasada: "la semana pasada", mes: "este mes" }[periodo] || "hoy") + "\n";
   t += "Ventas que entraron: " + plata(ing) + " (" + V.length + " cobros, " + cortes + " servicios)\nGastos: " + plata(gas) + "\nGanancia: " + plata(ing - gas) + "\n";
   if (Object.keys(porP).length) t += "Por forma de pago: " + Object.entries(porP).map(([k, m]) => k + " " + plata(m)).join(", ") + "\n";
   if (Object.keys(porS).length) t += "Lo vendido: " + Object.entries(porS).sort((x, y) => y[1][1] - x[1][1]).map(([k, o]) => k + " ×" + o[0] + " (" + plata(o[1]) + ")").join(", ") + "\n";
@@ -130,7 +130,7 @@ function cumplesEn(tm, dias) {
 
 // ---------- herramientas
 const HERR = [
-  { name: "resumen_caja", description: "Resumen de la Caja de Meraki Barbershop: ventas, gastos, ganancia, formas de pago, lo más vendido, fiados pendientes e inventario bajo.", inputSchema: { type: "object", properties: { periodo: { type: "string", enum: ["hoy", "ayer", "semana", "mes"], description: "Por defecto hoy" } } }, annotations: { readOnlyHint: true } },
+  { name: "resumen_caja", description: "Resumen de la Caja de Meraki Barbershop: ventas, gastos, ganancia, formas de pago, lo más vendido, fiados pendientes e inventario bajo.", inputSchema: { type: "object", properties: { periodo: { type: "string", enum: ["hoy", "ayer", "semana", "semana_pasada", "mes"], description: "Por defecto hoy" } } }, annotations: { readOnlyHint: true } },
   { name: "precios", description: "Lista de servicios con sus precios vigentes hoy (el 15 de diciembre de 2026 suben solos) y de bebidas/productos del inventario.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "anotar_venta", description: "Anota un cobro en la Caja del CRM. Los precios salen solos de la lista vigente. Si el pago es 'fiado' queda en Fiados (necesita cliente). Las bebidas se descuentan del inventario. Confirmá con Jose lo que vas a anotar si algo no está claro.", inputSchema: { type: "object", required: ["pago"], properties: {
       servicios: { type: "array", items: { type: "string" }, description: "Nombres de servicios, ej. ['Combo el patrón']" },
