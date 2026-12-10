@@ -158,4 +158,16 @@ await prueba("sin la dirección de la Caja, Zeus lo dice en vez de inventar", as
   assert.match(a.j.error, /no está conectado a la Caja/);
   kv.set("zeus:conector", CONECTOR);
 });
+await prueba("usa el enlace interno al conector (Cloudflare no deja que un worker llame a otro por workers.dev)", async () => {
+  const porEnlace = [];
+  env.CONECTOR = {};
+  const fetchPublico = globalThis.fetch;
+  globalThis.fetch = async (url, op) => { if (String(url) === CONECTOR && !op.__interno) throw new Error("no debe salir por internet"); return fetchPublico(url, op); };
+  try {
+    env.CONECTOR.fetch = async (req) => { porEnlace.push(new URL(req.url).pathname); return fetchPublico(CONECTOR, { method: "POST", body: await req.text(), __interno: true }); };
+    const a = await zeus("/zeus/agenda");
+    assert.equal(a.j.citas[0].nombre, "Juan");
+    assert.deepEqual(porEnlace, ["/mcp/" + "c".repeat(48)]);
+  } finally { globalThis.fetch = fetchPublico; delete env.CONECTOR; }
+});
 console.log(pasan + " pruebas pasaron");

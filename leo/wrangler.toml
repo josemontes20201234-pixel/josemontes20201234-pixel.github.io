@@ -33,3 +33,8 @@ class_name = "ChatWA"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChatWA"]
+
+# Zeus lee la Caja por el enlace interno al conector (no por internet)
+[[services]]
+binding = "CONECTOR"
+service = "meraki-conector"

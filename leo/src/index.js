@@ -1317,7 +1317,9 @@ async function claudeZeus(env, sistema, mensajes, herramientas, maxTokens) {
 async function rpcConector(env, method, params) {
   const url = await env.LEO.get("zeus:conector");
   if (!url) throw new Error("Zeus no está conectado a la Caja todavía.");
-  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }) });
+  const pedido = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }) };
+  // Cloudflare no deja que un worker llame a otro de la misma cuenta por workers.dev: se usa el enlace interno (service binding).
+  const r = env.CONECTOR ? await env.CONECTOR.fetch(new Request(url, pedido)) : await fetch(url, pedido);
   const j = await r.json().catch(() => null);
   if (!j || !j.result) throw new Error("La Caja no respondió (" + r.status + ").");
   return j.result;
