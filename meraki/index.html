@@ -8,7 +8,7 @@
 <meta name="description" content="Barbería premium en Apopa, San Salvador. Cortes clásicos y modernos, barba con navaja y toalla tibia, Academia Meraki de barbería. Abierto de martes a domingo, de 6:00 a. m. a 5:00 p. m. Apartá tu cita en línea.">
 <meta name="google-site-verification" content="lmIeOpx8tVxE6yORZlEvtXr4fadGpjD8GDkKDLlqdA8">
 <link rel="canonical" href="https://merakibarbershop.com/">
-<meta name="theme-color" content="#0d0c0a">
+<meta name="theme-color" content="#16130F">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_SV">
 <meta property="og:site_name" content="Meraki Barbershop">
@@ -23,8 +23,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
 <link rel="preload" href="fuentes/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fuentes/manrope.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="estilo.css?v=2026112601">
+<link rel="preload" href="fuentes/raleway.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="diseno.css?v=2026121001">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -208,304 +208,376 @@
 }
 </script>
 </head>
-<body data-raiz="./">
+<body data-raiz="./" class="bg-dark-surface text-dark-on-surface font-body antialiased">
 <a class="saltar" href="#contenido">Saltar al contenido</a>
-<p class="cinta" id="cinta">Ahora aceptamos tarjeta de crédito y débito.</p>
 
-<header class="cabecera">
-  <div class="cabecera__in">
-    <a class="marca" href="./" aria-label="Meraki Barbershop, inicio"><img src="img/monograma.png" alt="" width="114" height="96"><span aria-hidden="true">Meraki</span></a>
-    <nav class="nav" aria-label="Principal">
-      <ul>
-        <li><a class="nav__enlace" href="#servicios">Servicios</a></li>
-        <li><a class="nav__enlace" href="#trabajo">Trabajo</a></li>
-        <li><a class="nav__enlace" href="visagismo/">Tu corte ideal</a></li>
-        <li><a class="nav__enlace" href="regalo/">Regalos</a></li>
-        <li><a class="nav__enlace" href="academia/">Academia</a></li>
-        <li><a class="nav__enlace" href="#contacto">Contacto</a></li>
-        <li><a class="boton boton--chico" href="../citas/">Apartar mi cita</a></li>
-      </ul>
+<div class="bg-dark-surface-container-lowest border-b border-dark-outline-variant px-page-margin lg:px-gutter-xl py-2 text-center">
+  <p id="cinta" data-formato="nuevo" class="max-w-6xl mx-auto font-label text-label-sm text-dark-primary">Ahora aceptamos tarjeta de crédito y débito.</p>
+</div>
+
+<header class="cabecera sticky top-0 z-30 bg-dark-surface border-b border-dark-outline-variant">
+  <div class="max-w-6xl mx-auto px-page-margin lg:px-gutter-xl py-3 lg:py-3.5 flex items-center justify-between gap-gutter-sm lg:gap-gutter-lg">
+    <a href="./" class="flex items-center gap-gutter-sm shrink-0">
+      <img src="img/monograma-m.webp" alt="" width="40" height="40" class="w-9 h-9 lg:w-10 lg:h-10 rounded object-cover border border-dark-outline-variant">
+      <span class="font-headline text-title-lg text-dark-on-surface tracking-wide">Meraki</span>
+    </a>
+    <nav aria-label="Principal" class="hidden lg:flex items-center gap-gutter-lg">
+      <a href="#servicios" class="font-label text-label-lg text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">Servicios</a>
+      <a href="#trabajo" class="font-label text-label-lg text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">Trabajo</a>
+      <a href="visagismo/" class="font-label text-label-lg text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">Tu corte ideal</a>
+      <a href="regalo/" class="font-label text-label-lg text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">Regalos</a>
+      <a href="academia/" class="font-label text-label-lg text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">Academia</a>
+      <a href="contacto/" class="font-label text-label-lg text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">Contacto</a>
     </nav>
-    <div class="cabecera__movil">
-      <a class="boton boton--chico" href="../citas/">Apartar cita</a>
-      <button class="menu-boton" id="menu-abrir" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-movil">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    <div class="flex items-center gap-gutter-sm shrink-0">
+      <a href="../citas/" class="inline-flex items-center justify-center px-gutter-md lg:px-gutter-lg py-2 lg:py-2.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-lg hover:bg-dark-primary-container transition-colors duration-state-change">Apartar<span class="hidden lg:inline">&nbsp;mi</span>&nbsp;cita</a>
+      <button id="menu-abrir" type="button" aria-expanded="false" aria-controls="menu-movil" class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface hover:bg-dark-surface-container-high transition-colors duration-state-change">
+        <span class="sr">Menú</span>
+        <svg class="i i-abrir text-[22px]" aria-hidden="true"><use href="img/iconos.svg#i-menu"/></svg>
+        <svg class="i i-cerrar text-[22px]" aria-hidden="true"><use href="img/iconos.svg#i-close"/></svg>
       </button>
     </div>
   </div>
-</header>
-
-<div class="menu-movil" id="menu-movil" role="dialog" aria-modal="true" aria-label="Menú" hidden>
-  <div class="menu-movil__arriba">
-    <a class="marca" href="./"><img src="img/monograma.png" alt="" width="114" height="96"><span>Meraki</span></a>
-    <button class="menu-boton" id="menu-cerrar" type="button" aria-label="Cerrar menú">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-  </div>
-  <nav aria-label="Menú del teléfono">
-    <ul>
-      <li><a class="menu-movil__enlace" href="#servicios">Servicios y precios</a></li>
-      <li><a class="menu-movil__enlace" href="#trabajo">Nuestro trabajo</a></li>
-      <li><a class="menu-movil__enlace" href="visagismo/">¿Qué corte te queda?</a></li>
-      <li><a class="menu-movil__enlace" href="regalo/">Tarjeta de regalo</a></li>
-      <li><a class="menu-movil__enlace" href="#leo">Leo</a></li>
-      <li><a class="menu-movil__enlace" href="academia/">Academia</a></li>
-      <li data-hasta="2026-12-13"><a class="menu-movil__enlace" href="aniversario/">Semana Aniversario</a></li>
-      <li><a class="menu-movil__enlace" href="tienda/">Tienda</a></li>
-      <li><a class="menu-movil__enlace" href="#contacto">Horario y contacto</a></li>
+  <nav id="menu-movil" aria-label="Menú" class="lg:hidden border-t border-dark-outline-variant px-page-margin py-gutter-md" hidden>
+    <ul class="grid grid-cols-2 gap-gutter-sm">
+      <li><a href="#servicios" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Servicios y precios</a></li>
+      <li><a href="#trabajo" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Nuestro trabajo</a></li>
+      <li><a href="visagismo/" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Tu corte ideal</a></li>
+      <li><a href="regalo/" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Tarjeta de regalo</a></li>
+      <li><a href="academia/" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Academia</a></li>
+      <li><a href="tienda/" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Tienda</a></li>
+      <li data-hasta="2026-12-13"><a href="aniversario/" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Semana Aniversario</a></li>
+      <li><a href="contacto/" class="block px-3 py-2.5 rounded bg-dark-surface-container-low font-label text-label-lg text-dark-on-surface hover:text-dark-primary">Horario y contacto</a></li>
     </ul>
   </nav>
-  <div class="acciones">
-    <a class="boton" href="../citas/">Apartar mi cita</a>
-    <a class="boton boton--linea" href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20quiero%20apartar%20una%20cita">WhatsApp</a>
-  </div>
-</div>
+</header>
 
-<main id="contenido">
-  <section class="portada" aria-labelledby="t-portada">
-    <div class="portada__fotos" aria-hidden="true">
-      <img class="foto-ancha" src="img/trabajo-1.webp" alt="" width="720" height="720" loading="lazy">
-      <img src="img/trabajo-2.webp" alt="" width="720" height="480" fetchpriority="high">
-      <img class="foto-ancha" src="img/trabajo-4.webp" alt="" width="720" height="720" loading="lazy">
-    </div>
-    <div class="portada__contenido">
-      <div class="logo-brillo"><img src="img/logo-meraki.png" width="408" height="395" alt="Meraki Barbershop. Estilo, precisión, actitud."></div>
-      <h1 class="titular" id="t-portada"><span class="sr">Meraki Barbershop: </span>Barbería premium en Apopa</h1>
-      <p class="bajada">Cortes clásicos y modernos, barba con navaja y toalla tibia. Te atiende Jose, de principio a fin.</p>
-      <div class="acciones">
-        <a class="boton" href="../citas/">Apartar mi cita</a>
-        <a class="boton boton--linea" href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20quiero%20apartar%20una%20cita">Escribir por WhatsApp</a>
-      </div>
-      <p class="estado" id="estado"><span class="estado__punto" aria-hidden="true"></span><span id="estado-texto">Martes a domingo, de 6:00 a. m. a 5:00 p. m.</span></p>
-    </div>
-  </section>
+<main id="contenido" class="flex flex-col gap-section lg:gap-16 pb-section lg:pb-16">
 
-  <div class="franja" data-hasta="2026-12-13">
-    <section class="seccion seccion--angosta centro" id="aniversario" aria-labelledby="t-aniversario">
-      <span class="pronto">1 año en Apopa</span>
-      <h2 id="t-aniversario">Semana Aniversario Meraki</h2>
-      <p class="seccion__intro">Del martes 8 al domingo 13 de diciembre, con la rifa de un Servicio full detalle.</p>
-      <div class="cuenta" data-fase="antes" role="timer" aria-label="Falta poco para la Semana Aniversario">
-        <div><b>00</b><span>días</span></div><div><b>00</b><span>horas</span></div><div><b>00</b><span>minutos</span></div><div><b>00</b><span>segundos</span></div>
-      </div>
-      <p class="seccion__intro" data-fase="durante" hidden>¡Ya empezó! Con cada visita te llevás un boleto para la rifa.</p>
-      <div class="acciones"><a class="boton" href="aniversario/">Ver la Semana Aniversario</a></div>
-    </section>
-  </div>
-
-  <section class="seccion" id="servicios" aria-labelledby="t-servicios">
-    <div class="dos">
-      <div>
-        <h2 id="t-servicios">Servicios y precios</h2>
-        <p class="seccion__intro">Los mismos de la pizarra de la barbería. Elegí tu servicio y apartá tu hora en línea.</p>
-        <div class="acciones"><a class="boton" href="../citas/">Apartar mi cita</a></div>
-        <p class="pagos">Aceptamos efectivo y tarjeta de crédito o débito.</p>
-      </div>
-      <div class="pizarra">
-        <ul class="servicios" id="servicios-lista">
-          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">Corte clásico</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$3.50</span></div><p class="servicio__desc">Corte a tijera o máquina, acabado limpio y perfilado de patillas.</p></li>
-          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">Corte moderno</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$4.00</span></div><p class="servicio__desc">Degradados, cortes a cero, técnicas de tendencia y acabado con producto.</p></li>
-          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">Combo el patrón</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$5.00</span></div><p class="servicio__desc">Corte moderno o clásico, perfilado de cejas y tónico refrescante.</p></li>
-          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">Servicio full detalle</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$6.00</span></div><p class="servicio__desc">Corte moderno o clásico, barba perfilada con navaja y toalla tibia.</p></li>
-          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">Diseño de barba el patrón</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$3.50</span></div><p class="servicio__desc">Diseño y definición de barba.</p></li>
-          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">Perfilado express</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$2.00</span></div><p class="servicio__desc">Perfilado rápido.</p></li>
-          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">Ritual Meraki Spa</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$5.00</span></div><p class="servicio__desc">Cuidado y relajación. Preguntanos los detalles.</p></li>
-        </ul>
-        <p class="nota" id="nota-precios" hidden></p>
-      </div>
-    </div>
-  </section>
-
-  <section class="seccion" id="regalo" aria-labelledby="t-regalo">
-    <div class="dos">
-      <div>
-        <h2 id="t-regalo">Regalá un corte</h2>
-        <p class="seccion__intro">Escogé el servicio, escribí para quién es y te mandamos la tarjeta de regalo por WhatsApp, lista para regalar. Vale 3 meses.</p>
-        <div class="acciones"><a class="boton" href="regalo/">Armar una tarjeta de regalo</a></div>
-      </div>
-      <img class="regalo-inicio__img" src="img/tarjeta-regalo.webp" width="672" height="840" loading="lazy" decoding="async" alt="Ejemplo de tarjeta de regalo de Meraki: Servicio full detalle, para Carlos, de Ana">
-    </div>
-  </section>
-
-  <div class="franja">
-    <section class="seccion" id="corte-ideal" aria-labelledby="t-corte">
-      <div class="dos">
-        <div>
-          <h2 id="t-corte">¿Qué corte te queda?</h2>
-          <p class="seccion__intro">Contestá 3 preguntas frente al espejo y te decimos qué cortes y qué barba van con la forma de tu cara.</p>
-          <div class="acciones"><a class="boton" href="visagismo/">Hacer el test</a></div>
+  <section class="portada relative overflow-hidden border-b border-dark-outline-variant lg:bg-dark-surface-container-lowest" aria-labelledby="t-portada">
+    <img src="img/trabajo-4.webp" alt="" width="720" height="720" fetchpriority="high" class="lg:hidden absolute inset-0 w-full h-full object-cover">
+    <div class="lg:hidden absolute inset-0 bg-gradient-to-b from-dark-surface/75 via-dark-surface/85 to-dark-surface" aria-hidden="true"></div>
+    <div class="relative max-w-6xl mx-auto px-page-margin lg:px-gutter-xl py-gutter-xl lg:py-12 lg:grid lg:grid-cols-12 lg:gap-gutter-xl lg:items-center">
+      <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+        <div class="flex flex-wrap items-center justify-between lg:justify-start gap-gutter-sm lg:gap-gutter-md">
+          <p id="estado" role="status" class="inline-flex items-center gap-gutter-sm px-3 py-1 rounded-[14px] bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm">
+            <span class="estado__punto" aria-hidden="true"></span><span id="estado-texto">Martes a domingo, de 6:00 a. m. a 5:00 p. m.</span>
+          </p>
+          <span class="hidden lg:inline font-label text-label-sm text-dark-primary uppercase tracking-widest">Apopa · San Salvador</span>
         </div>
-        <div class="formas-mini" aria-hidden="true"><svg class="forma-icono" viewBox="0 0 60 72"><ellipse cx="30" cy="36" rx="19" ry="29"/></svg><svg class="forma-icono" viewBox="0 0 60 72"><circle cx="30" cy="36" r="24"/></svg><svg class="forma-icono" viewBox="0 0 60 72"><rect x="8" y="12" width="44" height="48" rx="9"/></svg><svg class="forma-icono" viewBox="0 0 60 72"><rect x="14" y="4" width="32" height="64" rx="12"/></svg><svg class="forma-icono" viewBox="0 0 60 72"><path d="M9 22C9 10 21 6 30 12C39 6 51 10 51 22C51 40 39 56 30 67C21 56 9 40 9 22Z"/></svg><svg class="forma-icono" viewBox="0 0 60 72"><path d="M30 4C38 15 51 26 51 35C51 45 39 58 30 68C21 58 9 45 9 35C9 26 22 15 30 4Z"/></svg><svg class="forma-icono" viewBox="0 0 60 72"><path d="M22 6C26 4 34 4 38 6C44 20 53 43 53 54C53 64 43 68 30 68C17 68 7 64 7 54C7 43 16 20 22 6Z"/></svg></div>
-      </div>
-    </section>
-  </div>
-
-  <section class="seccion" id="trabajo" aria-labelledby="t-trabajo">
-    <h2 id="t-trabajo">Nuestro trabajo</h2>
-    <p class="seccion__intro">Lo más reciente de nuestro Instagram, @meraki20256.</p>
-    <ul class="galeria" id="galeria"></ul>
-    <div class="acciones"><a class="boton boton--linea" href="https://www.instagram.com/meraki20256/" target="_blank" rel="noopener">Ver más en Instagram</a></div>
-  </section>
-
-  <section class="seccion" id="antes-despues-seccion" aria-labelledby="t-antes" hidden>
-    <h2 id="t-antes">Antes y después</h2>
-    <p class="seccion__intro">Deslizá la barra para ver el cambio.</p>
-    <div class="antes-despues" id="antes-despues"></div>
-  </section>
-
-  <div class="franja">
-    <section class="seccion" id="leo" aria-labelledby="t-leo">
-    <div class="dos">
-      <figure class="video">
-        <video controls playsinline preload="none" poster="img/leo-video.webp" width="640" height="1136" aria-label="Video de presentación de Leo">
-          <source src="../leo/media/leo-presentacion.mp4" type="video/mp4">
-        </video>
-      </figure>
-      <div class="leo__texto">
-        <h2 id="t-leo">Conocé a Leo</h2>
-        <p>Leo es el asistente de Meraki. Escribile aquí en la página o por Instagram, a la hora que sea: te dice precios y horarios, y te aparta tu cita en el momento.</p>
-        <div class="acciones"><a class="boton" href="https://ig.me/m/meraki20256" data-leo>Chatear con Leo</a><a class="boton boton--linea" href="https://ig.me/m/meraki20256">Por Instagram</a></div>
-      </div>
-    </div>
-    </section>
-  </div>
-
-  <section class="seccion" id="academia" aria-labelledby="t-academia">
-    <div class="panel">
-      <h2 id="t-academia">Academia Meraki</h2>
-      <p class="seccion__intro">Aprendé barbería con Jose, desde la historia del oficio hasta la maestría. Estudiás con la app Meraki Academy y practicás en la barbería.</p>
-      <ol class="niveles">
-        <li class="nivel"><div><h3>Fundamentos</h3><p>Historia, herramientas, higiene y la cabeza que vas a cortar.</p></div></li>
-        <li class="nivel"><div><h3>Diagnóstico</h3><p>Leer el rostro, el cabello y al cliente antes de tocar la máquina.</p></div></li>
-        <li class="nivel"><div><h3>Técnica</h3><p>Ángulos, degradados y acabados limpios.</p></div></li>
-        <li class="nivel"><div><h3>Maestría y negocio</h3><p>Barba, navaja, diseños y cómo vivir del oficio.</p></div></li>
-      </ol>
-      <div class="acciones">
-        <a class="boton" href="academia/">Conocer la academia</a>
-        <a class="boton boton--linea" href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20quiero%20informaci%C3%B3n%20de%20las%20clases%20de%20barber%C3%ADa">Pedir información</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="seccion seccion--angosta centro" id="tienda" aria-labelledby="t-tienda">
-    <span class="pronto">Nuevo · bajo pedido</span>
-    <h2 id="t-tienda">Tienda Meraki</h2>
-    <p class="seccion__intro">Los productos profesionales L3VEL3 que usamos en la barbería: geles, ceras, polvos, aceite de barba y cuidado de la piel. Pedilos y recogelos en Meraki.</p>
-    <div class="acciones" style="justify-content:center"><a class="boton" href="tienda/">Ver la tienda</a></div>
-  </section>
-
-  <div class="franja">
-    <section class="seccion seccion--angosta" aria-labelledby="t-tarjeta">
-      <h2 id="t-tarjeta">Tarjeta Meraki</h2>
-      <p class="seccion__intro">Cada corte suma un sello. Al completar 10, tu siguiente corte va por la casa.</p>
-      <ol class="sellos" aria-label="10 sellos y un corte gratis">
-        <li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li><li class="sellos__uno" aria-hidden="true">M</li>
-        <li class="sellos__premio">Corte gratis</li>
-      </ol>
-      <p class="seccion__intro">Pedila en tu próxima visita. Te la mandamos por WhatsApp con tu código QR.</p>
-    </section>
-  </div>
-
-  <section class="seccion" id="nosotros" aria-labelledby="t-nosotros">
-    <div class="dos">
-      <figure class="foto-marco"><img src="img/trabajo-4.webp" width="720" height="720" loading="lazy" decoding="async" alt="La silla de barbero de Meraki frente al mural con el león de la marca"></figure>
-      <div class="sobre__texto">
-        <h2 id="t-nosotros">Detrás de la silla</h2>
-        <p>Meraki es la barbería de Jose en Apopa. Abrimos este local el 9 de diciembre de 2025, y aquí te atiende él, de principio a fin.</p>
-        <p>Meraki es una palabra griega: hacer algo con el alma, con creatividad y con amor. Así trabajamos cada corte, con honestidad, puntualidad, higiene, excelencia y respeto.</p>
-      </div>
-    </div>
-  </section>
-
-  <div class="franja">
-    <section class="seccion seccion--angosta centro" aria-labelledby="t-resena">
-      <h2 id="t-resena">¿Ya viniste a Meraki?</h2>
-      <p class="seccion__intro">Sé de los primeros en dejarnos tu reseña en Google. Ayuda a que más gente de Apopa nos encuentre.</p>
-      <div class="acciones"><a class="boton boton--linea" href="https://g.page/r/CR0BqiXo_gDREBM/review">Dejar una reseña</a></div>
-    </section>
-  </div>
-
-  <section class="seccion" id="contacto" aria-labelledby="t-contacto">
-    <h2 id="t-contacto">Visitanos</h2>
-    <div class="visita__grid">
-      <div class="visita__bloque">
-        <h3>Horario</h3>
-        <dl class="horario">
-          <div class="horario__fila"><dt>Martes a domingo</dt><dd>6:00 a. m. a 5:00 p. m.</dd></div>
-          <div class="horario__fila"><dt>Almuerzo</dt><dd>Sin citas de 12:00 a 1:00 p. m.</dd></div>
-          <div class="horario__fila"><dt>Lunes</dt><dd>Cerrado</dd></div>
-        </dl>
-        <div class="horario-aviso" id="horario-aviso" role="note" hidden>
-          <p class="horario-aviso__titulo">Horario especial</p>
-          <ul id="horario-aviso-lista"></ul>
-        </div>
-      </div>
-      <div>
-        <div class="visita__bloque">
-          <h3>Dónde estamos</h3>
-          <p>1a Calle Poniente, Apopa, San Salvador, en el Mercado Municipal: atrás de ex ANTEL, una cuadra antes de la cuadra del CAN.</p>
-          <div class="mapa"><iframe src="https://maps.google.com/maps?q=MERAKI%20BARBERSHOP%2C%20RR2C%2B69R%2C%20Apopa&amp;z=17&amp;output=embed" title="Mapa de Meraki Barbershop en Apopa" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
-          <div class="acciones acciones--mapa">
-            <a class="boton boton--linea" href="https://maps.app.goo.gl/ztvWChtwbf371wTP6">Abrir en Google Maps</a>
-            <a class="boton boton--linea" href="https://waze.com/ul?ll=13.8006125,-89.1791094&amp;navigate=yes">Abrir en Waze</a>
+        <div class="flex flex-col lg:flex-row lg:items-center gap-gutter-sm lg:gap-gutter-md pt-gutter-md lg:pt-0">
+          <img src="img/monograma-m.webp" alt="Monograma de Meraki Barbershop" width="96" height="96" class="w-20 h-20 rounded-md object-cover border border-dark-outline-variant mb-gutter-xs lg:mb-0">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-primary uppercase tracking-widest">Estilo · Precisión · Actitud</span>
+            <span class="hidden lg:block font-headline text-title-lg text-dark-on-surface">Meraki Barbershop</span>
           </div>
         </div>
-        <div class="visita__bloque">
-          <h3>Contacto</h3>
-          <p><a href="https://wa.me/50360618603">WhatsApp 6061-8603</a></p>
-          <p><a href="https://www.instagram.com/meraki20256/">Instagram @meraki20256</a></p>
-          <p><a href="https://www.tiktok.com/@merakibarbershop.sv">TikTok @merakibarbershop.sv</a></p>
-          <p><a href="https://www.facebook.com/share/18z2LGQuB7/">Facebook Meraki Barbershop</a></p>
+        <h1 id="t-portada" class="font-display text-display-lg-mobile lg:text-display-lg text-dark-on-surface"><span class="sr">Meraki Barbershop: </span>Barbería premium en Apopa</h1>
+        <p class="font-body text-body-lg text-dark-on-surface-variant max-w-prose">Cortes clásicos y modernos, barba con navaja y toalla tibia. Te atiende Jose, de principio a fin.</p>
+        <div class="grid grid-cols-2 lg:flex lg:items-center gap-gutter-sm lg:gap-gutter-md pt-gutter-xs">
+          <a href="../citas/" class="inline-flex items-center justify-center gap-gutter-xs lg:gap-gutter-sm px-gutter-md lg:px-gutter-lg py-3 rounded bg-dark-primary text-dark-on-primary font-label text-label-lg hover:bg-dark-primary-container transition-colors duration-state-change">
+            <svg class="i text-title-md" aria-hidden="true"><use href="img/iconos.svg#i-calendar_month"/></svg><span>Apartar<span class="hidden lg:inline"> mi</span> cita</span>
+          </a>
+          <a href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20quiero%20apartar%20una%20cita" class="inline-flex items-center justify-center gap-gutter-xs lg:gap-gutter-sm px-gutter-md lg:px-gutter-lg py-3 rounded border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface font-label text-label-lg hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <svg class="i text-title-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-chat"/></svg><span><span class="hidden lg:inline">Escribir por </span>WhatsApp</span>
+          </a>
         </div>
+      </div>
+      <div class="hidden lg:block lg:col-span-5">
+        <div class="rounded-lg overflow-hidden border border-dark-outline-variant bg-dark-surface-container-low">
+          <img src="img/trabajo-4.webp" alt="La silla de barbero de Meraki frente al mural del león" width="720" height="720" class="w-full h-96 object-cover">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div data-hasta="2026-12-13">
+    <section id="aniversario" class="max-w-6xl w-full mx-auto px-page-margin lg:px-gutter-xl" aria-labelledby="t-aniversario">
+      <div class="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg lg:grid lg:grid-cols-12 lg:items-center">
+        <div class="lg:col-span-7 flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between lg:justify-start gap-gutter-sm">
+            <span class="inline-flex items-center px-3 py-1 rounded-full bg-dark-surface-container-high border border-dark-outline-variant text-dark-primary font-label text-label-sm">1 año en Apopa</span>
+            <span class="font-label text-label-sm text-dark-on-surface-variant"><span class="lg:hidden">8 – 13 dic</span><span class="hidden lg:inline">Martes 8 – domingo 13 de diciembre</span></span>
+          </div>
+          <h2 id="t-aniversario" class="font-headline text-headline-lg-mobile lg:text-headline-lg text-dark-on-surface">Semana Aniversario Meraki</h2>
+          <p class="font-body text-body-md text-dark-on-surface-variant max-w-prose" data-fase="antes">Con cada visita te llevás un boleto para la rifa de un Servicio full detalle.</p>
+          <p class="font-body text-body-md text-dark-on-surface-variant max-w-prose" data-fase="durante" hidden>¡Ya empezó! Con cada visita te llevás un boleto para la rifa de un Servicio full detalle, el domingo 13.</p>
+        </div>
+        <div class="lg:col-span-5 flex flex-col gap-gutter-md">
+          <div class="cuenta grid grid-cols-4 gap-gutter-sm" data-fase="antes" role="timer" aria-label="Falta poco para la Semana Aniversario">
+            <div class="rounded bg-dark-surface-container border border-dark-outline-variant py-3 px-2 flex flex-col items-center"><b class="font-mono text-mono-lg text-dark-primary tabular-nums">00</b><span class="font-label text-label-sm text-dark-on-surface-variant">días</span></div>
+            <div class="rounded bg-dark-surface-container border border-dark-outline-variant py-3 px-2 flex flex-col items-center"><b class="font-mono text-mono-lg text-dark-primary tabular-nums">00</b><span class="font-label text-label-sm text-dark-on-surface-variant">horas</span></div>
+            <div class="rounded bg-dark-surface-container border border-dark-outline-variant py-3 px-2 flex flex-col items-center"><b class="font-mono text-mono-lg text-dark-primary tabular-nums">00</b><span class="font-label text-label-sm text-dark-on-surface-variant">min</span></div>
+            <div class="rounded bg-dark-surface-container border border-dark-outline-variant py-3 px-2 flex flex-col items-center"><b class="font-mono text-mono-lg text-dark-primary tabular-nums">00</b><span class="font-label text-label-sm text-dark-on-surface-variant">seg</span></div>
+          </div>
+          <a href="aniversario/" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-primary font-label text-label-lg hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span>Ver la Semana Aniversario</span><svg class="i text-title-md" aria-hidden="true"><use href="img/iconos.svg#i-arrow_forward"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section id="servicios" class="max-w-6xl w-full mx-auto px-page-margin lg:px-gutter-xl flex flex-col gap-gutter-md lg:gap-gutter-lg" aria-labelledby="t-servicios">
+    <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-gutter-md lg:gap-gutter-lg">
+      <div class="flex flex-col gap-gutter-xs">
+        <h2 id="t-servicios" class="font-headline text-headline-lg-mobile lg:text-headline-lg text-dark-on-surface">Servicios y precios</h2>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Los mismos de la pizarra de la barbería. Elegí tu servicio y apartá tu hora en línea.</p>
+      </div>
+      <div class="flex items-center gap-gutter-sm overflow-x-auto sin-barra -mx-page-margin px-page-margin lg:mx-0 lg:px-0 shrink-0" role="group" aria-label="Filtrar servicios">
+        <button type="button" data-filtro="todos" aria-pressed="true" class="shrink-0 px-3.5 lg:px-4 py-1.5 lg:py-2 rounded-full border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface-variant font-label text-label-lg hover:text-dark-on-surface transition-colors duration-state-change aria-pressed:bg-dark-primary aria-pressed:border-dark-primary aria-pressed:text-dark-on-primary">Todos</button>
+        <button type="button" data-filtro="corte" aria-pressed="false" class="shrink-0 px-3.5 lg:px-4 py-1.5 lg:py-2 rounded-full border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface-variant font-label text-label-lg hover:text-dark-on-surface transition-colors duration-state-change aria-pressed:bg-dark-primary aria-pressed:border-dark-primary aria-pressed:text-dark-on-primary">Cortes y combos</button>
+        <button type="button" data-filtro="barba" aria-pressed="false" class="shrink-0 px-3.5 lg:px-4 py-1.5 lg:py-2 rounded-full border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface-variant font-label text-label-lg hover:text-dark-on-surface transition-colors duration-state-change aria-pressed:bg-dark-primary aria-pressed:border-dark-primary aria-pressed:text-dark-on-primary">Barba y spa</button>
+      </div>
+    </div>
+    <ul id="servicios-lista" class="grid gap-gutter-sm md:grid-cols-2 lg:gap-gutter-md">
+      <li data-servicio="0" data-categoria="corte">
+        <a href="../citas/" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex items-start justify-between gap-gutter-md hover:border-dark-primary hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex flex-col gap-gutter-xs"><h3 data-nombre class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Corte clásico</h3><p class="font-body text-body-md text-dark-on-surface-variant">Corte a tijera o máquina, acabado limpio y perfilado de patillas.</p></div>
+          <span data-precio class="font-mono text-mono-md lg:text-mono-lg text-dark-primary tabular-nums shrink-0">$3.50</span>
+        </a>
+      </li>
+      <li data-servicio="1" data-categoria="corte">
+        <a href="../citas/" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex items-start justify-between gap-gutter-md hover:border-dark-primary hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex flex-col gap-gutter-xs"><h3 data-nombre class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Corte moderno</h3><p class="font-body text-body-md text-dark-on-surface-variant">Degradados, cortes a cero, técnicas de tendencia y acabado con producto.</p></div>
+          <span data-precio class="font-mono text-mono-md lg:text-mono-lg text-dark-primary tabular-nums shrink-0">$4.00</span>
+        </a>
+      </li>
+      <li data-servicio="2" data-categoria="corte">
+        <a href="../citas/" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex items-start justify-between gap-gutter-md hover:border-dark-primary hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex flex-col gap-gutter-xs"><h3 data-nombre class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Combo el patrón</h3><p class="font-body text-body-md text-dark-on-surface-variant">Corte moderno o clásico, perfilado de cejas y tónico refrescante.</p></div>
+          <span data-precio class="font-mono text-mono-md lg:text-mono-lg text-dark-primary tabular-nums shrink-0">$5.00</span>
+        </a>
+      </li>
+      <li data-servicio="3" data-categoria="corte barba">
+        <a href="../citas/" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex items-start justify-between gap-gutter-md hover:border-dark-primary hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex flex-col gap-gutter-xs"><div class="flex flex-wrap items-center gap-x-gutter-sm gap-y-gutter-xs"><h3 data-nombre class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Servicio full detalle</h3><span class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-dark-secondary-container text-dark-on-secondary-container whitespace-nowrap">El más completo</span></div><p class="font-body text-body-md text-dark-on-surface-variant">Corte moderno o clásico, barba perfilada con navaja y toalla tibia.</p></div>
+          <span data-precio class="font-mono text-mono-md lg:text-mono-lg text-dark-primary tabular-nums shrink-0">$6.00</span>
+        </a>
+      </li>
+      <li data-servicio="4" data-categoria="barba">
+        <a href="../citas/" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex items-start justify-between gap-gutter-md hover:border-dark-primary hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex flex-col gap-gutter-xs"><h3 data-nombre class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Diseño de barba el patrón</h3><p class="font-body text-body-md text-dark-on-surface-variant">Diseño y definición de barba.</p></div>
+          <span data-precio class="font-mono text-mono-md lg:text-mono-lg text-dark-primary tabular-nums shrink-0">$3.50</span>
+        </a>
+      </li>
+      <li data-servicio="5" data-categoria="barba">
+        <a href="../citas/" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex items-start justify-between gap-gutter-md hover:border-dark-primary hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex flex-col gap-gutter-xs"><h3 data-nombre class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Perfilado express</h3><p class="font-body text-body-md text-dark-on-surface-variant">Perfilado rápido.</p></div>
+          <span data-precio class="font-mono text-mono-md lg:text-mono-lg text-dark-primary tabular-nums shrink-0">$2.00</span>
+        </a>
+      </li>
+      <li data-servicio="6" data-categoria="barba" class="md:col-span-2">
+        <a href="../citas/" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex items-start justify-between gap-gutter-md hover:border-dark-primary hover:bg-dark-surface-container transition-colors duration-state-change">
+          <div class="flex flex-col gap-gutter-xs"><h3 data-nombre class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Ritual Meraki Spa</h3><p class="font-body text-body-md text-dark-on-surface-variant">Cuidado y relajación. Preguntanos los detalles.</p></div>
+          <span data-precio class="font-mono text-mono-md lg:text-mono-lg text-dark-primary tabular-nums shrink-0">$5.00</span>
+        </a>
+      </li>
+    </ul>
+    <p id="nota-precios" class="font-label text-label-sm text-dark-primary" hidden></p>
+    <p class="font-label text-label-sm text-dark-on-surface-variant flex items-center gap-gutter-xs">
+      <svg class="i text-body-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-credit_card"/></svg><span>Aceptamos efectivo y tarjeta de crédito o débito.</span>
+    </p>
+  </section>
+
+  <section id="trabajo" class="max-w-6xl w-full mx-auto px-page-margin lg:px-gutter-xl flex flex-col gap-section lg:grid lg:grid-cols-12 lg:gap-gutter-xl lg:items-start" aria-labelledby="t-trabajo">
+    <div class="trabajo-galeria lg:col-span-7 flex flex-col gap-gutter-md">
+      <div class="flex items-end lg:items-baseline justify-between gap-gutter-sm">
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 id="t-trabajo" class="font-headline text-headline-lg-mobile lg:text-headline-lg text-dark-on-surface">Nuestro trabajo</h2>
+          <p class="font-body text-body-md text-dark-on-surface-variant">Lo más reciente de nuestro Instagram, @meraki20256.</p>
+        </div>
+        <a href="https://www.instagram.com/meraki20256/" class="hidden lg:inline-flex items-center gap-gutter-xs font-label text-label-lg text-dark-primary hover:underline shrink-0"><span>Ver más en Instagram</span><svg class="i text-title-md" aria-hidden="true"><use href="img/iconos.svg#i-arrow_outward"/></svg></a>
+      </div>
+      <ul id="galeria" class="grid grid-cols-3 gap-gutter-xs lg:gap-gutter-sm"></ul>
+      <a href="https://www.instagram.com/meraki20256/" class="lg:hidden inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface font-label text-label-lg hover:border-dark-primary transition-colors duration-state-change"><span>Ver más en Instagram</span><svg class="i text-title-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-arrow_outward"/></svg></a>
+    </div>
+    <div id="antes-despues-seccion" class="lg:col-span-5 rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md" hidden>
+      <div class="flex items-baseline justify-between gap-gutter-sm">
+        <h3 id="t-antes" class="font-headline text-headline-md text-dark-on-surface">Antes y después</h3>
+        <span class="font-label text-label-sm text-dark-primary">Deslizá para comparar</span>
+      </div>
+      <p class="font-body text-body-md text-dark-on-surface-variant">Deslizá la barra para ver el cambio.</p>
+      <div id="antes-despues"></div>
+    </div>
+  </section>
+
+  <section class="max-w-6xl w-full mx-auto px-page-margin lg:px-gutter-xl grid gap-gutter-md lg:grid-cols-2 lg:gap-gutter-lg lg:items-stretch" aria-label="Más de Meraki">
+    <article id="corte-ideal" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md" aria-labelledby="t-corte">
+      <div class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <svg class="i text-[22px] text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-face"/></svg>
+          <h2 id="t-corte" class="font-headline text-headline-md text-dark-on-surface">¿Qué corte te queda?</h2>
+        </div>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Contestá 3 preguntas frente al espejo y te decimos qué cortes y qué barba van con la forma de tu cara.</p>
+      </div>
+      <div><a href="visagismo/" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-lg hover:bg-dark-primary-container transition-colors duration-state-change">Hacer el test</a></div>
+    </article>
+
+    <article id="regalo" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md" aria-labelledby="t-regalo">
+      <div class="flex flex-col gap-gutter-sm">
+        <h2 id="t-regalo" class="font-headline text-headline-md text-dark-on-surface">Regalá un corte</h2>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Escogé el servicio, escribí para quién es y te mandamos la tarjeta de regalo por WhatsApp, lista para regalar. Vale 3 meses.</p>
+        <div class="mt-gutter-xs rounded bg-dark-surface-container border border-dark-primary p-gutter-md flex items-center justify-between gap-gutter-md" aria-label="Ejemplo de tarjeta de regalo">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-primary uppercase tracking-wider">Tarjeta de regalo · Meraki</span>
+            <span class="font-headline text-title-md text-dark-on-surface">Servicio full detalle · Para Carlos</span>
+          </div>
+          <span data-precio-servicio="3" class="font-mono text-mono-md text-dark-primary tabular-nums">$6.00</span>
+        </div>
+      </div>
+      <div><a href="regalo/" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface font-label text-label-lg hover:border-dark-primary transition-colors duration-state-change"><svg class="i text-title-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-regalo"/></svg><span>Armar una tarjeta de regalo</span></a></div>
+    </article>
+
+    <article id="tarjeta" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md" aria-labelledby="t-tarjeta">
+      <div class="flex flex-col gap-gutter-sm">
+        <div class="flex items-baseline justify-between gap-gutter-sm">
+          <h2 id="t-tarjeta" class="font-headline text-headline-md text-dark-on-surface">Tarjeta Meraki</h2>
+          <span class="font-label text-label-sm text-dark-primary whitespace-nowrap">10 sellos = <span class="hidden sm:inline">corte </span>gratis</span>
+        </div>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Cada corte suma un sello. Al completar 10, tu siguiente corte va por la casa.</p>
+        <div class="grid grid-cols-5 gap-gutter-sm pt-gutter-xs" aria-hidden="true">
+          <span class="h-9 rounded border border-dark-primary bg-dark-secondary-container text-dark-on-secondary-container font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-primary bg-dark-secondary-container text-dark-on-secondary-container font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-primary bg-dark-secondary-container text-dark-on-secondary-container font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface-variant font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface-variant font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface-variant font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface-variant font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface-variant font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface-variant font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="h-9 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface-variant font-headline text-title-md flex items-center justify-center">M</span>
+          <span class="col-span-5 h-9 rounded border border-dark-primary bg-dark-primary text-dark-on-primary font-label text-label-lg flex items-center justify-center">Corte gratis</span>
+        </div>
+      </div>
+      <p class="font-label text-label-sm text-dark-on-surface-variant">Pedila en tu próxima visita. Te la mandamos por WhatsApp con tu código QR.</p>
+    </article>
+
+    <article id="leo" class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md" aria-labelledby="t-leo">
+      <div class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <img src="img/leo-avatar.webp" alt="" width="44" height="44" class="w-11 h-11 rounded-full border border-dark-primary bg-dark-secondary-container shrink-0">
+          <div>
+            <h2 id="t-leo" class="font-headline text-headline-md text-dark-on-surface">Conocé a Leo</h2>
+            <span class="font-label text-label-sm text-dark-primary">Asistente de IA de Meraki · 24/7</span>
+          </div>
+        </div>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Leo es el asistente de Meraki. Escribile aquí en la página o por Instagram, a la hora que sea: te dice precios y horarios, y te aparta tu cita en el momento.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-gutter-sm">
+        <a href="https://ig.me/m/meraki20256" data-leo class="inline-flex items-center justify-center px-gutter-md py-2.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-lg hover:bg-dark-primary-container transition-colors duration-state-change">Chatear con Leo</a>
+        <a href="https://ig.me/m/meraki20256" class="inline-flex items-center justify-center px-gutter-md py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface font-label text-label-lg hover:border-dark-primary transition-colors duration-state-change">Por Instagram</a>
+      </div>
+    </article>
+  </section>
+
+  <section id="academia" class="max-w-6xl w-full mx-auto px-page-margin lg:px-gutter-xl flex flex-col gap-gutter-md lg:grid lg:grid-cols-[1fr_auto] lg:items-end lg:gap-gutter-lg" aria-labelledby="t-academia">
+    <div class="flex flex-col gap-gutter-xs">
+      <h2 id="t-academia" class="font-headline text-headline-lg-mobile lg:text-headline-lg text-dark-on-surface">Academia Meraki</h2>
+      <p class="font-body text-body-md text-dark-on-surface-variant max-w-prose">Aprendé barbería con Jose, desde la historia del oficio hasta la maestría. Estudiás con la app Meraki Academy y practicás en la barbería.</p>
+    </div>
+    <div class="order-3 lg:order-none flex flex-wrap items-center gap-gutter-sm">
+      <a href="academia/" class="inline-flex items-center justify-center px-gutter-md py-2.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-lg hover:bg-dark-primary-container transition-colors duration-state-change">Conocer la academia</a>
+      <a href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20quiero%20informaci%C3%B3n%20de%20las%20clases%20de%20barber%C3%ADa" class="inline-flex items-center justify-center px-gutter-md py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface font-label text-label-lg hover:border-dark-primary transition-colors duration-state-change">Pedir información</a>
+    </div>
+    <ul class="order-2 lg:order-none lg:col-span-2 grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-md">
+      <li class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-xs">
+        <svg class="i text-[22px] text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-menu_book"/></svg>
+        <h3 class="font-title text-title-md text-dark-on-surface">Fundamentos</h3>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Historia, herramientas, higiene y la cabeza que vas a cortar.</p>
+      </li>
+      <li class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-xs">
+        <svg class="i text-[22px] text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-visibility"/></svg>
+        <h3 class="font-title text-title-md text-dark-on-surface">Diagnóstico</h3>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Leer el rostro, el cabello y al cliente antes de tocar la máquina.</p>
+      </li>
+      <li class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-xs">
+        <svg class="i text-[22px] text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-content_cut"/></svg>
+        <h3 class="font-title text-title-md text-dark-on-surface">Técnica</h3>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Ángulos, degradados y acabados limpios.</p>
+      </li>
+      <li class="h-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-xs">
+        <svg class="i text-[22px] text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-workspace_premium"/></svg>
+        <h3 class="font-title text-title-md text-dark-on-surface">Maestría y negocio</h3>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Barba, navaja, diseños y cómo vivir del oficio.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="max-w-6xl w-full mx-auto px-page-margin lg:px-gutter-xl grid gap-gutter-md lg:grid-cols-2 lg:gap-gutter-lg lg:items-stretch" aria-label="Tienda y nosotros">
+    <article id="tienda" class="h-full rounded-md overflow-hidden border border-dark-outline-variant bg-dark-surface-container-low flex flex-col" aria-labelledby="t-tienda">
+      <img src="img/tienda-portada.webp" alt="Aceite para barba L3VEL3, uno de los productos de la Tienda Meraki" width="800" height="450" loading="lazy" decoding="async" class="w-full h-48 lg:h-56 object-cover">
+      <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-sm">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <h2 id="t-tienda" class="font-headline text-headline-md text-dark-on-surface">Tienda Meraki</h2>
+            <span class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-dark-surface-container-high border border-dark-outline-variant text-dark-primary whitespace-nowrap">Nuevo · bajo pedido</span>
+          </div>
+          <p class="font-body text-body-md text-dark-on-surface-variant">Los productos profesionales L3VEL3 que usamos en la barbería: geles, ceras, polvos, aceite de barba y cuidado de la piel. Pedilos y recogelos en Meraki.</p>
+        </div>
+        <div><a href="tienda/" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface font-label text-label-lg hover:border-dark-primary transition-colors duration-state-change"><svg class="i text-title-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-storefront"/></svg><span>Ver la tienda</span></a></div>
+      </div>
+    </article>
+
+    <article id="nosotros" class="h-full rounded-md overflow-hidden border border-dark-outline-variant bg-dark-surface-container-low flex flex-col" aria-labelledby="t-nosotros">
+      <img src="img/trabajo-2.webp" alt="Jose cortando el pelo a un cliente en Meraki" width="720" height="480" loading="lazy" decoding="async" class="w-full h-48 lg:h-56 object-cover">
+      <div class="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-sm">
+          <h2 id="t-nosotros" class="font-headline text-headline-md text-dark-on-surface">Detrás de la silla</h2>
+          <p class="font-body text-body-md text-dark-on-surface-variant">Meraki es la barbería de Jose en Apopa. Abrimos este local el 9 de diciembre de 2025, y aquí te atiende él, de principio a fin.</p>
+          <p class="font-body text-body-md text-dark-on-surface-variant">Meraki es una palabra griega: hacer algo con el alma, con creatividad y con amor. Así trabajamos cada corte, con honestidad, puntualidad, higiene, excelencia y respeto.</p>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-md border-t border-dark-outline-variant">
+          <span class="font-label text-label-sm text-dark-on-surface-variant">¿Ya viniste a Meraki? Tu reseña en Google ayuda a que más gente de Apopa nos encuentre.</span>
+          <a href="https://g.page/r/CR0BqiXo_gDREBM/review" class="inline-flex items-center gap-gutter-xs font-label text-label-lg text-dark-primary hover:underline shrink-0"><svg class="i text-title-md" aria-hidden="true"><use href="img/iconos.svg#i-star"/></svg><span>Dejar una reseña</span></a>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section id="contacto" class="max-w-6xl w-full mx-auto px-page-margin lg:px-gutter-xl flex flex-col gap-gutter-md" aria-labelledby="t-contacto">
+    <h2 id="t-contacto" class="font-headline text-headline-lg-mobile lg:text-headline-lg text-dark-on-surface">Visitanos</h2>
+    <div class="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg lg:p-gutter-xl grid gap-gutter-lg lg:grid-cols-3 lg:gap-gutter-xl">
+      <div class="flex flex-col gap-gutter-xs">
+        <h3 class="font-label text-label-sm text-dark-primary uppercase tracking-wider">Horario</h3>
+        <p class="font-body text-body-md text-dark-on-surface tabular-nums">Martes a domingo · 6:00 a. m. a 5:00 p. m.</p>
+        <p class="font-body text-body-md text-dark-on-surface-variant tabular-nums">Almuerzo sin citas: 12:00 a 1:00 p. m.</p>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Lunes cerrado</p>
+        <div id="horario-aviso" class="mt-gutter-sm rounded bg-dark-surface-container border border-dark-primary/50 px-3 py-2.5" hidden>
+          <p class="font-label text-label-lg text-dark-primary">Horario especial</p>
+          <ul id="horario-aviso-lista" class="mt-gutter-xs flex flex-col gap-gutter-xs font-body text-body-md text-dark-on-surface"></ul>
+        </div>
+      </div>
+      <div class="flex flex-col gap-gutter-xs border-t border-dark-outline-variant pt-gutter-lg lg:border-t-0 lg:pt-0 lg:border-l lg:pl-gutter-lg">
+        <h3 class="font-label text-label-sm text-dark-primary uppercase tracking-wider">Dónde estamos</h3>
+        <p class="font-body text-body-md text-dark-on-surface">1a Calle Poniente, Apopa, San Salvador, en el Mercado Municipal: atrás de ex ANTEL, una cuadra antes de la cuadra del CAN.</p>
+        <div class="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs">
+          <a href="https://maps.app.goo.gl/ztvWChtwbf371wTP6" class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface font-label text-label-sm hover:border-dark-primary transition-colors duration-state-change"><svg class="i text-body-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-location_on"/></svg><span>Google Maps</span></a>
+          <a href="https://waze.com/ul?ll=13.8006125,-89.1791094&amp;navigate=yes" class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded border border-dark-outline-variant bg-dark-surface-container text-dark-on-surface font-label text-label-sm hover:border-dark-primary transition-colors duration-state-change"><svg class="i text-body-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-directions"/></svg><span>Waze</span></a>
+        </div>
+      </div>
+      <div class="flex flex-col gap-gutter-xs border-t border-dark-outline-variant pt-gutter-lg lg:border-t-0 lg:pt-0 lg:border-l lg:pl-gutter-lg">
+        <h3 class="font-label text-label-sm text-dark-primary uppercase tracking-wider">Contacto</h3>
+        <a href="https://wa.me/50360618603" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary tabular-nums">WhatsApp 6061-8603</a>
+        <a href="https://www.instagram.com/meraki20256/" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary">Instagram @meraki20256</a>
+        <a href="https://www.tiktok.com/@merakibarbershop.sv" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary">TikTok @merakibarbershop.sv</a>
+        <a href="https://www.facebook.com/share/18z2LGQuB7/" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary">Facebook Meraki Barbershop</a>
+        <a href="contacto/" class="mt-gutter-xs inline-flex items-center gap-gutter-xs font-label text-label-lg text-dark-primary hover:underline"><span>Más formas de contactarnos</span><svg class="i text-title-md" aria-hidden="true"><use href="img/iconos.svg#i-arrow_forward"/></svg></a>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="pie">
-  <div class="pie__in">
-    <div>
-      <img class="pie__logo" src="img/logo-meraki.png" width="408" height="395" loading="lazy" alt="Meraki Barbershop">
-      <p class="pie__lema">Barbería premium en Apopa, San Salvador, El Salvador.</p>
+<footer class="border-t border-dark-outline-variant bg-dark-surface-container-lowest">
+  <div class="max-w-6xl mx-auto px-page-margin lg:px-gutter-xl pt-gutter-lg pb-24 lg:pb-gutter-lg flex flex-col items-center text-center gap-gutter-xs lg:flex-row lg:justify-between lg:text-left">
+    <div class="flex flex-col lg:flex-row lg:items-center gap-gutter-xs lg:gap-gutter-sm">
+      <span class="font-headline text-title-md text-dark-primary">Meraki Barbershop</span>
+      <span class="font-label text-label-sm text-dark-on-surface-variant"><span class="hidden lg:inline">· </span>Barbería premium en Apopa, San Salvador, El Salvador.</span>
     </div>
-    <div>
-      <h3>Explorar</h3>
-      <ul>
-        <li><a href="#servicios">Servicios y precios</a></li>
-        <li><a href="#trabajo">Nuestro trabajo</a></li>
-        <li><a href="visagismo/">¿Qué corte te queda?</a></li>
-        <li><a href="regalo/">Tarjeta de regalo</a></li>
-        <li><a href="academia/">Academia Meraki</a></li>
-        <li><a href="tienda/">Tienda Meraki</a></li>
-        <li><a href="../citas/">Apartar cita</a></li>
-      </ul>
-    </div>
-    <div>
-      <h3>Contacto</h3>
-      <ul>
-        <li><a href="https://wa.me/50360618603">WhatsApp 6061-8603</a></li>
-        <li><a href="https://www.instagram.com/meraki20256/">Instagram @meraki20256</a></li>
-        <li><a href="https://www.tiktok.com/@merakibarbershop.sv">TikTok @merakibarbershop.sv</a></li>
-        <li><a href="https://www.facebook.com/share/18z2LGQuB7/">Facebook Meraki Barbershop</a></li>
-        <li><a href="https://ig.me/m/meraki20256" data-leo>Escribirle a Leo</a></li>
-      </ul>
-    </div>
-    <div>
-      <h3>Horario</h3>
-      <ul>
-        <li>Martes a domingo</li>
-        <li>6:00 a. m. a 5:00 p. m.</li>
-        <li>Lunes cerrado</li>
-      </ul>
-    </div>
+    <p class="font-label text-label-sm text-dark-outline">© <span id="anio">2026</span> Meraki Barbershop · <a href="../privacidad/" class="hover:text-dark-primary">Privacidad</a></p>
   </div>
-  <div class="pie__final">© <span id="anio">2026</span> Meraki Barbershop. <a href="../privacidad/">Privacidad</a></div>
 </footer>
 
-<div class="dock" id="dock" inert>
-  <a class="boton" href="../citas/">Apartar mi cita</a>
-</div>
-
-<script src="meraki.js?v=2026112601" defer></script>
+<script src="meraki.js?v=2026121001" defer></script>
 </body>
 </html>

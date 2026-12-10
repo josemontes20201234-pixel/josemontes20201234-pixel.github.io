@@ -6,7 +6,7 @@
 module.exports = {
   content: [
     "../../meraki/index.html",
-    "../../meraki/nuevo.html",
+    
     "../../meraki/contacto/index.html",
     "../../meraki/meraki.js",
   ],
