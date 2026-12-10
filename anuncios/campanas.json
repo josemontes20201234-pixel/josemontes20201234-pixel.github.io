@@ -1,6 +1,14 @@
 {
   "campanas": [
     {
+      "id": "rifa-aniversario-2026-12",
+      "titulo": "Boleto de la rifa de aniversario",
+      "seg": "clientes",
+      "hasta": "2026-12-13",
+      "imagen": "https://josemontes20201234-pixel.github.io/anuncios/boleto-rifa.jpg",
+      "mensaje": "¡Hola, {nombre}! 🎟️ Este es tu boleto para la rifa de la Semana Aniversario de Meraki. El premio es un Servicio full detalle y rifamos el domingo 13 de diciembre. Con cada visita esta semana sumás otro boleto 💈 ¡Gracias por acompañarnos en este primer año!"
+    },
+    {
       "id": "referidos-2026-12",
       "titulo": "Traé a un amigo",
       "seg": "clientes",
