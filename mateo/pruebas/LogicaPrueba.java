@@ -90,6 +90,29 @@ public class LogicaPrueba {
         igual("Sin citas hoy · Te deben $3.50", Logica.lineaDelDia(0, 3.5), "sin citas pero con fiados");
         igual("Sin citas hoy · Nadie te debe", Logica.lineaDelDia(0, 0.0004), "centavos de redondeo no cuentan como deuda");
 
+        // Tablero: reloj, fecha, barra del presupuesto y próxima cita
+        igual("JUE · 10 DIC", Logica.fechaCorta(sv("2026-12-10T16:43:27")), "fecha corta en español");
+        igual("LUN · 1 ENE", Logica.fechaCorta(sv("2029-01-01T00:10:00")), "primero de enero");
+        igual("16:43|27|", String.join("|", Logica.reloj(sv("2026-12-10T16:43:27"), true)), "reloj de 24 horas");
+        igual("4:43|27|P. M.", String.join("|", Logica.reloj(sv("2026-12-10T16:43:27"), false)), "reloj de 12 horas en la tarde");
+        igual("12:05|09|A. M.", String.join("|", Logica.reloj(sv("2026-12-10T00:05:09"), false)), "medianoche en 12 horas es 12 a. m.");
+        igual("12:00|00|P. M.", String.join("|", Logica.reloj(sv("2026-12-10T12:00:00"), false)), "mediodía es 12 p. m.");
+        igual(3, Logica.porcentaje(0.09, 3), "nueve centavos de tres dólares es 3 %");
+        igual(100, Logica.porcentaje(3.4, 3), "la barra no pasa de 100");
+        igual(0, Logica.porcentaje(1, 0), "sin tope, cero");
+        igual("15:30", Logica.proximaCita(deHoy, sv("2026-12-10T10:00:00")), "la próxima cita de hoy");
+        igual("", Logica.proximaCita(deHoy, sv("2026-12-10T16:00:00")), "ya no quedan citas hoy");
+
+        // Colores de Zeus: se cambian fácil y un nombre raro cae en Cyber Lime
+        igual("lima", Paleta.porId("lima").id, "la paleta de siempre");
+        igual("neon", Paleta.porId("neon").id, "se puede escoger otra");
+        igual("lima", Paleta.porId("no-existe").id, "un nombre raro vuelve a Cyber Lime");
+        igual("lima", Paleta.porId(null).id, "sin nada guardado, Cyber Lime");
+        igual(0x608FD728, Paleta.conAlfa(0xFF8FD728, 0x60), "el mismo color con otra transparencia");
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (Paleta pa : Paleta.TODAS) ids.add(pa.id);
+        igual(Paleta.TODAS.length, ids.size(), "cada paleta tiene su propio nombre");
+
         System.out.println("✓ " + pasan + " pruebas pasaron");
     }
 }

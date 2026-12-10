@@ -18,6 +18,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Pruebas de la lógica
+        run: |
+          d=$(mktemp -d)
+          javac -encoding UTF-8 -d "$d" mateo/app/src/main/java/com/josemontes/mateo/Logica.java mateo/app/src/main/java/com/josemontes/mateo/Paleta.java mateo/pruebas/LogicaPrueba.java
+          java -cp "$d" com.josemontes.mateo.LogicaPrueba
       - name: Compilar APK
         env:
           ENFOQUE_KEY_PASSWORD: ${{ secrets.ENFOQUE_KEY_PASSWORD }}

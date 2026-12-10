@@ -39,6 +39,9 @@ final class Voz implements TextToSpeech.OnInitListener {
         tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "zeus");
     }
 
+    /** Si la voz del teléfono ya está lista para hablar. */
+    boolean lista() { return lista; }
+
     void callar() { if (lista) tts.stop(); }
 
     void cerrar() { tts.shutdown(); }

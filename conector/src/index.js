@@ -232,8 +232,10 @@ async function llamar(env, n, a) {
     const [D, tm] = await Promise.all([cargar(env), clientesTM(env)]);
     const citas = await citasDel(env, [ymdSV(Date.now()), ymdSV(Date.now() + DIA)]);
     const fiados = r2(D.fiados.filter(f => !f.borrado && saldo(f) > 0.001).reduce((s, f) => s + saldo(f), 0));
+    const deHoy = vivas(D).filter(v => v.t >= hoy0());
     return JSON.stringify({
       citas, cumple: cumplesEn(tm, 0).map(c => ({ nombre: c.nombre, tel: c.tel })),
+      hoy: { vendido: r2(deHoy.reduce((s, v) => s + dinero(v), 0)), cobros: deHoy.length },
       toca: tocaCorte(D, tm).map(o => ({ nombre: o.n, tel: o.tel || "", dias: o.dv })),
       bajo: D.inv.filter(x => !x.borrado && (Number(x.stock) || 0) <= (Number(x.min) || 0)).map(x => ({ n: x.n, stock: Number(x.stock) || 0 })),
       fiados,

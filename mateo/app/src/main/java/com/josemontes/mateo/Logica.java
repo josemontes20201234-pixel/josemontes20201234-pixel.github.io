@@ -112,6 +112,40 @@ final class Logica {
         return c + " · " + f;
     }
 
+    private static final String[] DIAS = {"JUE", "VIE", "SÁB", "DOM", "LUN", "MAR", "MIÉ"}; // el día 0 (1/1/1970) fue jueves
+    private static final String[] MESES = {"ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"};
+
+    /** «JUE · 10 DIC», con la fecha de El Salvador. */
+    static String fechaCorta(long t) {
+        long dia = Math.floorDiv(t - SV, DIA);
+        java.time.LocalDate f = java.time.LocalDate.ofEpochDay(dia);
+        return DIAS[(int) Math.floorMod(dia, 7L)] + " · " + f.getDayOfMonth() + " " + MESES[f.getMonthValue() - 1];
+    }
+
+    /** La hora de El Salvador para el reloj: {«16:43», «27», ""} o, en 12 horas, {«4:43», «27», «P. M.»}. */
+    static String[] reloj(long t, boolean h24) {
+        long s = Math.floorMod(t - SV, DIA) / 1000;
+        int h = (int) (s / 3600), m = (int) (s / 60 % 60), seg = (int) (s % 60);
+        String mm = String.format(java.util.Locale.US, "%02d", m), ss = String.format(java.util.Locale.US, "%02d", seg);
+        if (h24) return new String[]{String.format(java.util.Locale.US, "%02d", h) + ":" + mm, ss, ""};
+        int h12 = h % 12 == 0 ? 12 : h % 12;
+        return new String[]{h12 + ":" + mm, ss, h < 12 ? "A. M." : "P. M."};
+    }
+
+    /** Cuánto del tope lleva gastado, de 0 a 100. */
+    static int porcentaje(double gastado, double limite) {
+        if (!(limite > 0)) return 0;
+        return (int) Math.max(0, Math.min(100, Math.round(gastado / limite * 100)));
+    }
+
+    /** La hora («HH:MM») de la próxima cita de hoy que todavía no pasó, o "" si ya no quedan. */
+    static String proximaCita(List<Long> tiempos, long ahora) {
+        if (tiempos == null) return "";
+        long hoy = Math.floorDiv(ahora - SV, DIA), mejor = Long.MAX_VALUE;
+        for (Long t : tiempos) if (t != null && t >= ahora && Math.floorDiv(t - SV, DIA) == hoy && t < mejor) mejor = t;
+        return mejor == Long.MAX_VALUE ? "" : horaSV(mejor);
+    }
+
     /** «¡Hola, Ana!» o, si no hay nombre, «¡Hola!». */
     private static String holaCon(String inicio, String nombre) {
         String n = primerNombre(nombre);

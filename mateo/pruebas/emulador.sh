@@ -46,7 +46,7 @@ cat > /tmp/mateo.xml <<EOF
     <boolean name="vinculado" value="true" />
     <int name="bx" value="900" />
     <int name="by" value="800" />
-    <string name="agenda">{&quot;citas&quot;:[{&quot;t&quot;:$T1,&quot;nombre&quot;:&quot;Ana Prueba&quot;,&quot;tel&quot;:&quot;7000-0000&quot;,&quot;servicio&quot;:&quot;Corte&quot;}],&quot;cumple&quot;:[{&quot;nombre&quot;:&quot;Beto Prueba&quot;,&quot;tel&quot;:&quot;&quot;}],&quot;toca&quot;:[{&quot;nombre&quot;:&quot;Carlos Prueba&quot;,&quot;tel&quot;:&quot;7000-0001&quot;,&quot;dias&quot;:29}],&quot;bajo&quot;:[{&quot;n&quot;:&quot;Cafe&quot;,&quot;stock&quot;:-10}],&quot;fiados&quot;:0,&quot;gastado&quot;:0.09,&quot;limite&quot;:3}</string>
+    <string name="agenda">{&quot;citas&quot;:[{&quot;t&quot;:$T1,&quot;nombre&quot;:&quot;Ana Prueba&quot;,&quot;tel&quot;:&quot;7000-0000&quot;,&quot;servicio&quot;:&quot;Corte&quot;}],&quot;cumple&quot;:[{&quot;nombre&quot;:&quot;Beto Prueba&quot;,&quot;tel&quot;:&quot;&quot;}],&quot;toca&quot;:[{&quot;nombre&quot;:&quot;Carlos Prueba&quot;,&quot;tel&quot;:&quot;7000-0001&quot;,&quot;dias&quot;:29}],&quot;bajo&quot;:[{&quot;n&quot;:&quot;Cafe&quot;,&quot;stock&quot;:-10}],&quot;fiados&quot;:12,&quot;hoy&quot;:{&quot;vendido&quot;:18.5,&quot;cobros&quot;:4},&quot;gastado&quot;:0.09,&quot;limite&quot;:3}</string>
 </map>
 EOF
 adb push /tmp/mateo.xml /data/local/tmp/mateo.xml
@@ -60,10 +60,29 @@ sleep 15
 revisar "caso 2"
 
 if [ "${CAPTURAS:-0}" = "1" ]; then
-  foto() { adb exec-out screencap -p > /tmp/$1.png && convert /tmp/$1.png -resize 40% -quality 72 /tmp/$1.jpg && echo "CAPTURA_$1_INICIO" && base64 -w0 /tmp/$1.jpg && echo && echo "CAPTURA_$1_FIN"; }
+  achicar() { # $1 png -> $2 jpg más liviano
+    if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "$1" -vf "scale=iw*0.4:-1" -q:v 5 "$2"; return; fi
+    python3 -c "import PIL" 2>/dev/null || pip3 install -q pillow >/dev/null 2>&1 || pip3 install -q --break-system-packages pillow >/dev/null 2>&1
+    python3 -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im = im.resize((im.width * 2 // 5, im.height * 2 // 5)); im.save(sys.argv[2], quality=72)" "$1" "$2"
+  }
+  foto() { adb exec-out screencap -p > /tmp/$1.png && achicar /tmp/$1.png /tmp/$1.jpg && echo "CAPTURA_$1_INICIO" && base64 -w0 /tmp/$1.jpg && echo && echo "CAPTURA_$1_FIN"; }
   foto arriba
   adb shell input swipe 540 1700 540 500 400; sleep 2; foto medio
   adb shell input swipe 540 1700 540 500 400; sleep 2; foto abajo
+  adb shell input swipe 540 1700 540 500 400; sleep 2; foto final
+  # la misma pantalla con otra paleta (Neón JARVIS)
+  adb shell am force-stop $P
+  sed 's#<boolean name="vinculado" value="true" />#<boolean name="vinculado" value="true" />\n    <string name="paleta">neon</string>#' /tmp/mateo.xml > /tmp/mateo2.xml
+  adb push /tmp/mateo2.xml /data/local/tmp/mateo.xml && adb shell chmod 644 /data/local/tmp/mateo.xml
+  adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
+  adb logcat -c
+  adb shell am start -W -n $P/.MainActivity
+  sleep 10
+  foto neon
+  revisar "otra paleta"
+  adb shell am force-stop $P
+  adb push /tmp/mateo.xml /data/local/tmp/mateo.xml && adb shell chmod 644 /data/local/tmp/mateo.xml
+  adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 fi
 
 echo "=== CASO 3: reinstalar encima (como la actualizacion) y abrir ==="

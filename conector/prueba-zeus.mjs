@@ -22,6 +22,9 @@ const COLS = {
   crm: [
     crm("p_1", { id: "1", nombre: "Carlos Pérez", tel: "7012-3456", frec: 21 }),
     crm("v_a", { id: "a", t: AHORA - 25 * DIA, items: [{ n: "Corte clásico", m: 3.5 }], total: 3.5, pago: "efectivo", pid: "1" }),
+    crm("v_h1", { id: "h1", t: AHORA - 2 * 3600000, items: [{ n: "Corte moderno", m: 4 }, { n: "Gaseosa", m: 0.7 }], total: 4.7, pago: "efectivo" }),
+    crm("v_h2", { id: "h2", t: AHORA - 3600000, items: [{ n: "Corte clásico", m: 3.5 }], total: 3.5, pago: "fiado", nombre: "Luis" }),
+    crm("v_hb", { id: "hb", t: AHORA - 1800000, items: [{ n: "Corte clásico", m: 3.5 }], total: 3.5, pago: "efectivo", borrado: true }),
     crm("f_1", { id: "f1", t: AHORA - 3 * DIA, nombre: "Luis", monto: 5, desc: "Corte clásico", abonos: [] }),
     crm("i_gaseosa", { id: "gaseosa", n: "Gaseosa", p: 0.7, stock: 2, min: 6 }),
     crm("i_cafe", { id: "cafe", n: "Café", p: 0.3, stock: 20, min: 5 }),
@@ -78,7 +81,8 @@ await prueba("cumpleaños de hoy", async () => {
 });
 await prueba("agenda_zeus devuelve JSON con las 5 partes", async () => {
   const a = JSON.parse(await herramienta("agenda_zeus"));
-  assert.deepEqual(Object.keys(a).sort(), ["bajo", "citas", "cumple", "fiados", "toca"]);
+  assert.deepEqual(Object.keys(a).sort(), ["bajo", "citas", "cumple", "fiados", "hoy", "toca"]);
+  assert.deepEqual(a.hoy, { vendido: 4.7, cobros: 2 }); // lo cobrado hoy (el fiado no entra a la caja; lo borrado no cuenta)
   assert.deepEqual(a.citas.map(c => c.nombre), ["Juan", "Pedro", "Nocturno", "Sofía"]);
   assert.equal(a.citas[0].t, Date.parse("2026-12-10T14:00:00Z"));
   assert.deepEqual(a.cumple, [{ nombre: "Ana López", tel: "6061-0000" }]);

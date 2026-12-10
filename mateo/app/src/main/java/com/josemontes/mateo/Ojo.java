@@ -123,7 +123,11 @@ public class Ojo extends Service {
     }
 
     /* ---------- burbuja y panel ---------- */
+    /** Los colores de la paleta escogida en Zeus (Ajustes › Colores). */
+    private Paleta pal() { return Paleta.porId(Red.prefs(this).getString("paleta", "lima")); }
+
     private void mostrarBurbuja() {
+        Paleta pa = pal();
         wm = getSystemService(WindowManager.class);
         d = getResources().getDisplayMetrics().density;
         int tam = (int) (58 * d);
@@ -131,14 +135,14 @@ public class Ojo extends Service {
         burbuja.setText("Z");
         burbuja.setTextSize(26);
         burbuja.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
-        burbuja.setTextColor(0xFF0B1405);
+        burbuja.setTextColor(pa.fondo);
         burbuja.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFFC7F45B, 0xFF8FD728});
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{pa.brillo, pa.acento});
         g.setShape(GradientDrawable.OVAL);
-        g.setStroke((int) (2 * d), 0xFF0B1405);
+        g.setStroke((int) (2 * d), pa.fondo);
         burbuja.setBackground(g);
         burbuja.setElevation(10 * d);
-        if (android.os.Build.VERSION.SDK_INT >= 28) { burbuja.setOutlineAmbientShadowColor(0xFF8FD728); burbuja.setOutlineSpotShadowColor(0xFF8FD728); }
+        if (android.os.Build.VERSION.SDK_INT >= 28) { burbuja.setOutlineAmbientShadowColor(pa.acento); burbuja.setOutlineSpotShadowColor(pa.acento); }
         lpB = new WindowManager.LayoutParams(tam, tam, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
         lpB.gravity = Gravity.TOP | Gravity.START;
@@ -181,27 +185,28 @@ public class Ojo extends Service {
     }
 
     private void armarPanel() {
+        Paleta pa = pal();
         if (panel != null) return;
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         int p = (int) (16 * d);
         panel.setPadding(p, p, p, (int) (10 * d));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xF20B1405);
+        g.setColor(Paleta.conAlfa(pa.fondo, 0xF2));
         g.setCornerRadius(20 * d);
-        g.setStroke((int) (1.5f * d), 0xFF8FD728);
+        g.setStroke((int) (1.5f * d), pa.acento);
         panel.setBackground(g);
         panel.setElevation(12 * d);
 
         TextView quien = new TextView(this);
         quien.setText("Zeus");
-        quien.setTextColor(0xFFC7F45B);
+        quien.setTextColor(pa.brillo);
         quien.setTextSize(16);
         quien.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
         panel.addView(quien);
 
         panelTexto = new TextView(this);
-        panelTexto.setTextColor(0xFFEAFED6);
+        panelTexto.setTextColor(pa.texto);
         panelTexto.setTextSize(16);
         panelTexto.setLineSpacing(0, 1.15f);
         ScrollView sv = new ScrollView(this);
@@ -225,7 +230,7 @@ public class Ojo extends Service {
     private TextView botonPanel(String t, View.OnClickListener l) {
         TextView b = new TextView(this);
         b.setText(t);
-        b.setTextColor(0xFFC7F45B);
+        b.setTextColor(pal().brillo);
         b.setTextSize(15);
         int p = (int) (12 * d);
         b.setPadding(p, (int) (10 * d), p, (int) (6 * d));
