@@ -6,6 +6,7 @@ set -x
 FALLO=0
 revisar() { # $1 = nombre del caso
   sleep 1
+  sin_red || { echo "FALLA en $1: volvió el internet; se cierra la app y se para la prueba"; adb shell am force-stop $P; exit 1; }
   adb shell pidof $P >/dev/null || { echo "FALLA en $1: la app no está corriendo"; FALLO=1; }
   local c; c=$(adb logcat -d -b crash)
   [ -n "$c" ] && { echo "FALLA en $1: hubo un error"; echo "$c"; FALLO=1; }
@@ -18,14 +19,15 @@ adb shell getprop ro.build.version.sdk
 # La prueba nunca habla con el servidor de verdad: sin internet, la app no puede vincularse en lugar del teléfono
 # de Jose ni gastar nada. Se mira la red que Android les da a las apps: antes debe haber una y después ninguna.
 red() { adb shell dumpsys connectivity | grep -m1 "Active default network" | tr -d '\r'; }
-antes=$(red); echo "Red antes: $antes"
+sin_red() { case "$(red)" in *"network: none"*) return 0;; esac; return 1; }
+for i in $(seq 1 30); do antes=$(red); case "$antes" in *"network: "[0-9]*) break;; esac; sleep 3; done
+echo "Red antes: $antes"
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-for i in 1 2 3 4 5 6; do sleep 3; despues=$(red); case "$despues" in *"network: none"*) break;; esac; done
-echo "Red después: $despues"
-case "$antes" in *"network: "[0-9]*) ;; *) echo "FALLA: no se pudo leer la red del emulador; por seguridad no se abre la app"; exit 1;; esac
-case "$despues" in *"network: none"*) ;; *) echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1;; esac
+for i in 1 2 3 4 5 6; do sleep 3; sin_red && break; done
+echo "Red después: $(red)"
+sin_red || { echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1; }
 echo "Emulador sin internet: listo para probar"
 
 adb install -r -g "$APK" || exit 1
