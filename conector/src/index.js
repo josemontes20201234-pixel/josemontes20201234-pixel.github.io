@@ -96,6 +96,38 @@ function resumen(D, periodo) {
   return t;
 }
 
+// ---------- clientes, citas y cumpleaños (también para Zeus)
+const clientesTM = async env => { try { return await listar(env, "clientes"); } catch { return []; } };
+// A quién le toca volver: pasó su frecuencia (3 semanas por defecto) y no más de 60 días.
+function tocaCorte(D, tm) {
+  const out = [], hoy = hoy0();
+  for (const c of tm) {
+    if (!c.ultimaVisita) continue; const p = D.personas.find(x => x.tmId === c.__id), fr = Number(p && p.frec) || 21;
+    const dv = Math.floor((hoy - new Date(c.ultimaVisita).getTime()) / DIA); if (dv >= fr && dv < 60) out.push({ n: c.nombre, tel: c.telefono, dv, fr });
+  }
+  for (const p of D.personas.filter(x => !x.borrado && !x.tmId)) {
+    const u = vivas(D).filter(v => v.pid === p.id).reduce((m, v) => Math.max(m, v.t), 0); if (!u) continue;
+    const fr = Number(p.frec) || 21, dv = Math.floor((hoy - u) / DIA); if (dv >= fr && dv < 60) out.push({ n: p.nombre, tel: p.tel, dv, fr });
+  }
+  return out.sort((x, y) => y.dv - x.dv);
+}
+// Citas de la agenda (colección «citas», la misma de Leo) para los días dados (AAAA-MM-DD de El Salvador), en orden.
+async function citasDel(env, dias) {
+  return (await listar(env, "citas"))
+    .map(c => ({ t: Date.parse(c.cuando), nombre: c.nombre || "", tel: c.tel || "", servicio: c.servicio || "" }))
+    .filter(c => !isNaN(c.t) && dias.includes(ymdSV(c.t)))
+    .sort((x, y) => x.t - y.t);
+}
+// Clientes con «cumple» (MM-DD) dentro de los próximos `dias` días (0 = hoy), con cuántos días faltan.
+function cumplesEn(tm, dias) {
+  const hoy = ymdSV(Date.now()), base = Date.parse(hoy + "T12:00:00Z"), out = [];
+  for (const c of tm) {
+    if (!/^\d\d-\d\d$/.test(c.cumple || "")) continue;
+    for (let en = 0; en <= dias; en++) if (ymdSV(base + en * DIA + SV).slice(5) === c.cumple) { out.push({ nombre: c.nombre || "", tel: c.telefono || "", en }); break; }
+  }
+  return out.sort((x, y) => x.en - y.en);
+}
+
 // ---------- herramientas
 const HERR = [
   { name: "resumen_caja", description: "Resumen de la Caja de Meraki Barbershop: ventas, gastos, ganancia, formas de pago, lo más vendido, fiados pendientes e inventario bajo.", inputSchema: { type: "object", properties: { periodo: { type: "string", enum: ["hoy", "ayer", "semana", "mes"], description: "Por defecto hoy" } } }, annotations: { readOnlyHint: true } },
@@ -115,7 +147,10 @@ const HERR = [
   { name: "ver_inventario", description: "Cuántas bebidas y productos quedan.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "recibir_producto", description: "Suma unidades al inventario (compra de bebidas o productos). Si se da el costo, se anota también como gasto.", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" }, costo_total: { type: "number" } } } },
   { name: "ajustar_inventario", description: "Pone la cantidad exacta que hay de un producto (cuando Jose cuenta lo que tiene).", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" } } } },
-  { name: "clientes_que_toca_corte", description: "Clientes de la Tarjeta Meraki y del CRM a los que ya les toca volver (pasaron su frecuencia, por defecto 3 semanas), con su teléfono.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
+  { name: "clientes_que_toca_corte", description: "Clientes de la Tarjeta Meraki y del CRM a los que ya les toca volver (pasaron su frecuencia, por defecto 3 semanas), con su teléfono.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  { name: "citas_de_hoy", description: "Citas apartadas en la agenda de Meraki (página de citas y Leo) para hoy o mañana: hora, cliente, servicio y teléfono.", inputSchema: { type: "object", properties: { dia: { type: "string", enum: ["hoy", "manana"] } } }, annotations: { readOnlyHint: true } },
+  { name: "cumpleanos", description: "Clientes de la Tarjeta Meraki que cumplen años hoy (o en los próximos días), con su teléfono.", inputSchema: { type: "object", properties: { dias: { type: "number", description: "0 = solo hoy; 7 = esta semana" } } }, annotations: { readOnlyHint: true } },
+  { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo y total de fiados.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
 async function llamar(env, n, a) {
@@ -180,18 +215,29 @@ async function llamar(env, n, a) {
     return "✓ " + x.n + ": ahora hay " + x.stock + "." + (n === "recibir_producto" && Number(a.costo_total) > 0 ? " Gasto de " + plata(a.costo_total) + " anotado." : "");
   }
   if (n === "clientes_que_toca_corte") {
-    const D = await cargar(env); let tm = []; try { tm = await listar(env, "clientes"); } catch {}
-    const out = [], hoy = hoy0();
-    for (const c of tm) {
-      if (!c.ultimaVisita) continue; const p = D.personas.find(x => x.tmId === c.__id), fr = Number(p && p.frec) || 21;
-      const dv = Math.floor((hoy - new Date(c.ultimaVisita).getTime()) / DIA); if (dv >= fr && dv < 60) out.push({ n: c.nombre, tel: c.telefono, dv, fr });
-    }
-    for (const p of D.personas.filter(x => !x.borrado && !x.tmId)) {
-      const u = vivas(D).filter(v => v.pid === p.id).reduce((m, v) => Math.max(m, v.t), 0); if (!u) continue;
-      const fr = Number(p.frec) || 21, dv = Math.floor((hoy - u) / DIA); if (dv >= fr && dv < 60) out.push({ n: p.nombre, tel: p.tel, dv, fr });
-    }
-    out.sort((x, y) => y.dv - x.dv);
+    const D = await cargar(env), out = tocaCorte(D, await clientesTM(env));
     return out.length ? "Les toca su corte:\n" + out.map(o => "- " + o.n + (o.tel ? " (" + o.tel + ")" : "") + ": vino hace " + o.dv + " días (viene cada " + o.fr + ")").join("\n") : "A nadie le toca todavía.";
+  }
+  if (n === "citas_de_hoy") {
+    const manana = a.dia === "manana", dia = ymdSV(Date.now() + (manana ? DIA : 0)), C = await citasDel(env, [dia]);
+    const quien = manana ? "mañana" : "hoy";
+    return C.length ? "Citas de " + quien + " (" + fecha(Date.now() + (manana ? DIA : 0)) + "):\n" + C.map(c => hora(c.t) + " · " + c.nombre + " · " + c.servicio + (c.tel ? " · " + c.tel : "")).join("\n") : "No hay citas apartadas para " + quien + ".";
+  }
+  if (n === "cumpleanos") {
+    const dias = Math.max(0, Math.min(31, parseInt(a.dias, 10) || 0)), L = cumplesEn(await clientesTM(env), dias);
+    if (!L.length) return dias ? "Nadie cumple años en los próximos " + dias + " días." : "Nadie cumple años hoy.";
+    return "Cumpleaños:\n" + L.map(c => "- " + c.nombre + (c.tel ? " (" + c.tel + ")" : "") + ": " + (c.en === 0 ? "hoy" : c.en === 1 ? "mañana" : "en " + c.en + " días")).join("\n");
+  }
+  if (n === "agenda_zeus") {
+    const [D, tm] = await Promise.all([cargar(env), clientesTM(env)]);
+    const citas = await citasDel(env, [ymdSV(Date.now()), ymdSV(Date.now() + DIA)]);
+    const fiados = r2(D.fiados.filter(f => !f.borrado && saldo(f) > 0.001).reduce((s, f) => s + saldo(f), 0));
+    return JSON.stringify({
+      citas, cumple: cumplesEn(tm, 0).map(c => ({ nombre: c.nombre, tel: c.tel })),
+      toca: tocaCorte(D, tm).map(o => ({ nombre: o.n, tel: o.tel || "", dias: o.dv })),
+      bajo: D.inv.filter(x => !x.borrado && (Number(x.stock) || 0) <= (Number(x.min) || 0)).map(x => ({ n: x.n, stock: Number(x.stock) || 0 })),
+      fiados,
+    });
   }
   throw new Error("Herramienta desconocida: " + n);
 }
