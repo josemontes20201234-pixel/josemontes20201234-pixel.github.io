@@ -1,0 +1,104 @@
+package com.josemontes.mateo;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Las alarmas de Zeus: el resumen de la mañana, el aviso 30 minutos antes de cada cita y la revisión cada media hora. */
+final class Alarmas {
+    static final String MANANA = "com.josemontes.mateo.ZEUS_MANANA", CITA = "com.josemontes.mateo.ZEUS_CITA";
+    static final int JOB_REVISOR = 77, JOB_MANANA = 78;
+
+    private Alarmas() {}
+
+    static void programarTodo(Context c) {
+        programarManana(c);
+        programarRevisor(c);
+    }
+
+    static int horaManana(Context c) { return Red.prefs(c).getInt("hora_manana", 5); }
+    static int minManana(Context c) { return Red.prefs(c).getInt("min_manana", 30); }
+
+    static void programarManana(Context c) {
+        long t = Logica.proximaManana(System.currentTimeMillis(), horaManana(c), minManana(c), true);
+        Intent i = new Intent(c, Receptor.class).setAction(MANANA);
+        poner(c, t, PendingIntent.getBroadcast(c, 100, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    private static void poner(Context c, long t, PendingIntent pi) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+        else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+    }
+
+    static int codigoCita(long t) { return 1000 + (int) ((t / 60000L) % 1000000L); }
+
+    /** Pone el aviso de cada cita que todavía no pasó y quita los de citas que ya no están (canceladas o movidas). */
+    static void programarCitas(Context c, JSONArray citas) {
+        if (citas == null) return;
+        SharedPreferences p = Red.prefs(c);
+        Set<String> antes = new HashSet<>(p.getStringSet("citas_programadas", new HashSet<>()));
+        List<Long> tiempos = new ArrayList<>();
+        Map<Long, JSONObject> porTiempo = new HashMap<>();
+        for (int i = 0; i < citas.length(); i++) {
+            JSONObject o = citas.optJSONObject(i);
+            if (o == null || o.optLong("t", 0) <= 0) continue;
+            tiempos.add(o.optLong("t"));
+            porTiempo.put(o.optLong("t"), o);
+        }
+        Set<String> ahora = new HashSet<>();
+        for (long t : Logica.citasAProgramar(tiempos, System.currentTimeMillis())) {
+            JSONObject o = porTiempo.get(t);
+            Intent i = new Intent(c, Receptor.class).setAction(CITA)
+                    .putExtra("t", t).putExtra("nombre", o.optString("nombre")).putExtra("servicio", o.optString("servicio")).putExtra("tel", o.optString("tel"));
+            poner(c, t - Logica.AVISO_CITA, PendingIntent.getBroadcast(c, codigoCita(t), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            ahora.add(String.valueOf(t));
+        }
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        for (String s : antes) {
+            if (ahora.contains(s)) continue;
+            long t;
+            try { t = Long.parseLong(s); } catch (NumberFormatException e) { continue; }
+            PendingIntent pi = PendingIntent.getBroadcast(c, codigoCita(t), new Intent(c, Receptor.class).setAction(CITA), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_NO_CREATE);
+            if (pi != null) { if (am != null) am.cancel(pi); pi.cancel(); }
+        }
+        p.edit().putStringSet("citas_programadas", ahora).apply();
+    }
+
+    /** Cada media hora, con internet: trae la agenda, pone los avisos de citas y revisa presupuesto e inventario. */
+    static void programarRevisor(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js == null || js.getPendingJob(JOB_REVISOR) != null) return;
+        js.schedule(new JobInfo.Builder(JOB_REVISOR, new ComponentName(c, Revisor.class))
+                .setPeriodic(30 * 60 * 1000L)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true)
+                .build());
+    }
+
+    /** Trae el texto del resumen en segundo plano, apenas el teléfono lo permita y haya internet. */
+    static void pedirResumenLuego(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js == null) return;
+        js.schedule(new JobInfo.Builder(JOB_MANANA, new ComponentName(c, Revisor.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .build());
+    }
+}

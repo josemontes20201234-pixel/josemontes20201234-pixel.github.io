@@ -1,0 +1,79 @@
+package com.josemontes.mateo;
+
+import java.util.Arrays;
+import java.util.List;
+
+/** Pruebas de la lógica pura de Zeus (sin Android). Correr:
+ *  javac -d /tmp/z mateo/app/src/main/java/com/josemontes/mateo/Logica.java mateo/pruebas/LogicaPrueba.java && java -cp /tmp/z com.josemontes.mateo.LogicaPrueba */
+public class LogicaPrueba {
+    static int pasan = 0;
+    static void igual(Object esperado, Object real, String que) {
+        if (esperado == null ? real != null : !esperado.equals(real)) { System.out.println("✗ " + que + ": esperaba " + esperado + " y salió " + real); System.exit(1); }
+        pasan++;
+    }
+    static long sv(String iso) { return java.time.LocalDateTime.parse(iso).toInstant(java.time.ZoneOffset.ofHours(-6)).toEpochMilli(); }
+
+    public static void main(String[] a) {
+        // WhatsApp: números de El Salvador
+        igual("50370123456", Logica.waNumero("7012-3456"), "número con guion");
+        igual("50360618603", Logica.waNumero("+503 6061 8603"), "número con +503 y espacios");
+        igual("50360618603", Logica.waNumero("50360618603"), "número ya completo");
+        igual(null, Logica.waNumero("123"), "número muy corto");
+        igual(null, Logica.waNumero(""), "sin número");
+        igual(null, Logica.waNumero(null), "número nulo");
+        igual("https://wa.me/50370123456?text=Hola%2C%20Ana%20%F0%9F%8E%82", Logica.waLink("7012 3456", "Hola, Ana 🎂"), "enlace de WhatsApp con texto");
+        igual(null, Logica.waLink("12", "Hola"), "sin enlace si el número no sirve");
+
+        // Avisos del presupuesto: cuartos de $3
+        igual(25, Logica.umbralNuevo(0.7, 0.8, 3), "cruza el 25 %");
+        igual(75, Logica.umbralNuevo(1.4, 2.3, 3), "cruza 50 y 75: avisa el más alto");
+        igual(100, Logica.umbralNuevo(2.9, 3.0, 3), "llega al tope");
+        igual(0, Logica.umbralNuevo(0.1, 0.2, 3), "no cruza nada");
+        igual(0, Logica.umbralNuevo(0.8, 0.9, 3), "ya había pasado el 25 %");
+
+        // Resumen de la mañana (El Salvador, UTC-6): 5:30 de martes a domingo, lunes 8:00
+        igual(sv("2026-12-10T05:30:00"), Logica.proximaManana(sv("2026-12-10T04:00:00"), 5, 30, true), "jueves de madrugada: hoy a las 5:30");
+        igual(sv("2026-12-11T05:30:00"), Logica.proximaManana(sv("2026-12-10T06:00:00"), 5, 30, true), "jueves ya pasó: viernes 5:30");
+        igual(sv("2026-12-14T08:00:00"), Logica.proximaManana(sv("2026-12-13T09:00:00"), 5, 30, true), "domingo después de las 5:30: lunes 8:00");
+        igual(sv("2026-12-15T05:30:00"), Logica.proximaManana(sv("2026-12-14T09:00:00"), 5, 30, true), "lunes después de las 8: martes 5:30");
+        igual(sv("2026-12-14T05:30:00"), Logica.proximaManana(sv("2026-12-13T09:00:00"), 5, 30, false), "sin resumen especial: lunes también 5:30");
+        igual(true, Logica.esLunesSV(sv("2026-12-14T08:00:00")), "el 14 de diciembre de 2026 es lunes");
+        igual(false, Logica.esLunesSV(sv("2026-12-15T05:30:00")), "el 15 es martes");
+
+        // Citas que necesitan aviso 30 minutos antes
+        long ahora = sv("2026-12-10T09:00:00");
+        List<Long> citas = Arrays.asList(sv("2026-12-10T08:00:00"), sv("2026-12-10T09:20:00"), sv("2026-12-10T14:00:00"), sv("2026-12-10T10:00:00"), sv("2026-12-10T14:00:00"));
+        igual(Arrays.asList(sv("2026-12-10T10:00:00"), sv("2026-12-10T14:00:00")), Logica.citasAProgramar(citas, ahora), "solo las que todavía tienen aviso, sin repetir y en orden");
+
+        // Hora de El Salvador y horario para avisos que pueden esperar
+        igual("14:05", Logica.horaSV(sv("2026-12-10T14:05:00")), "hora de la cita en El Salvador");
+        igual(true, Logica.esDeDia(sv("2026-12-10T06:00:00")), "6 de la mañana ya es de día");
+        igual(false, Logica.esDeDia(sv("2026-12-10T00:30:00")), "medianoche no");
+        igual(false, Logica.esDeDia(sv("2026-12-10T20:00:00")), "8 de la noche ya no");
+
+        // Mensajes listos para que Jose los mande por WhatsApp (voseo, cortos, con invitación)
+        igual("Ana", Logica.primerNombre("  Ana López "), "primer nombre");
+        igual("", Logica.primerNombre(null), "sin nombre");
+        String rec = Logica.msgRecordatorio("Pedro Gómez", "14:00");
+        igual(true, rec.startsWith("¡Hola, Pedro!") && rec.contains("14:00") && rec.contains("Meraki"), "recordatorio de cita");
+        String cum = Logica.msgCumple("Ana López");
+        igual(true, cum.contains("Feliz cumpleaños, Ana") && cum.contains("merakibarbershop.com/citas"), "saludo de cumpleaños con enlace para agendar");
+        String reg = Logica.msgRegreso("Mario", 29);
+        igual(true, reg.contains("Mario") && reg.contains("29 días") && reg.contains("merakibarbershop.com/citas"), "mensaje para el que tiene rato de no venir");
+        igual(true, Logica.msgRecordatorio("", "9:00").startsWith("¡Hola! 💈"), "recordatorio sin nombre no deja «¡Hola, !»");
+        igual(true, Logica.msgCumple(null).startsWith("¡Feliz cumpleaños! 🎂"), "cumpleaños sin nombre");
+        igual(true, Logica.msgRegreso("  ", 30).startsWith("¡Hola! 💈"), "regreso sin nombre");
+
+        // Confirmar por voz lo que Zeus va a anotar
+        igual(true, Logica.esSi("Sí"), "sí");
+        igual(true, Logica.esSi("dale, anótalo"), "dale");
+        igual(true, Logica.esSi("si claro"), "si sin tilde");
+        igual(false, Logica.esSi("no"), "no no es sí");
+        igual(false, Logica.esSi("¿cuánto llevo hoy?"), "una pregunta no es sí");
+        igual(true, Logica.esNo("no, mejor no"), "no");
+        igual(true, Logica.esNo("cancelalo"), "cancelar");
+        igual(false, Logica.esNo("noventa centavos de gaseosa"), "«noventa» no es no");
+
+        System.out.println("✓ " + pasan + " pruebas pasaron");
+    }
+}

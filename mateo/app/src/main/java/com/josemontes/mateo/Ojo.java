@@ -75,14 +75,14 @@ public class Ojo extends Service {
     public int onStartCommand(Intent intent, int flags, int id) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null && nm.getNotificationChannel(CANAL) == null) {
-            NotificationChannel ch = new NotificationChannel(CANAL, "Mateo encendido", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CANAL, "Burbuja de Zeus", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
         PendingIntent abrir = PendingIntent.getActivity(this, 1, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, CANAL)
                 .setSmallIcon(R.drawable.ic_noti)
-                .setContentTitle("Mateo está encendido")
+                .setContentTitle("La burbuja de Zeus está encendida")
                 .setContentText("Tocá la burbuja dorada para que mire tu pantalla")
                 .setContentIntent(abrir).setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(9, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
@@ -193,7 +193,7 @@ public class Ojo extends Service {
         panel.setElevation(12 * d);
 
         TextView quien = new TextView(this);
-        quien.setText("Mateo");
+        quien.setText("Zeus");
         quien.setTextColor(0xFFE9C46A);
         quien.setTextSize(15);
         quien.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
@@ -248,7 +248,7 @@ public class Ojo extends Service {
     private void preguntarConVoz() {
         if (ocupado) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || !SpeechRecognizer.isRecognitionAvailable(this)) {
-            mostrarPanel("Para preguntarme con tu voz, abrí la app de Mateo y dale permiso al micrófono.");
+            mostrarPanel("Para preguntarme con tu voz, abrí la app de Zeus y dale permiso al micrófono.");
             return;
         }
         if (voz != null) voz.stop();
