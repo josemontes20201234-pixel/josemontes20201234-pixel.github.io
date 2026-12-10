@@ -1,6 +1,8 @@
 Fuentes de la página (licencia SIL Open Font License 1.1, se pueden usar y distribuir libremente):
 - bodoni-moda.woff2 y bodoni-moda-italic.woff2: Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
 - manrope.woff2: Copyright 2019 The Manrope Project Authors (https://github.com/sharanda/manrope)
+- raleway.woff2: Copyright 2010 The Raleway Project Authors (https://github.com/impallari/Raleway)
+- jetbrains-mono.woff2: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 Copiadas de los paquetes @fontsource de npm.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

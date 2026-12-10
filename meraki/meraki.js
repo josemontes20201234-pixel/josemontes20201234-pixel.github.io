@@ -12,31 +12,45 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
   var entre = function (a, b) { return hoy >= a && hoy <= b; };
   var $ = function (id) { return document.getElementById(id); };
 
-  // Menú del teléfono
+  // Menú del teléfono: a pantalla completa (con su botón de cerrar) o, en el diseño nuevo,
+  // desplegable debajo de la cabecera (el mismo botón abre y cierra)
   var abrir = $("menu-abrir"), menu = $("menu-movil"), cerrar = $("menu-cerrar");
   function ponerMenu(abierto) {
     if (!menu) return;
     menu.hidden = !abierto;
     abrir.setAttribute("aria-expanded", String(abierto));
-    document.body.classList.toggle("menu-abierto", abierto);
-    (abierto ? cerrar : abrir).focus();
+    if (cerrar) {
+      document.body.classList.toggle("menu-abierto", abierto);
+      (abierto ? cerrar : abrir).focus();
+    }
   }
   if (abrir && menu) {
-    abrir.addEventListener("click", function () { ponerMenu(true); });
-    cerrar.addEventListener("click", function () { ponerMenu(false); });
+    abrir.addEventListener("click", function () { ponerMenu(cerrar ? true : menu.hidden); });
+    if (cerrar) cerrar.addEventListener("click", function () { ponerMenu(false); });
     menu.addEventListener("click", function (e) { if (e.target.closest("a")) ponerMenu(false); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) ponerMenu(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) { ponerMenu(false); abrir.focus(); } });
   }
 
-  // Aviso de arriba
+  // Aviso de arriba. En el diseño nuevo (data-formato="nuevo") lleva ícono y un texto corto para el teléfono.
   var cinta = $("cinta");
   if (cinta) {
     var raiz = document.body.getAttribute("data-raiz") || "./";
-    var aniv = function (t) { cinta.innerHTML = '<a href="' + raiz + 'aniversario/">' + t + "</a>"; };
-    if (entre("2026-12-01", "2026-12-07")) aniv("Semana Aniversario Meraki, del martes 8 al domingo 13 de diciembre: con cada visita, un boleto para la rifa de un Servicio full detalle.");
-    else if (entre("2026-12-08", "2026-12-13")) aniv("Estamos de aniversario: con cada visita te llevás un boleto para la rifa de un Servicio full detalle, el domingo 13.");
-    else if (entre("2026-12-15", "2027-01-31")) cinta.textContent = "¿Tu Tarjeta Meraki es de antes del 15 de diciembre? Te respetamos el precio anterior hasta el 31 de enero.";
-    else cinta.textContent = "Ahora aceptamos tarjeta de crédito y débito.";
+    var cintaNueva = cinta.getAttribute("data-formato") === "nuevo";
+    var ponerCinta = function (largo, corto, enlace) {
+      if (!cintaNueva) {
+        if (enlace) cinta.innerHTML = '<a href="' + raiz + enlace + '">' + largo + "</a>";
+        else cinta.textContent = largo;
+        return;
+      }
+      var txt = '<span class="cinta__corto">' + (corto || largo) + '</span><span class="cinta__largo">' + largo + "</span>";
+      cinta.innerHTML = enlace
+        ? '<a class="cinta__enlace" href="' + raiz + enlace + '"><svg class="i cinta__icono" aria-hidden="true"><use href="' + raiz + 'img/iconos.svg#i-celebration"/></svg>' + txt + "</a>"
+        : '<span class="cinta__enlace">' + txt + "</span>";
+    };
+    if (entre("2026-12-01", "2026-12-07")) ponerCinta("Semana Aniversario Meraki, del martes 8 al domingo 13 de diciembre: con cada visita, un boleto para la rifa de un Servicio full detalle.", "Aniversario Meraki · 8–13 dic · Rifa full detalle", "aniversario/");
+    else if (entre("2026-12-08", "2026-12-13")) ponerCinta("Estamos de aniversario: con cada visita te llevás un boleto para la rifa de un Servicio full detalle, el domingo 13.", "Estamos de aniversario · Rifa el domingo 13", "aniversario/");
+    else if (entre("2026-12-15", "2027-01-31")) ponerCinta("¿Tu Tarjeta Meraki es de antes del 15 de diciembre? Te respetamos el precio anterior hasta el 31 de enero.", "Tarjeta Meraki de antes del 15 dic: precio anterior hasta el 31 de enero");
+    else ponerCinta("Ahora aceptamos tarjeta de crédito y débito.");
   }
 
   // Cosas que solo se muestran hasta cierta fecha
@@ -175,7 +189,33 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
   ];
   window.MerakiPrecios = hoy >= "2026-12-15" ? NUEVOS : ACTUALES; // la página de regalo los usa
   var lista = $("servicios-lista");
-  if (lista && hoy >= "2026-12-15") {
+  // Diseño nuevo: cada tarjeta dice qué servicio es (data-servicio) y aquí solo se cambian su nombre y su precio
+  var tarjetasServicio = document.querySelectorAll("[data-servicio]");
+  if (hoy >= "2026-12-15") {
+    Array.prototype.forEach.call(tarjetasServicio, function (t) {
+      var s = NUEVOS[Number(t.getAttribute("data-servicio"))];
+      if (!s) return;
+      var n = t.querySelector("[data-nombre]"), p = t.querySelector("[data-precio]");
+      if (n) n.textContent = s[0];
+      if (p) p.textContent = "$" + s[1].toFixed(2);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-precio-servicio]"), function (p) {
+      var s = NUEVOS[Number(p.getAttribute("data-precio-servicio"))];
+      if (s) p.textContent = "$" + s[1].toFixed(2);
+    });
+  }
+  // Filtro de servicios del diseño nuevo: Todos / Cortes y combos / Barba y spa
+  var filtros = document.querySelectorAll("[data-filtro]");
+  Array.prototype.forEach.call(filtros, function (b) {
+    b.addEventListener("click", function () {
+      var f = b.getAttribute("data-filtro");
+      Array.prototype.forEach.call(filtros, function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-categoria]"), function (it) {
+        it.hidden = f !== "todos" && it.getAttribute("data-categoria").split(" ").indexOf(f) < 0;
+      });
+    });
+  });
+  if (lista && !tarjetasServicio.length && hoy >= "2026-12-15") {
     lista.innerHTML = NUEVOS.map(function (s) {
       return '<li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">' + s[0] +
         '</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">$' + s[1].toFixed(2) +
