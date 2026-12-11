@@ -39,9 +39,9 @@ final class Llamada implements RecognitionListener {
     private final Oyente o;
     private final Handler h = new Handler(Looper.getMainLooper());
     private SpeechRecognizer oido;
-    private boolean activa, escuchando, porEscuchar;
+    private boolean activa, escuchando, porEscuchar, apurar; // apurar: Jose tocó el núcleo, lo que llegue se manda de una vez
     private String dicho = "";
-    private int vacios, fallos;
+    private int vacios, fallos, sinRed;
     private final Runnable escucharYa = this::escuchar;
     private final Runnable mandar = this::mandarLoDicho;
 
@@ -53,12 +53,13 @@ final class Llamada implements RecognitionListener {
     boolean atenta() { return activa && (escuchando || porEscuchar || !dicho.isEmpty()); }
 
     /** Empieza la llamada; la primera escucha arranca cuando Zeus termina de saludar (aEscuchar). */
-    void empezar() { activa = true; vacios = 0; fallos = 0; dicho = ""; }
+    void empezar() { activa = true; vacios = 0; fallos = 0; sinRed = 0; apurar = false; dicho = ""; }
 
     void colgar() {
         activa = false;
         escuchando = false;
         porEscuchar = false;
+        apurar = false;
         dicho = "";
         h.removeCallbacksAndMessages(null);
         destruir();
@@ -78,6 +79,7 @@ final class Llamada implements RecognitionListener {
         h.removeCallbacks(mandar);
         escuchando = false;
         porEscuchar = false;
+        apurar = false;
         dicho = ""; // lo que no alcanzó a mandarse se pierde: Zeus va a hablar
         if (oido != null) { try { oido.cancel(); } catch (RuntimeException ignored) {} }
     }
@@ -85,7 +87,7 @@ final class Llamada implements RecognitionListener {
     /** Jose tocó el núcleo mientras hablaba: ya terminó, se manda lo que haya. */
     void mandarYa() {
         if (!activa) return;
-        if (dicho.isEmpty()) { if (oido != null && escuchando) oido.stopListening(); return; }
+        if (dicho.isEmpty()) { if (oido != null && escuchando) { apurar = true; oido.stopListening(); } return; }
         h.removeCallbacks(mandar);
         mandarLoDicho();
     }
@@ -140,7 +142,7 @@ final class Llamada implements RecognitionListener {
     }
 
     // ---------- lo que avisa el dictado
-    @Override public void onReadyForSpeech(Bundle b) { }
+    @Override public void onReadyForSpeech(Bundle b) { fallos = 0; } // el dictado arrancó bien
     @Override public void onBeginningOfSpeech() { h.removeCallbacks(mandar); } // siguió hablando: todavía no se manda
     @Override public void onRmsChanged(float db) { if (escuchando) o.nivel((db + 2f) / 12f); }
     @Override public void onBufferReceived(byte[] b) { }
@@ -163,8 +165,10 @@ final class Llamada implements RecognitionListener {
         if (t.isEmpty()) { vacio(); return; }
         vacios = 0;
         fallos = 0;
+        sinRed = 0;
         dicho = Logica.unirDichos(dicho, t);
         o.oyendo(dicho);
+        if (apurar) { apurar = false; h.removeCallbacks(mandar); mandarLoDicho(); return; } // ya dijo que terminó
         // sigue escuchando por si continúa; si se queda callado PAUSA_MS, se manda
         h.removeCallbacks(mandar);
         h.postDelayed(mandar, PAUSA_MS);
@@ -179,7 +183,7 @@ final class Llamada implements RecognitionListener {
         if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { o.problema("Necesito permiso para el micrófono."); return; }
         if (!dicho.isEmpty()) { h.removeCallbacks(mandar); mandarLoDicho(); return; } // lo que ya dijiste no se pierde
         if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || e == SpeechRecognizer.ERROR_SERVER) {
-            if (++fallos >= 3) o.problema("Se cortó el internet y no te puedo escuchar. Cuelgo por ahora.");
+            if (++sinRed >= 3) o.problema("Se cortó el internet y no te puedo escuchar. Cuelgo por ahora.");
             else aEscuchar(1000);
             return;
         }
@@ -188,6 +192,8 @@ final class Llamada implements RecognitionListener {
 
     /** Terminó de escuchar sin oír nada nuevo: si ya habías dicho algo, se manda; si no, cuenta el silencio. */
     private void vacio() {
+        apurar = false;
+        sinRed = 0; // el dictado sí funciona: solo no hablaste
         if (!dicho.isEmpty()) { h.removeCallbacks(mandar); mandarLoDicho(); return; }
         int a = Logica.silencio(++vacios);
         if (a == Logica.LLAMADA_SEGUIR) aEscuchar(150);

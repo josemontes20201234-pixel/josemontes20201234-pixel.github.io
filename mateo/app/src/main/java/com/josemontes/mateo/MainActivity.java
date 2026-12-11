@@ -861,6 +861,7 @@ public class MainActivity extends Activity {
     private void mostrarLlamada() {
         capaLlamada = new FrameLayout(this);
         capaLlamada.setClickable(true); // lo de abajo no se toca durante la llamada
+        capaLlamada.setElevation(dp(40)); // encima de todo, también de la barra de vidrio (que tiene sombra)
         if (E == Estilo.VIDRIO) capaLlamada.setBackground(piel.nubes());
         else {
             capaLlamada.setBackgroundColor(FONDO);
