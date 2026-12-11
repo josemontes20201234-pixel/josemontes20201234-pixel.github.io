@@ -34,6 +34,7 @@ final class Nucleo extends View {
     private final float[] px = new float[PUNTOS], py = new float[PUNTOS], pz = new float[PUNTOS];
     private final int[] lados;
     private int estado = REPOSO;
+    private float nivel = -1f, nivelSuave = 0f; // el volumen de la voz mientras escucha (0 a 1)
     private boolean vivo = true;
     private float giro1, giro2, giro3, giroEsfera;
     private long ultimo;
@@ -69,7 +70,10 @@ final class Nucleo extends View {
         System.arraycopy(tmp, 0, lados, 0, n);
     }
 
-    void estado(int e) { estado = e; invalidate(); }
+    void estado(int e) { estado = e; if (e != ESCUCHANDO) { nivel = -1f; nivelSuave = 0f; } invalidate(); }
+
+    /** El volumen de tu voz mientras Zeus escucha (de 0 a 1): el núcleo late con él. */
+    void nivel(float n) { nivel = Math.max(0f, Math.min(1f, n)); }
 
     int estado() { return estado; }
 
@@ -108,7 +112,10 @@ final class Nucleo extends View {
         giroEsfera = (giroEsfera + 0.35f * vel * dt) % (float) (2 * Math.PI);
         float latido; // de 0 a 1
         switch (estado) {
-            case ESCUCHANDO: latido = 0.5f + 0.5f * (float) Math.sin(t * 2 * Math.PI / 0.9); break;
+            case ESCUCHANDO:
+                if (nivel >= 0f) { nivelSuave += (nivel - nivelSuave) * 0.25f; latido = Math.min(1f, 0.2f + nivelSuave); }
+                else latido = 0.5f + 0.5f * (float) Math.sin(t * 2 * Math.PI / 0.9);
+                break;
             case PENSANDO: latido = 0.6f + 0.4f * (float) Math.sin(t * 2 * Math.PI / 0.6); break;
             case HABLANDO: latido = Math.max(0f, Math.min(1f, 0.55f + 0.3f * (float) Math.sin(t * 13) + 0.2f * (float) Math.sin(t * 7.3 + 1))); break;
             default: latido = 0.5f + 0.5f * (float) Math.sin(t * 2 * Math.PI / 4);
@@ -176,6 +183,17 @@ final class Nucleo extends View {
         if (Build.VERSION.SDK_INT >= 28) linea.setShadowLayer(8f * d * (0.5f + latido), 0, 0, p.acento);
         c.drawCircle(cx, cy, rs * 1.02f, linea);
         linea.clearShadowLayer();
+
+        // 5b) mientras escucha: ondas que salen de la esfera, más fuertes cuanto más alto hablás
+        if (estado == ESCUCHANDO) {
+            linea.setStrokeWidth(2f * d);
+            linea.setColor(p.brillo);
+            for (int k = 0; k < 3; k++) {
+                float f = (t * 0.9f + k / 3f) % 1f;
+                linea.setAlpha((int) ((1f - f) * (90 + 150 * latido)));
+                c.drawCircle(cx, cy, rs * (1.04f + f * 0.62f), linea);
+            }
+        }
 
         // 6) el rayo con su brillo
         c.save();

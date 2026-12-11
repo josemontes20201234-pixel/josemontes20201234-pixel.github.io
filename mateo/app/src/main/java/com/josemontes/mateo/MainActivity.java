@@ -18,7 +18,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -73,6 +75,7 @@ public class MainActivity extends Activity {
     private String errorVinculo, errorCaja;
     private double gastado = -1, limite = 3;
     private Voz voz;
+    private SpeechRecognizer oido;
     private String pendienteId;
     private final JSONArray historial = new JSONArray();
     private final List<Item> items = new ArrayList<>();
@@ -363,6 +366,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (oido != null && nucleo.estado() == Nucleo.ESCUCHANDO) { oido.cancel(); estadoNucleo(Nucleo.REPOSO); }
         nucleo.pausar();
         relojTxt.removeCallbacks(tic);
         super.onPause();
@@ -374,7 +378,11 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onDestroy() { voz.cerrar(); super.onDestroy(); }
+    protected void onDestroy() {
+        if (oido != null) oido.destroy();
+        voz.cerrar();
+        super.onDestroy();
+    }
 
     // ---------- menú lateral de vidrio
     private void armarRiel(View[] destinos) {
@@ -495,12 +503,69 @@ public class MainActivity extends Activity {
         nucleoTxt.setText(e == Nucleo.ESCUCHANDO ? "ESCUCHANDO…" : e == Nucleo.PENSANDO ? "PENSANDO…" : e == Nucleo.HABLANDO ? "HABLANDO…" : "SISTEMA LISTO");
     }
 
+    /** Escucha dentro de Zeus (sin la ventana de Google): el núcleo late con tu voz y vas viendo lo que decís. */
     private void escuchar() {
         voz.callar();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISO_MICRO);
             return;
         }
+        if (nucleo.estado() == Nucleo.ESCUCHANDO) { if (oido != null) oido.stopListening(); return; } // otro toque: ya terminé
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { escucharConGoogle(); return; }
+        if (oido == null) {
+            oido = SpeechRecognizer.createSpeechRecognizer(this);
+            oido.setRecognitionListener(oyente);
+        }
+        scroll.smoothScrollTo(0, 0);
+        estadoNucleo(Nucleo.ESCUCHANDO);
+        pregunta.setText(pendienteId != null ? "Te escucho… decí sí o no" : "Te escucho… (tocá el núcleo cuando termines)");
+        pregunta.setVisibility(View.VISIBLE);
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-US")
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        oido.startListening(i);
+    }
+
+    private final RecognitionListener oyente = new RecognitionListener() {
+        @Override public void onReadyForSpeech(Bundle b) { }
+        @Override public void onBeginningOfSpeech() { }
+        @Override public void onRmsChanged(float db) { nucleo.nivel((db + 2f) / 12f); }
+        @Override public void onBufferReceived(byte[] b) { }
+        @Override public void onEndOfSpeech() { nucleoTxt.setText("ENTENDIENDO…"); }
+        @Override public void onEvent(int tipo, Bundle b) { }
+
+        @Override public void onPartialResults(Bundle b) {
+            ArrayList<String> t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (t != null && !t.isEmpty() && !t.get(0).trim().isEmpty()) pregunta.setText("Vos: «" + t.get(0).trim() + "…»");
+        }
+
+        @Override public void onResults(Bundle b) {
+            estadoNucleo(Nucleo.REPOSO);
+            ArrayList<String> t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (t != null && !t.isEmpty() && !t.get(0).trim().isEmpty()) oir(t.get(0).trim());
+            else noTeEscuche("No te escuché bien. Tocá el núcleo y probá otra vez.");
+        }
+
+        @Override public void onError(int e) {
+            if (nucleo.estado() != Nucleo.ESCUCHANDO) return; // ya se canceló
+            estadoNucleo(Nucleo.REPOSO);
+            noTeEscuche(e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "Sin internet no te puedo escuchar."
+                    : e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "Necesito permiso para el micrófono."
+                    : "No te escuché bien. Tocá el núcleo y probá otra vez.");
+        }
+    };
+
+    private void noTeEscuche(String t) {
+        pregunta.setVisibility(View.GONE);
+        respuesta.setTextColor(SUAVE);
+        respuesta.setText(t);
+    }
+
+    /** Respaldo si el teléfono no deja escuchar desde la app: la ventana de dictado de Google. */
+    private void escucharConGoogle() {
         estadoNucleo(Nucleo.ESCUCHANDO);
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
