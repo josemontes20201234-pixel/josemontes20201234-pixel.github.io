@@ -159,6 +159,64 @@ code{background:var(--card2);border:1px solid var(--line);border-radius:6px;padd
 .slot .t{flex:1;min-width:0}
 .slot.libre .h{color:var(--mut)}
 .slot.pasado{opacity:.45}
+/* ===================== estilo «Bento de vidrio» (Ajustes › Estilo de la app) =====================
+   El inicio en tarjetas de distintos tamaños y todo lo demás con tarjetas de vidrio; «Clásico» queda como era. */
+.bento-hoy{display:block}
+.tile{display:contents}
+html{background:var(--bg)}
+body.bento{
+  --vidrio:radial-gradient(120% 70% at 0% 0%,rgba(255,250,235,.09),transparent 55%),linear-gradient(150deg,rgba(255,246,222,.13),rgba(255,246,222,.045) 52%,rgba(255,246,222,.03));
+  --vidrio2:rgba(255,246,222,.06);
+  --borde:rgba(255,236,190,.13);
+  --brillo:rgba(255,242,212,.26);
+  background:transparent;padding-bottom:110px
+}
+body.bento::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(50% 28% at 92% 4%,rgba(217,181,92,.42),transparent 72%),
+  radial-gradient(56% 32% at 0% 34%,rgba(140,38,80,.62),transparent 72%),
+  radial-gradient(52% 28% at 100% 66%,rgba(214,170,80,.30),transparent 72%),
+  radial-gradient(64% 34% at 12% 100%,rgba(140,38,80,.46),transparent 72%),
+  var(--bg)}
+body.bento .card,body.bento .stat,body.bento .tile{background:var(--vidrio);border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:24px;
+  box-shadow:0 16px 36px -14px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.05);
+  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+body.bento .card+.card{margin-top:12px}
+/* el inicio en bento: caja grande arriba, números en cuadritos y lo demás a lo ancho */
+body.bento .bento-hoy{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+body.bento .bento-hoy .stats{display:contents}
+body.bento .bento-hoy>*{grid-column:span 4}
+body.bento .tile{display:block;padding:16px 16px 18px}
+body.bento .tile>h2{margin:0 0 12px;font-size:11px}
+body.bento .tile>.card{background:none;border:0;box-shadow:none;padding:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.bento .t-caja{order:-1;padding:18px 18px 20px;background:radial-gradient(120% 95% at 100% 0%,rgba(217,181,92,.24),transparent 62%),var(--vidrio)}
+body.bento .t-caja .monto{font-size:44px;line-height:1.05;letter-spacing:-.01em}
+body.bento .stat{grid-column:span 2;text-align:left;padding:16px;min-height:118px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+body.bento .stat b{font-size:38px;line-height:1}
+body.bento .stat span{font-size:12.5px;line-height:1.3}
+body.bento .stat:nth-child(3){grid-column:span 4;min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px}
+body.bento .stat:nth-child(3) b{font-size:30px}
+/* lo demás, también de vidrio (las listas largas sin desenfoque, para que el teléfono no se trabe) */
+body.bento .persona,body.bento .post,body.bento .dia,body.bento .cdia,body.bento .embudo div{background:var(--vidrio2);border-color:var(--borde);border-radius:20px}
+body.bento .chip,body.bento .mini,body.bento .btn.dark,body.bento .ico,body.bento .av,body.bento .tag,body.bento .prog,body.bento code{background:rgba(255,246,222,.07);border-color:var(--borde)}
+body.bento .chip.on,body.bento .cdia.on{background:var(--gold);border-color:var(--gold)}
+body.bento .tag.nuevo{background:var(--gold2);border-color:var(--gold2)}
+body.bento .btn{border-radius:16px}
+body.bento .tarea,body.bento .slot,body.bento .paso,body.bento .hoy-horario{border-bottom-color:rgba(255,236,190,.09)}
+body.bento input[type=text],body.bento input[type=tel],body.bento input[type=password],body.bento input[type=number],body.bento input[type=date],body.bento input[type=datetime-local],body.bento select,body.bento textarea{background:rgba(0,0,0,.28);border-color:var(--borde)}
+body.bento .msg{background:rgba(255,246,222,.07)}
+body.bento .msg.yo{background:rgba(217,181,92,.2)}
+body.bento .ia{background:linear-gradient(150deg,rgba(122,35,72,.32),rgba(217,181,92,.08));border-color:rgba(255,200,220,.16);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+body.bento .hoja{background:
+  radial-gradient(52% 30% at 0% 20%,rgba(122,35,72,.45),transparent 72%),
+  radial-gradient(44% 24% at 100% 80%,rgba(217,181,92,.22),transparent 72%),var(--bg)}
+body.bento .hoja .top{background:rgba(18,15,10,.55);border-bottom-color:var(--borde);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+/* la barra de abajo: una pastilla de vidrio que flota */
+body.bento nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding-bottom:0;border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:26px;
+  background:rgba(22,18,12,.5);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:0 18px 40px -12px rgba(0,0,0,.75)}
+body.bento nav button{isolation:isolate}
+body.bento nav button.on::before{content:"";position:absolute;inset:5px 7px;border-radius:18px;background:rgba(217,181,92,.15);z-index:-1}
+body.bento #fabVoz{bottom:calc(98px + env(safe-area-inset-bottom))}
+body.bento.modo-caja #fabVoz{bottom:calc(22px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
@@ -174,21 +232,23 @@ code{background:var(--card2);border:1px solid var(--line);border-radius:6px;padd
   <section class="view on" id="v-hoy">
     <div class="saludo" id="saludo">Hola, Jose</div>
     <div class="mut small" id="fecha"></div>
+    <div class="bento-hoy">
     <div class="stats" style="margin-top:14px">
       <div class="stat"><b id="sHoy">0</b><span>para escribir hoy</span></div>
       <div class="stat"><b id="sNuevos">0</b><span>nuevos de redes</span></div>
       <div class="stat"><b id="sSemana">0/3</b><span>posts esta semana</span></div>
     </div>
-    <h2>Caja de hoy</h2>
-    <div class="card" id="hoyCaja"></div>
-    <h2>Citas</h2>
-    <div class="card" id="hoyCitas"></div>
-    <h2>A quién escribirle hoy</h2>
-    <div class="card" id="tareas"></div>
-    <h2>Contenido</h2>
-    <div class="card" id="hoyContenido"></div>
-    <h2>Lo que te funciona</h2>
-    <div class="card" id="hoyAnalisis"></div>
+    <div class="tile t-caja"><h2>Caja de hoy</h2>
+    <div class="card" id="hoyCaja"></div></div>
+    <div class="tile t-citas"><h2>Citas</h2>
+    <div class="card" id="hoyCitas"></div></div>
+    <div class="tile t-tareas"><h2>A quién escribirle hoy</h2>
+    <div class="card" id="tareas"></div></div>
+    <div class="tile t-cont"><h2>Contenido</h2>
+    <div class="card" id="hoyContenido"></div></div>
+    <div class="tile t-anal"><h2>Lo que te funciona</h2>
+    <div class="card" id="hoyAnalisis"></div></div>
+    </div>
   </section>
 
   <!-- ============ GENTE ============ -->
@@ -309,6 +369,9 @@ D.pend = D.pend || {};       // subidas pendientes (sin internet)
 D.tstock = D.tstock || [];     // existencias de productos de la tienda
 D.aj.frecCorte = D.aj.frecCorte || 21; // cada cuántos días vuelve un cliente
 D.aj.metaMes = D.aj.metaMes || 800;
+/* estilo de la app: «bento» (de vidrio, el de siempre desde ahora) o «clasico» */
+function aplicarEstilo(){ document.body.classList.toggle("bento", D.aj.estilo !== "clasico"); }
+aplicarEstilo();
 function guardar(){ try { localStorage.setItem("crm", JSON.stringify(D)); } catch(e) { toast("No se pudo guardar: memoria llena"); } }
 
 /* fotos en IndexedDB (no caben en localStorage) */
@@ -1322,7 +1385,10 @@ function waPintar() {
 
 function pintarAjustes() {
   const A = $("#ajustes"), aj = D.aj;
-  let h = '<h2 style="margin-top:8px">Avisos para Leo 🦁</h2><div class="card">';
+  let h = '<h2 style="margin-top:8px">Estilo de la app</h2><div class="card"><div class="chips" id="aEstilo">' +
+    [["bento", "Bento de vidrio"], ["clasico", "Clásico"]].map(([k, n]) => '<button class="chip' + ((aj.estilo === "clasico" ? "clasico" : "bento") === k ? " on" : "") + '" data-e="' + k + '">' + n + '</button>').join("") +
+    '</div><div class="small mut" style="margin-top:8px;line-height:1.5">Bento de vidrio: el inicio en tarjetas de distintos tamaños y todo con tarjetas de vidrio. Clásico: como era antes.</div></div>';
+  h += '<h2>Avisos para Leo 🦁</h2><div class="card">';
   if (!LEO_APP()) h += '<div class="small mut">Esto se usa desde la app del teléfono.</div>';
   else if (!Android.leoActivo()) h += '<div class="small mut" style="line-height:1.5">Primero activá los avisos de Leo en este teléfono con tu enlace de activación.</div>';
   else h += '<div class="small mut" style="line-height:1.5">Lo que escribás aquí, Leo lo sabe y se lo dice a los clientes cuando venga al caso: promos y avisos de la semana. Para cerrar un día o abrir más tarde, usá <b style="color:var(--txt)">Citas → Horario especial</b>: así la página también lo muestra y las horas se bloquean solas.</div>' +
@@ -1353,6 +1419,7 @@ function pintarAjustes() {
   h += '<h2>Respaldo</h2><div class="card"><div class="small mut" style="line-height:1.5">' + D.personas.filter(p => !p.borrado).length + ' contactos y ' + D.posts.filter(p => !p.borrado).length + ' publicaciones. ' + (aj.crmNube ? "Se respaldan solos en tu Firebase (las fotos quedan en el teléfono)." : "Copiá el respaldo y guardalo en tus notas o en Drive.") + '</div><div class="row" style="margin-top:10px"><button class="mini" id="aExp">Copiar respaldo</button><button class="mini" id="aImp">Pegar respaldo</button></div></div>';
   h += '<div class="small mut" style="text-align:center;margin:24px 0 8px">Meraki CRM ' + (APP ? Android.version() : "web") + '</div>';
   A.innerHTML = h;
+  $("#aEstilo").onclick = e => { const b = e.target.closest("[data-e]"); if (!b) return; D.aj.estilo = b.dataset.e; guardar(); aplicarEstilo(); pintarAjustes(); };
   leoPintar();
   if (LEO_APP() && Android.leoActivo() && (!Array.isArray(leoAvisos) || Date.now() - leoCuando > 60e3)) leoCargar();
   waPintar();
@@ -1975,7 +2042,7 @@ function pintarCaja() {
   const tot = hoyV.reduce((s, v) => s + dineroDe(v), 0), cortes = cortesEntre(h0, h0 + DIA);
   const ef = hoyV.filter(v => v.pago === "efectivo").reduce((s, v) => s + dineroDe(v), 0);
   const mes = sumaEntre(inicioMes(), Date.now() + DIA), meta = D.aj.metaMes;
-  let x = '<div class="row"><div><div style="font-size:30px;font-weight:800;color:var(--gold2)">' + plata(tot) + '</div><div class="mut small">' + cortes + (cortes === 1 ? " servicio" : " servicios") + ' hoy' + (tot ? ' · ' + plata(ef) + ' en efectivo' : '') + '</div></div><span class="sp"></span><button class="btn" id="cjCobrar">＋ Cobrar</button></div>';
+  let x = '<div class="row"><div><div class="monto" style="font-size:30px;font-weight:800;color:var(--gold2)">' + plata(tot) + '</div><div class="mut small">' + cortes + (cortes === 1 ? " servicio" : " servicios") + ' hoy' + (tot ? ' · ' + plata(ef) + ' en efectivo' : '') + '</div></div><span class="sp"></span><button class="btn" id="cjCobrar">＋ Cobrar</button></div>';
   x += '<div class="row small" style="margin-top:14px"><b>' + plata(mes) + '</b><span class="mut">este mes · meta ' + plata(meta) + '</span><span class="sp"></span><span class="tag">' + Math.round(mes / meta * 100) + '%</span></div><div class="prog"><i style="width:' + Math.min(100, mes / meta * 100) + '%"></i></div>';
   const R = regalosDe(), act = R.filter(r => estadoRg(r) === "activa"), pronto = act.filter(r => r.vence && diasPara(r.vence) <= 14);
   if (R.length || D.tm.regError) x += '<div class="row small" style="margin-top:12px">🎁 <span>' + (D.tm.regError ? '<span class="warn">Tarjetas de regalo: ' + (D.tm.regError === "permiso" ? "falta permiso" : esc(D.tm.regError)) + '</span>' : act.length + (act.length === 1 ? ' tarjeta de regalo por usar' : ' tarjetas de regalo por usar') + (pronto.length ? ' · <b class="warn">' + pronto.length + (pronto.length === 1 ? ' vence pronto</b>' : ' vencen pronto</b>') : '')) + '</span></div>';
@@ -2708,6 +2775,7 @@ function ajustesCaja() {
   const C = hoja("Ajustes de Meraki Caja", '<div class="card"><div class="small" style="line-height:1.6">' + (D.aj.rt ? '✅ Conectada con tu cuenta de Tarjeta Meraki. Lo que anotás aquí aparece en el Meraki CRM de tu teléfono, y al revés.' : 'Todavía no entraste: lo que anotés se queda solo en este aparato.') + '</div>' +
     (D.aj.rt && nPend() ? '<div class="small" style="margin-top:8px;color:var(--warn)">⏳ ' + nPend() + (nPend() === 1 ? ' cambio espera' : ' cambios esperan') + ' internet para subirse.</div>' : '') +
     (D.aj.rt ? '<button class="btn full" style="margin-top:12px" id="acSync">↻ Actualizar ahora</button>' : '<button class="btn full" style="margin-top:12px" data-entrar>Entrar con Google</button>') + '</div>' +
+    '<label class="l">Estilo</label><div class="chips">' + [["bento", "Bento de vidrio"], ["clasico", "Clásico"]].map(([k, n]) => '<button class="chip' + ((D.aj.estilo === "clasico" ? "clasico" : "bento") === k ? " on" : "") + '" data-e="' + k + '">' + n + '</button>').join("") + '</div>' +
     '<label class="l">Tu meta del mes ($)</label><div class="row" style="gap:8px"><input type="number" id="acMeta" inputmode="decimal" value="' + D.aj.metaMes + '" style="flex:1"><button class="mini" id="acMetaOk">Guardar</button></div>' +
     '<div class="small mut" style="margin-top:14px;line-height:1.5">Para tenerla como app: en el teléfono o la tablet, abrí el menú del navegador y tocá «Agregar a la pantalla principal». En la compu, el ícono de instalar en la barra de direcciones.</div>' +
     (D.aj.rt ? '<button class="btn dark full" style="margin-top:18px;color:var(--warn)" id="acSalir">Cerrar sesión y borrar los datos de este aparato</button>' : ''));
@@ -2715,6 +2783,7 @@ function ajustesCaja() {
     const b = e.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-entrar")) return entrarTarjeta();
     if (b.id === "acSync") { b.innerHTML = '<span class="cargando"></span>'; await traerTarjeta(true).catch(() => {}); toast("Actualizado"); cerrarHoja(); }
+    if (b.dataset.e) { D.aj.estilo = b.dataset.e; guardar(); aplicarEstilo(); C.querySelectorAll("[data-e]").forEach(x => x.classList.toggle("on", x === b)); }
     if (b.id === "acMetaOk") { const m = parseFloat($("#acMeta").value); if (m > 0) { D.aj.metaMes = m; guardar(); toast("Meta guardada"); } }
     if (b.id === "acSalir") {
       const n = nPend();
