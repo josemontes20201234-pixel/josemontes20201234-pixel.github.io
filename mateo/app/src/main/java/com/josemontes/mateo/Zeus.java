@@ -36,7 +36,10 @@ final class Zeus {
 
     static JSONObject agenda(Context c) {
         JSONObject r = revisar(c, Red.post(c, "/zeus/agenda", null));
-        if (r.has("citas")) Red.prefs(c).edit().putString("agenda", r.toString()).putLong("agenda_hora", System.currentTimeMillis()).apply();
+        if (r.has("citas")) {
+            Red.prefs(c).edit().putString("agenda", r.toString()).putLong("agenda_hora", System.currentTimeMillis()).apply();
+            ZeusWidget.actualizar(c);
+        }
         return r;
     }
 

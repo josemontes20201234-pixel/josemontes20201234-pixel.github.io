@@ -285,6 +285,24 @@ final class Logica {
         return (n.isEmpty() ? "¡Completaste" : n + ", ¡completaste") + " tu Tarjeta Meraki! 🏆 En tu próxima visita tenés " + pr + ". Escribime para apartarte tu espacio.";
     }
 
+    /**
+     * Manos libres: si en lo dicho aparece «Zeus» (o «Seus», como a veces lo escribe el dictado), devuelve lo que se dijo
+     * después (la orden), "" si solo se dijo el nombre, o null si no se dijo.
+     */
+    static String despuesDeZeus(String t) {
+        if (t == null) return null;
+        String[] p = t.trim().split("\\s+");
+        for (int i = 0; i < p.length; i++) {
+            String n = limpio(p[i]);
+            if (n.equals("zeus") || n.equals("seus") || n.equals("zeuz") || n.equals("zeuss")) {
+                StringBuilder r = new StringBuilder();
+                for (int j = i + 1; j < p.length; j++) { if (r.length() > 0) r.append(' '); r.append(p[j]); }
+                return r.toString().replaceAll("^[,.;:!¡\\s]+", "").trim();
+            }
+        }
+        return null;
+    }
+
     /** Citas a las que todavía les toca su aviso de 30 minutos antes, sin repetir y en orden. */
     static List<Long> citasAProgramar(List<Long> tiempos, long ahora) {
         TreeSet<Long> s = new TreeSet<>();

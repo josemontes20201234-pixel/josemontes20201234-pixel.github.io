@@ -173,6 +173,16 @@ public class LogicaPrueba {
         igual("¡Completaste tu Tarjeta Meraki! 🏆 En tu próxima visita tenés tu premio. Escribime para apartarte tu espacio.",
                 Logica.msgPremio("", ""), "sin nombre ni premio");
 
+        // Manos libres: lo que se dijo después de «Zeus»
+        igual("apartale a Carlos mañana a las 3", Logica.despuesDeZeus("Zeus apartale a Carlos mañana a las 3"), "orden después de Zeus");
+        igual("¿cuánto llevo hoy?", Logica.despuesDeZeus("oye Zeus, ¿cuánto llevo hoy?"), "con «oye» y coma");
+        igual("cuánto vendí", Logica.despuesDeZeus("Seus cuánto vendí"), "el dictado a veces escribe Seus");
+        igual("", Logica.despuesDeZeus("Zeus"), "solo el nombre: Zeus espera la orden");
+        igual("", Logica.despuesDeZeus("ZEUS."), "con punto");
+        igual(null, Logica.despuesDeZeus("hola qué tal"), "sin el nombre, nada");
+        igual(null, Logica.despuesDeZeus("jesús ven acá"), "Jesús no es Zeus");
+        igual(null, Logica.despuesDeZeus(null), "nada dicho");
+
         // Estilos de Zeus: se escogen fácil y un nombre raro cae en el HUD holográfico
         igual("hud", Estilo.porId(null).id, "sin nada guardado, HUD holográfico");
         igual("hud", Estilo.porId("raro").id, "un nombre raro vuelve al HUD");

@@ -129,6 +129,13 @@ adb shell am force-stop $P
 adb push /tmp/mateo.xml /data/local/tmp/mateo.xml && adb shell chmod 644 /data/local/tmp/mateo.xml
 adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 
+echo "=== CASO 6: el widget está registrado y el micrófono del widget abre Zeus escuchando ==="
+adb shell dumpsys appwidget | grep -q "com.josemontes.mateo/.ZeusWidget" || { echo "FALLA: el widget de Zeus no aparece en la lista de widgets"; FALLO=1; }
+adb logcat -c
+adb shell am start -W -n $P/.MainActivity --es accion escuchar
+sleep 6
+revisar "abrir desde el micrófono del widget"
+
 echo "=== CASO 3: reinstalar encima (como la actualizacion) y abrir ==="
 adb logcat -c
 adb install -r "$APK"

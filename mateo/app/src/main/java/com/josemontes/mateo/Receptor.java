@@ -38,6 +38,7 @@ public class Receptor extends BroadcastReceiver {
                 Recordatorios.sono(c, o.optInt("id"));
             }
             Alarmas.programarTodo(c);
+            ZeusWidget.actualizar(c);
             try {
                 JSONArray citas = new JSONObject(Red.prefs(c).getString("agenda", "{}")).optJSONArray("citas");
                 Alarmas.programarCitas(c, citas);

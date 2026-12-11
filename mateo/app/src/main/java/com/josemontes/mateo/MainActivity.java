@@ -11,6 +11,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -58,7 +60,7 @@ import java.util.Locale;
  * Abajo queda siempre la barra para escribirle o hablarle.
  */
 public class MainActivity extends Activity {
-    static final int PEDIR_PANTALLA = 41, ESCUCHAR = 51, PERMISOS_BURBUJA = 7, PERMISOS_ZEUS = 8, PERMISO_MICRO = 9;
+    static final int PEDIR_PANTALLA = 41, ESCUCHAR = 51, PERMISOS_BURBUJA = 7, PERMISOS_ZEUS = 8, PERMISO_MICRO = 9, PERMISO_MANOS = 10;
     private static final int ROJO = 0xFFFF5A5A, AMBAR = 0xFFFFB020;
 
     // colores de la paleta escogida en Ajustes › Colores, y el estilo (forma de las cajitas, fondo y efectos)
@@ -88,6 +90,8 @@ public class MainActivity extends Activity {
     private Voz voz;
     private SpeechRecognizer oido;
     private String pendienteId, pendienteTipo;
+    private ManosLibres manos;
+    private ImageView manosBoton;
     private Button siBoton;
     private final JSONArray historial = new JSONArray();
     private final List<Item> items = new ArrayList<>();
@@ -110,7 +114,7 @@ public class MainActivity extends Activity {
         E = Estilo.porId(Red.prefs(this).getString("estilo", Estilo.HUD.id));
         piel = new Piel(this, E, P);
         animar = ValueAnimator.areAnimatorsEnabled();
-        boolean deAviso = getIntent() != null && getIntent().getStringExtra("leer") != null;
+        boolean deAviso = getIntent() != null && (getIntent().getStringExtra("leer") != null || getIntent().getStringExtra("accion") != null);
         FONDO = P.fondo; ACENTO = P.acento; BRILLO = P.brillo; TEXTO = P.texto;
         SUAVE = P.suave(); TENUE = P.tenue();
         getWindow().setStatusBarColor(FONDO);
@@ -119,6 +123,18 @@ public class MainActivity extends Activity {
         techoSemi = fuente(R.font.chakra_semi, Typeface.create("sans-serif-condensed", Typeface.BOLD));
         techoTitulo = fuente(R.font.chakra_negra_italica, Typeface.create("sans-serif-black", Typeface.ITALIC));
         voz = new Voz(this);
+        manos = new ManosLibres(this, new ManosLibres.Oyente() {
+            @Override public void dijeronZeus(String orden) {
+                if (orden.isEmpty()) { pitar(); raiz.postDelayed(MainActivity.this::escuchar, 450); } // solo «Zeus»: te escucha la orden
+                else oir(orden);
+            }
+
+            @Override public void noSePuede(String motivo) {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                pintarManos();
+                respuesta.setText(motivo);
+            }
+        });
         voz.alHablar(() -> runOnUiThread(() -> estadoNucleo(Nucleo.HABLANDO)),
                 () -> runOnUiThread(() -> { if (nucleo.estado() == Nucleo.HABLANDO) estadoNucleo(Nucleo.REPOSO); }));
 
@@ -431,6 +447,11 @@ public class MainActivity extends Activity {
     }
 
     private void manejar(Intent i) {
+        if (i != null && "escuchar".equals(i.getStringExtra("accion"))) { // desde el widget: te escucha apenas abre
+            i.removeExtra("accion");
+            raiz.postDelayed(this::escuchar, 500);
+            return;
+        }
         String leer = i == null ? null : i.getStringExtra("leer");
         if ("manana".equals(leer)) {
             i.removeExtra("leer");
@@ -462,6 +483,7 @@ public class MainActivity extends Activity {
         for (FondoVivo f : vivosSelector) f.seguir();
         if (inclinacion != null) inclinacion.empezar();
         if (inclinacionSelector != null) inclinacionSelector.empezar();
+        if (manos.encendido() && nucleo.estado() == Nucleo.REPOSO) manos.seguir();
         relojTxt.removeCallbacks(tic);
         tic.run();
         vincular();
@@ -478,6 +500,7 @@ public class MainActivity extends Activity {
         for (FondoVivo f : vivosSelector) f.pausar();
         if (inclinacion != null) inclinacion.parar();
         if (inclinacionSelector != null) inclinacionSelector.parar();
+        if (manos.encendido()) manos.pausar();
         relojTxt.removeCallbacks(tic);
         super.onPause();
     }
@@ -492,6 +515,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (oido != null) oido.destroy();
+        manos.apagar();
         voz.cerrar();
         super.onDestroy();
     }
@@ -613,7 +637,48 @@ public class MainActivity extends Activity {
     // ---------- hablar o escribirle a Zeus
     private void estadoNucleo(int e) {
         nucleo.estado(e);
-        nucleoTxt.setText(e == Nucleo.ESCUCHANDO ? "ESCUCHANDO…" : e == Nucleo.PENSANDO ? "PENSANDO…" : e == Nucleo.HABLANDO ? "HABLANDO…" : "SISTEMA LISTO");
+        boolean libres = manos != null && manos.encendido();
+        nucleoTxt.setText(e == Nucleo.ESCUCHANDO ? "ESCUCHANDO…" : e == Nucleo.PENSANDO ? "PENSANDO…" : e == Nucleo.HABLANDO ? "HABLANDO…" : libres ? "DECÍ «ZEUS»" : "SISTEMA LISTO");
+        if (libres) { if (e == Nucleo.REPOSO) manos.seguir(); else manos.pausar(); } // mientras Zeus escucha, piensa o habla, no se oye a sí mismo
+    }
+
+    /** Enciende o apaga manos libres: con la app abierta, decís «Zeus…» sin tocar el teléfono (la pantalla se queda encendida). */
+    private void alternarManos() {
+        if (manos.encendido()) {
+            manos.apagar();
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            pintarManos();
+            estadoNucleo(nucleo.estado());
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISO_MANOS);
+            return;
+        }
+        manos.encender();
+        if (!manos.encendido()) return;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        pintarManos();
+        respuesta.setTextColor(SUAVE);
+        respuesta.setText("Manos libres encendido: decí «Zeus» y lo que necesités. La pantalla se queda encendida mientras tanto.");
+        voz.decir("Manos libres. Decí Zeus y lo que necesités.");
+    }
+
+    private void pintarManos() {
+        boolean on = manos.encendido();
+        manosBoton.setImageTintList(ColorStateList.valueOf(on ? BRILLO : SUAVE));
+        manosBoton.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), on ? redondo(Paleta.conAlfa(ACENTO, 0x40), 22) : null, redondo(0xFFFFFFFF, 22)));
+        manosBoton.setContentDescription(on ? "Apagar manos libres" : "Encender manos libres");
+        if (nucleo.estado() == Nucleo.REPOSO) nucleoTxt.setText(on ? "DECÍ «ZEUS»" : "SISTEMA LISTO");
+    }
+
+    /** Un pitido cortito: Zeus te oyó decir su nombre. */
+    private void pitar() {
+        try {
+            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70);
+            t.startTone(ToneGenerator.TONE_PROP_ACK, 150);
+            raiz.postDelayed(t::release, 400);
+        } catch (RuntimeException ignored) {}
     }
 
     /** Escucha dentro de Zeus (sin la ventana de Google): el núcleo late con tu voz y vas viendo lo que decís. */
@@ -1045,6 +1110,7 @@ public class MainActivity extends Activity {
                     if (v <= 0) { respuesta.setText("Esa meta no la entendí. Escribí solo el monto, por ejemplo 800."); return; }
                     Red.prefs(this).edit().putFloat("meta", (float) v).apply();
                     pintarMeta();
+                    ZeusWidget.actualizar(this);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -1135,6 +1201,8 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(code, p, r);
         if (code == PERMISOS_BURBUJA) encender(); // sigue con el permiso de pantalla
         else if (code == PERMISO_MICRO && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) escuchar();
+        else if (code == PERMISO_MANOS && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) alternarManos();
+        else if (code == PERMISO_MANOS) respuesta.setText("Sin permiso para el micrófono no puedo estar atento a que digás «Zeus».");
         else if (code == PERMISO_MICRO) respuesta.setText("Sin permiso para el micrófono no te puedo escuchar. Activalo en Ajustes › Apps › Zeus › Permisos.");
     }
 
@@ -1322,6 +1390,15 @@ public class MainActivity extends Activity {
         mic.setPadding(dp(10), dp(10), dp(10), dp(10));
         mic.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), null, redondo(0xFFFFFFFF, 22)));
         mic.setContentDescription("Hablarle a Zeus");
+        manosBoton = new ImageView(this);
+        manosBoton.setImageResource(R.drawable.ic_manos);
+        manosBoton.setImageTintList(ColorStateList.valueOf(SUAVE));
+        manosBoton.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        manosBoton.setPadding(dp(10), dp(10), dp(10), dp(10));
+        manosBoton.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), null, redondo(0xFFFFFFFF, 22)));
+        manosBoton.setContentDescription("Encender manos libres");
+        manosBoton.setOnClickListener(v -> alternarManos());
+        barra.addView(manosBoton, new LinearLayout.LayoutParams(dp(44), dp(44)));
         mic.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escuchar(); });
         barra.addView(mic, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView mandar = texto("↑", 20, FONDO);
@@ -1375,6 +1452,7 @@ public class MainActivity extends Activity {
         b.setOnClickListener(v -> {
             if (es) return;
             Red.prefs(this).edit().putString("paleta", pa.id).apply();
+            ZeusWidget.actualizar(this);
             recreate();
         });
         return b;
@@ -1478,6 +1556,7 @@ public class MainActivity extends Activity {
         Red.prefs(this).edit().putString("estilo", e.id).putBoolean("estilo_elegido", true).apply();
         if (igual) return;
         if (selector != null && e == E) { quitarSelector(true); return; }
+        ZeusWidget.actualizar(this);
         recreate();
     }
 
