@@ -227,7 +227,7 @@ public class Main extends Activity {
             guardar.setEnabled(hay);
             guardar.setAlpha(hay ? 1f : 0.45f);
         }
-        if (estado != null) estado.setText("");
+        if (estado != null) avisar("");
         for (int i = 0; i < 2; i++) {
             if (cuadros[i] != null) {
                 cuadros[i].setBackground(tocable(new Vidrio(d, 24, escogidos[i], false), 24));
@@ -333,7 +333,7 @@ public class Main extends Activity {
             v.clear();
             v.put(MediaStore.MediaColumns.IS_PENDING, 0);
             if (cr.update(uri, v, null, null) != 1) throw new IOException("no se pudo terminar");
-            estado.setText("Guardado en Descargas · " + nombre);
+            avisar("Guardado en Descargas · " + nombre);
             Uri listo = uri;
             new AlertDialog.Builder(this)
                     .setTitle("PDF guardado")
@@ -345,10 +345,16 @@ public class Main extends Activity {
                     .show();
         } catch (Exception e) {
             if (uri != null) { try { cr.delete(uri, null, null); } catch (Exception ignored) {} }
-            estado.setText("No se pudo verificar el archivo · " + e.getClass().getSimpleName());
+            avisar("No se pudo verificar el archivo · " + e.getClass().getSimpleName());
         } finally {
             pdf.close();
         }
+    }
+
+    /** El aviso debajo del botón; en el bento no ocupa lugar mientras no dice nada. */
+    private void avisar(String t) {
+        estado.setText(t);
+        if (bento()) estado.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void abrirCaja() { abrir(new Intent(Intent.ACTION_VIEW, Uri.parse(CAJA))); }
