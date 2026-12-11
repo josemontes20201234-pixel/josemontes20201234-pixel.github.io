@@ -14,6 +14,10 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const toast = m => { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2400); };
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } } };
+// estilo de esta app (no de lo que se proyecta): «Bento de vidrio», el de entrada, o «Clásico»
+function estiloApp() { try { return localStorage.getItem("proyector_estilo_app") === "clasico" ? "clasico" : "bento" } catch { return "bento" } }
+function aplicarEstiloApp() { document.body.classList.toggle("bento", estiloApp() === "bento") }
+aplicarEstiloApp();
 
 const IC = {
   biblia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M12 6.5v6M9.5 9h5"/></svg>',
@@ -698,7 +702,8 @@ function vEstilo() {
     <div class="field"><span>Colores</span><div class="colors"><label style="display:flex;gap:8px;align-items:center">Letra <input type="color" id="e_color" value="${e.color}"></label>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_sombra" ${e.sombra ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--accent)"> Sombra <input type="color" id="e_sombraColor" value="${e.sombraColor}"></label></div></div>
     <label class="sw"><span>Mostrar la cita o el título abajo</span><input type="checkbox" id="e_cita" ${e.cita ? "checked" : ""}></label>
-    <div class="field"><span>Efecto al cambiar</span><select id="e_trans">${TRANSICIONES.map(t => `<option value="${t[0]}" ${e.trans === t[0] ? "selected" : ""}>${t[1]}</option>`).join("")}</select><button class="btn ghost sm" type="button" id="e_prueba">Probar efecto</button></div></div>`;
+    <div class="field"><span>Efecto al cambiar</span><select id="e_trans">${TRANSICIONES.map(t => `<option value="${t[0]}" ${e.trans === t[0] ? "selected" : ""}>${t[1]}</option>`).join("")}</select><button class="btn ghost sm" type="button" id="e_prueba">Probar efecto</button></div>
+    <div class="field" style="margin-top:10px"><span>Estilo de esta app</span><div class="chips">${[["bento", "Bento de vidrio"], ["clasico", "Clásico"]].map(a => `<button type="button" data-estiloapp="${a[0]}" aria-pressed="${estiloApp() === a[0]}">${a[1]}</button>`).join("")}</div><small class="muted">Sólo cambia cómo se ve esta app en tu teléfono; lo que sale en la pantalla de la iglesia queda igual.</small></div></div>`;
 }
 function setEstilo(c, lento) { enviar({ estilo: Object.assign({}, ESTILO_BASE, LIVE.estilo, c) }, lento); }
 
@@ -1366,6 +1371,7 @@ document.addEventListener("click", e => {
   }
   if ((x = g("[data-fondo]"))) { ponerFondo(x.dataset.fondo, false); return; }
   if ((x = g("[data-fondoimg]"))) { ponerFondo(x.dataset.fondoimg, true); return; }
+  if ((x = g("[data-estiloapp]"))) { try { localStorage.setItem("proyector_estilo_app", x.dataset.estiloapp) } catch { } aplicarEstiloApp(); renderMain(); return; }
   if ((x = g("[data-alin]"))) { setEstilo({ alin: x.dataset.alin }); $$("[data-alin]").forEach(b => b.setAttribute("aria-pressed", b === x)); return; }
 });
 document.addEventListener("keydown", e => {

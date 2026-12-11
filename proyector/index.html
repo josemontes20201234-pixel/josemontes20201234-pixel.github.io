@@ -259,10 +259,52 @@ p{margin:0}
 }
 @media (orientation:landscape) and (max-height:500px){.pz-ctl .pz-g,.pz-ctl button{padding:8px 0}.pz-ctl{grid-template-columns:1fr .7fr .7fr 1.4fr}.pz-sig{grid-template-columns:30% minmax(0,1fr)}}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+/* ===================== estilo «Bento de vidrio» (Estilo › Estilo de esta app) =====================
+   La barra en vivo como tarjeta de vidrio (la vista previa grande y los controles en cuadritos) y todo lo demás con tarjetas de vidrio.
+   El presentador y el modo tele no cambian, ni lo que sale en la pantalla. «Clásico» queda como era. */
+.fondo-bento{display:none}
+body.bento{--vidrio2:rgba(220,230,255,.055);--borde:rgba(200,215,255,.14);--brillo:rgba(225,235,255,.28);--sombra:0 16px 36px -14px rgba(0,0,0,.7)}
+body.bento .fondo-bento{display:block;position:fixed;top:0;left:0;right:0;bottom:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(50% 26% at 92% 4%,rgba(143,179,255,.30),transparent 72%),
+  radial-gradient(56% 30% at 0% 40%,rgba(150,110,255,.20),transparent 72%),
+  radial-gradient(52% 28% at 100% 74%,rgba(255,77,77,.14),transparent 72%),
+  radial-gradient(64% 32% at 10% 100%,rgba(143,179,255,.16),transparent 72%),var(--bg)}
+html:has(body.bento){background:var(--bg)}
+body.bento{background:transparent}
+body.bento::before{background:color-mix(in srgb,var(--bg) 60%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+/* la barra en vivo: tarjeta de vidrio que flota, con «Sigue» resaltado */
+body.bento .live{top:calc(env(safe-area-inset-top,0px) + 8px);margin-top:8px;padding:10px;border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:22px;
+  background:color-mix(in srgb,var(--bg) 58%,transparent);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:var(--sombra)}
+body.bento .prev{border-radius:14px;border-color:var(--borde)}
+body.bento .ctl{gap:6px}
+body.bento .ctl button{background:var(--vidrio2);border-color:var(--borde);border-top-color:var(--brillo);border-radius:14px}
+body.bento .ctl #bNext{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent)}
+body.bento .ctl button.on{background:var(--live-soft);border-color:var(--live);color:var(--live)}
+/* lo demás: tarjetas de vidrio (sin desenfoque en las listas largas, para que corra liviano) */
+body.bento .field,body.bento .sw,body.bento .row-item,body.bento .estrofa,body.bento .dp-item,body.bento .v,body.bento .det,body.bento .link,body.bento .dp-ayuda,body.bento .dp-ed,body.bento .pal{background:var(--vidrio2);border-color:var(--borde);border-top-color:var(--brillo)}
+body.bento .field,body.bento .sw,body.bento .row-item,body.bento .estrofa,body.bento .dp-item{border-radius:18px}
+body.bento .v{border-radius:14px}
+body.bento .v.on,body.bento .estrofa.on,body.bento .dp-item.on{border-color:var(--live);background:var(--live-soft)}
+body.bento .pal.on{border-color:var(--accent);background:var(--accent-soft)}
+body.bento .grid-libros button,body.bento .grid-caps button{background:var(--vidrio2);border-color:var(--borde);border-top-color:var(--brillo);border-radius:14px}
+body.bento .grid-libros.nt button{border-color:rgba(143,179,255,.32)}
+body.bento .chips button,body.bento .iconbtn,body.bento .input,body.bento .field select,body.bento .form input,body.bento .form textarea,body.bento .form select,body.bento .dp-ed textarea{background:var(--vidrio2);border-color:var(--borde)}
+body.bento .chips button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+body.bento .btn.ghost{border-color:var(--borde)}
+body.bento .empty,body.bento .dp-escoger{background:var(--vidrio2);border-color:var(--borde);border-radius:18px}
+body.bento .sheet{background:linear-gradient(180deg,rgba(220,230,255,.07),transparent 140px),color-mix(in srgb,var(--surface) 82%,transparent);border:1px solid var(--borde);border-bottom:0;border-top-color:var(--brillo);border-radius:26px 26px 0 0;
+  -webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%)}
+/* la barra de abajo: una pastilla de vidrio que flota */
+body.bento .tabs{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:5px 6px;border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:24px;
+  background:color-mix(in srgb,var(--surface) 55%,transparent);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:var(--sombra)}
+body.bento .tabs button{border-radius:18px}
 </style>
 <style id="escena-css"></style>
 </head>
 <body>
+<script>/* el estilo guardado de esta app, antes de pintar nada (Bento de vidrio es el de entrada) */
+try{if(localStorage.getItem("proyector_estilo_app")!=="clasico")document.body.classList.add("bento")}catch(e){document.body.classList.add("bento")}</script>
+<div class="fondo-bento" aria-hidden="true"></div>
 <div id="app"><div class="hero"><h1>Proyector<span>.</span></h1><p class="muted">Cargando…</p></div></div>
 <div class="tabs" id="tabs" hidden><nav></nav></div>
 <div id="sheet"></div>
