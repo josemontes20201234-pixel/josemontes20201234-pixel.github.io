@@ -183,6 +183,20 @@ public class LogicaPrueba {
         igual(null, Logica.despuesDeZeus("jesús ven acá"), "Jesús no es Zeus");
         igual(null, Logica.despuesDeZeus(null), "nada dicho");
 
+        // Manos libres: si Zeus quedó preguntando «¿Lo anoto?», oye el sí o el no una sola vez; si no, vuelve a esperar «Zeus»
+        igual(true, Logica.escucharRespuesta("c1", null), "algo pendiente sin preguntar: oye la respuesta");
+        igual(false, Logica.escucharRespuesta("c1", "c1"), "ya la oyó una vez: vuelve a esperar «Zeus»");
+        igual(true, Logica.escucharRespuesta("c2", "c1"), "otra cosa pendiente: la oye otra vez");
+        igual(false, Logica.escucharRespuesta(null, "c1"), "nada pendiente: vuelve a esperar «Zeus»");
+        igual(false, Logica.escucharRespuesta(null, null), "nada de nada: vuelve a esperar «Zeus»");
+        // y qué hace el micrófono de manos libres en cada momento
+        igual(Logica.MANOS_PAUSA, Logica.queHaceManos(true, false, null, null), "con la app escondida, el micrófono descansa");
+        igual(Logica.MANOS_PAUSA, Logica.queHaceManos(true, false, "c1", null), "con la app escondida, ni la respuesta");
+        igual(Logica.MANOS_PAUSA, Logica.queHaceManos(false, true, null, null), "mientras Zeus escucha, piensa o habla, no se oye a sí mismo");
+        igual(Logica.MANOS_RESPUESTA, Logica.queHaceManos(true, true, "c1", null), "terminó de preguntar: oye el sí o el no");
+        igual(Logica.MANOS_ZEUS, Logica.queHaceManos(true, true, "c1", "c1"), "ya oyó la respuesta: espera «Zeus»");
+        igual(Logica.MANOS_ZEUS, Logica.queHaceManos(true, true, null, null), "en reposo y a la vista: espera «Zeus»");
+
         // Estilos de Zeus: se escogen fácil y un nombre raro cae en el HUD holográfico
         igual("hud", Estilo.porId(null).id, "sin nada guardado, HUD holográfico");
         igual("hud", Estilo.porId("raro").id, "un nombre raro vuelve al HUD");

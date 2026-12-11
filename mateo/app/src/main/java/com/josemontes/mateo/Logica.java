@@ -289,6 +289,19 @@ final class Logica {
      * Manos libres: si en lo dicho aparece «Zeus» (o «Seus», como a veces lo escribe el dictado), devuelve lo que se dijo
      * después (la orden), "" si solo se dijo el nombre, o null si no se dijo.
      */
+    static final int MANOS_PAUSA = 0, MANOS_RESPUESTA = 1, MANOS_ZEUS = 2;
+
+    /** Qué hace el micrófono de manos libres: descansa (Zeus ocupado o la app escondida), oye la respuesta a lo pendiente o espera «Zeus». */
+    static int queHaceManos(boolean reposo, boolean enPantalla, String pendiente, String yaOida) {
+        if (!reposo || !enPantalla) return MANOS_PAUSA;
+        return escucharRespuesta(pendiente, yaOida) ? MANOS_RESPUESTA : MANOS_ZEUS;
+    }
+
+    /** Manos libres, con Zeus en reposo: ¿oye ya el sí o el no de lo pendiente (sin decir «Zeus»)? Una sola vez por cada cosa pendiente. */
+    static boolean escucharRespuesta(String pendiente, String yaOida) {
+        return pendiente != null && !pendiente.equals(yaOida);
+    }
+
     static String despuesDeZeus(String t) {
         if (t == null) return null;
         String[] p = t.trim().split("\\s+");

@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     private Voz voz;
     private SpeechRecognizer oido;
     private String pendienteId, pendienteTipo, respuestaPedida;
+    private boolean enPantalla; // Zeus a la vista: solo así escucha manos libres
     private ManosLibres manos;
     private ImageView manosBoton;
     private Button siBoton;
@@ -125,7 +126,7 @@ public class MainActivity extends Activity {
         voz = new Voz(this);
         manos = new ManosLibres(this, new ManosLibres.Oyente() {
             @Override public void dijeronZeus(String orden) {
-                if (orden.isEmpty()) { pitar(); raiz.postDelayed(MainActivity.this::escuchar, 450); } // solo «Zeus»: te escucha la orden
+                if (orden.isEmpty()) { pitar(); raiz.postDelayed(() -> { if (enPantalla) escuchar(); }, 450); } // solo «Zeus»: te escucha la orden
                 else oir(orden);
             }
 
@@ -476,6 +477,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        enPantalla = true;
         saludo.setText(Logica.saludo(System.currentTimeMillis()) + ", Jose");
         if (nucleo.estado() == Nucleo.ESCUCHANDO) estadoNucleo(Nucleo.REPOSO);
         nucleo.seguir();
@@ -494,6 +496,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        enPantalla = false; // con la app escondida el micrófono descansa, aunque Zeus termine de hablar después
+        if (raiz != null) raiz.removeCallbacks(oirRespuesta);
         if (oido != null && nucleo.estado() == Nucleo.ESCUCHANDO) { oido.cancel(); estadoNucleo(Nucleo.REPOSO); }
         nucleo.pausar();
         for (FondoVivo f : vivos) f.pausar();
@@ -642,14 +646,18 @@ public class MainActivity extends Activity {
         if (!libres || raiz == null) return;
         // mientras Zeus escucha, piensa o habla, no se oye a sí mismo; si quedó preguntando «¿Lo anoto?», escucha el sí o el no una vez
         raiz.removeCallbacks(oirRespuesta);
-        if (e != Nucleo.REPOSO) manos.pausar();
-        else if (pendienteId != null && !pendienteId.equals(respuestaPedida)) raiz.postDelayed(oirRespuesta, 900);
+        int q = Logica.queHaceManos(e == Nucleo.REPOSO, enPantalla, pendienteId, respuestaPedida);
+        if (q == Logica.MANOS_PAUSA) manos.pausar();
+        else if (q == Logica.MANOS_RESPUESTA) raiz.postDelayed(oirRespuesta, 900);
         else manos.seguir();
     }
 
     /** Manos libres con algo pendiente: cuando Zeus termina de preguntar, escucha la respuesta sin que digás «Zeus». */
     private final Runnable oirRespuesta = () -> {
-        if (pendienteId == null || !manos.encendido() || nucleo.estado() != Nucleo.REPOSO || pendienteId.equals(respuestaPedida)) return;
+        if (!manos.encendido()) return;
+        int q = Logica.queHaceManos(nucleo.estado() == Nucleo.REPOSO, enPantalla, pendienteId, respuestaPedida);
+        if (q == Logica.MANOS_PAUSA) { manos.pausar(); return; }
+        if (q == Logica.MANOS_ZEUS) { manos.seguir(); return; } // ya no hay qué preguntar: nunca se queda sordo
         respuestaPedida = pendienteId;
         escuchar();
     };
