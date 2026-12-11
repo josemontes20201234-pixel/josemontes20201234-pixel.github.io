@@ -20,6 +20,73 @@ final class Logica {
         return null;
     }
 
+    // ---------- WhatsApp Business (los mensajes salen de las notificaciones del teléfono)
+
+    /** El número de un chat de WhatsApp a partir de su clave («50370000001@s.whatsapp.net»); null si es un grupo o no se sabe. */
+    static String waNumeroDeChat(String clave) {
+        if (clave == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{8,15})@s\\.whatsapp\\.net$").matcher(clave.trim());
+        return m.matches() ? m.group(1) : null;
+    }
+
+    /** Respaldo cuando ya no hay respuesta rápida: el chat abierto en WhatsApp con el mensaje escrito. */
+    static String waLinkChat(String clave, String texto) {
+        String n = waNumeroDeChat(clave);
+        if (n == null) return null;
+        try { return "https://wa.me/" + n + "?text=" + URLEncoder.encode(texto == null ? "" : texto, "UTF-8").replace("+", "%20"); }
+        catch (java.io.UnsupportedEncodingException e) { return "https://wa.me/" + n; }
+    }
+
+    /** Sin emojis (no se leen bien en voz alta) y sin espacios de más. */
+    static String sinEmojis(String t) {
+        if (t == null) return "";
+        return t.replaceAll("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{1F1E6}-\\x{1F1FF}\\x{FE0E}\\x{FE0F}\\x{200D}\\x{20E3}]", "")
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    /** Lo que Zeus dice cuando llega un WhatsApp: «WhatsApp de Carlos: …» o, en un grupo, «WhatsApp en Familia, de Ana: …». */
+    static String waVoz(String chat, String de, String texto, boolean grupo) {
+        String c = sinEmojis(chat), d = sinEmojis(de), t = sinEmojis(texto);
+        if (t.length() > 200) {
+            int corte = t.lastIndexOf(' ', 200);
+            t = t.substring(0, corte > 120 ? corte : 200).trim() + "…";
+        }
+        String quien = grupo && !d.isEmpty() && !d.equals(c) ? "en " + c + ", de " + d : "de " + (c.isEmpty() ? d : c);
+        return "WhatsApp " + quien + ": " + t;
+    }
+
+    /** Varios WhatsApp juntos: los tres primeros se leen y los demás se cuentan. */
+    static String waAnuncio(java.util.List<String> frases) {
+        if (frases == null || frases.isEmpty()) return "";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(3, frases.size()); i++) {
+            String f = frases.get(i).trim();
+            if (b.length() > 0) b.append(' ');
+            b.append(f);
+            if (!f.matches(".*[.!?…]$")) b.append('.');
+        }
+        int resto = frases.size() - 3;
+        if (resto > 0) b.append(" Y tenés ").append(resto).append(resto == 1 ? " mensaje más." : " mensajes más.");
+        return b.toString();
+    }
+
+    /** Ajustes › Correos: los pasos si falta la llave, o qué correo quedó en cada cuenta (null = sin conectar, "" = conectado sin saber cuál). */
+    static String textoCorreos(boolean llave, String meraki, String personal) {
+        String solo = "Zeus solo puede leerlos: no manda ni borra nada.";
+        if (!llave) return "Para que Zeus lea tus correos: 1) en Composio creá un proyecto «Zeus» y sacá una llave (Settings › API Keys); 2) pegala aquí; 3) conectá cada correo y tocá «Permitir».\n" + solo;
+        return "Llave de Composio guardada ✓\nMeraki: " + cuentaTxt(meraki) + "\nPersonal: " + cuentaTxt(personal) + "\n" + solo;
+    }
+
+    private static String cuentaTxt(String email) {
+        if (email == null) return "sin conectar";
+        return email.isEmpty() ? "conectado ✓" : email + " ✓";
+    }
+
+    /** Marca de un mensaje para no guardarlo ni leerlo dos veces (WhatsApp vuelve a mandar la conversación completa). */
+    static String waId(String clave, long t, String texto) {
+        return clave + "|" + t + "|" + Integer.toHexString((texto == null ? "" : texto).hashCode());
+    }
+
     /** Enlace de WhatsApp con el mensaje ya escrito; Jose solo toca enviar. */
     static String waLink(String tel, String texto) {
         String n = waNumero(tel);
@@ -161,7 +228,7 @@ final class Logica {
     /** ¿Jose confirmó por voz? («sí», «dale», «anótalo», «claro», «va»…) */
     static boolean esSi(String t) {
         String s = limpio(t);
-        return s.matches("(si|dale|claro|va|simon|ok|okay|de una|correcto|anotalo|anotala|hacelo|apartala|apartalo|agendala|agendalo|ponela|ponelo)( .*)?") && !esNo(t);
+        return s.matches("(si|dale|claro|va|simon|ok|okay|de una|correcto|anotalo|anotala|hacelo|apartala|apartalo|agendala|agendalo|ponela|ponelo|mandalo|mandala|mandaselo|envialo|enviala)( .*)?") && !esNo(t);
     }
 
     /** ¿Jose dijo que no? («no», «mejor no», «cancelalo»…). «noventa» no cuenta. */

@@ -9,6 +9,7 @@ import android.app.NotificationManager;
 import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.media.AudioManager;
@@ -90,6 +91,10 @@ public class MainActivity extends Activity {
     private Voz voz;
     private SpeechRecognizer oido;
     private String pendienteId, pendienteTipo, respuestaPedida;
+    private JSONObject pendienteWa; // la respuesta de WhatsApp que espera el «sí» (se manda desde este teléfono)
+    private final List<String> porLeer = new ArrayList<>(); // WhatsApp que llegaron mientras Zeus escuchaba, pensaba o hablaba
+    private TextView correoTxt, waTxt;
+    private Button llaveBoton, correoMerakiBoton, correoPersonalBoton, waLeerBoton;
     private boolean enPantalla; // Zeus a la vista: solo así escucha manos libres
     private ManosLibres manos;
     private ImageView manosBoton;
@@ -346,20 +351,47 @@ public class MainActivity extends Activity {
         Button cambiarMetaB = boton("Cambiar la meta del mes", false);
         cambiarMetaB.setOnClickListener(v -> cambiarMeta());
         col.addView(cambiarMetaB, margen(10));
-        TextView estilos = texto("ESTILO DE ZEUS", 11, TENUE);
-        estilos.setTypeface(techoSemi);
-        estilos.setLetterSpacing(0.16f);
-        col.addView(estilos, margen(22));
+
+        // los correos de Gmail (con Composio, solo leer): la llave se pega aquí y nunca se guarda en el teléfono
+        col.addView(subtitulo("CORREOS"), margen(22));
+        correoTxt = texto("", 15, TEXTO);
+        col.addView(correoTxt, margen(8));
+        llaveBoton = boton("Pegar la llave de Composio", true);
+        llaveBoton.setOnClickListener(v -> pegarLlave());
+        col.addView(llaveBoton, margen(10));
+        correoMerakiBoton = boton("Conectar el correo de Meraki", false);
+        correoMerakiBoton.setOnClickListener(v -> tocarCorreo("meraki"));
+        col.addView(correoMerakiBoton, margen(10));
+        correoPersonalBoton = boton("Conectar tu correo personal", false);
+        correoPersonalBoton.setOnClickListener(v -> tocarCorreo("personal"));
+        col.addView(correoPersonalBoton, margen(10));
+        Button revisarCorreo = boton("Revisar", false);
+        revisarCorreo.setOnClickListener(v -> refrescarCorreo());
+        col.addView(revisarCorreo, margen(10));
+
+        // WhatsApp Business, por el acceso a las notificaciones
+        col.addView(subtitulo("WHATSAPP"), margen(22));
+        waTxt = texto("", 15, TEXTO);
+        col.addView(waTxt, margen(8));
+        Button accesoWa = boton("Dar acceso a las notificaciones", false);
+        accesoWa.setOnClickListener(v -> darAccesoWhatsApp());
+        col.addView(accesoWa, margen(10));
+        waLeerBoton = boton("", false);
+        waLeerBoton.setOnClickListener(v -> {
+            SharedPreferences pr = Red.prefs(this);
+            pr.edit().putBoolean("wa_leer", !pr.getBoolean("wa_leer", true)).apply();
+            pintarWhatsApp();
+        });
+        col.addView(waLeerBoton, margen(10));
+
+        col.addView(subtitulo("ESTILO DE ZEUS"), margen(22));
         for (int i = 0; i < Estilo.TODOS.length; i += 2) {
             LinearLayout fe = filaDeCajitas();
             fe.addView(tarjetaEstilo(Estilo.TODOS[i], false), peso(1f, true));
             if (i + 1 < Estilo.TODOS.length) fe.addView(tarjetaEstilo(Estilo.TODOS[i + 1], false), peso(1f, false));
             col.addView(fe, margen(8));
         }
-        TextView colores = texto("COLORES DE ZEUS", 11, TENUE);
-        colores.setTypeface(techoSemi);
-        colores.setLetterSpacing(0.16f);
-        col.addView(colores, margen(22));
+        col.addView(subtitulo("COLORES DE ZEUS"), margen(22));
         for (int i = 0; i < Paleta.TODAS.length; i += 2) {
             LinearLayout fp = filaDeCajitas();
             fp.addView(colorBoton(Paleta.TODAS[i]), peso(1f, true));
@@ -377,7 +409,7 @@ public class MainActivity extends Activity {
         Button apagar = boton("Apagar la burbuja", false);
         apagar.setOnClickListener(v -> { stopService(new Intent(this, Ojo.class)); pintar(); });
         col.addView(apagar, margen(10));
-        TextView nota = texto("Zeus nunca le manda mensajes a nadie: los deja listos en WhatsApp y vos tocás enviar. Para anotar en la Caja siempre te pregunta primero. Tiene un tope de $3 al mes y te avisa cuando va usando cada cuarto.", 13, TENUE);
+        TextView nota = texto("Zeus no le manda mensajes a nadie por su cuenta: una respuesta de WhatsApp sale solo cuando le decís que sí, y lo demás lo deja listo para que vos toqués enviar. Tus correos solo los puede leer. Para anotar en la Caja siempre te pregunta primero. Tiene un tope de $3 al mes y te avisa cuando va usando cada cuarto.", 13, TENUE);
         nota.setPadding(0, dp(24), 0, 0);
         col.addView(nota);
 
@@ -478,6 +510,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         enPantalla = true;
+        Notis.oyente = this::llegaronWhatsApp;
+        pintarWhatsApp();
+        pintarCorreo();
+        if (System.currentTimeMillis() - Red.prefs(this).getLong("correo_conectando", 0) < 15 * 60000L) refrescarCorreo(); // volvió de conectar un correo
         saludo.setText(Logica.saludo(System.currentTimeMillis()) + ", Jose");
         if (nucleo.estado() == Nucleo.ESCUCHANDO) estadoNucleo(Nucleo.REPOSO);
         nucleo.seguir();
@@ -497,6 +533,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         enPantalla = false; // con la app escondida el micrófono descansa, aunque Zeus termine de hablar después
+        Notis.oyente = null; // y los WhatsApp no se leen en voz alta
+        porLeer.clear();
         if (raiz != null) raiz.removeCallbacks(oirRespuesta);
         if (oido != null && nucleo.estado() == Nucleo.ESCUCHANDO) { oido.cancel(); estadoNucleo(Nucleo.REPOSO); }
         nucleo.pausar();
@@ -643,6 +681,7 @@ public class MainActivity extends Activity {
         nucleo.estado(e);
         boolean libres = manos != null && manos.encendido();
         nucleoTxt.setText(e == Nucleo.ESCUCHANDO ? "ESCUCHANDO…" : e == Nucleo.PENSANDO ? "PENSANDO…" : e == Nucleo.HABLANDO ? "HABLANDO…" : libres ? "DECÍ «ZEUS»" : "SISTEMA LISTO");
+        if (e == Nucleo.REPOSO && !porLeer.isEmpty() && raiz != null) { raiz.removeCallbacks(leerWhatsAppLuego); raiz.postDelayed(leerWhatsAppLuego, 500); }
         if (!libres || raiz == null) return;
         // mientras Zeus escucha, piensa o habla, no se oye a sí mismo; si quedó preguntando «¿Lo anoto?», escucha el sí o el no una vez
         raiz.removeCallbacks(oirRespuesta);
@@ -801,8 +840,9 @@ public class MainActivity extends Activity {
         JSONArray copia;
         try { copia = new JSONArray(historial.toString()); } catch (Exception e) { copia = new JSONArray(); }
         JSONArray h = copia;
+        JSONObject wa = WhatsApp.paraZeus(this, System.currentTimeMillis());
         new Thread(() -> {
-            JSONObject r = Zeus.chat(this, texto, h, meta());
+            JSONObject r = Zeus.chat(this, texto, h, meta(), wa);
             runOnUiThread(() -> {
                 estadoNucleo(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
@@ -812,7 +852,10 @@ public class MainActivity extends Activity {
                 recordar("jose", texto);
                 recordar("zeus", t);
                 JSONObject p = r.optJSONObject("pendiente");
-                if (p != null) mostrarPendiente(p.optString("id"), p.optString("resumen"), p.optString("tipo", "caja"));
+                if (p != null) {
+                    mostrarPendiente(p.optString("id"), p.optString("resumen"), p.optString("tipo", "caja"));
+                    if ("whatsapp".equals(pendienteTipo)) pendienteWa = p;
+                }
                 else ocultarPendiente();
                 // recordatorios por voz: Zeus devuelve el texto y la hora; suenan en este teléfono
                 JSONArray rs = r.optJSONArray("recordatorios");
@@ -845,20 +888,23 @@ public class MainActivity extends Activity {
     private void mostrarPendiente(String id, String resumenTxt, String tipo) {
         pendienteId = id;
         pendienteTipo = tipo;
-        boolean cita = "cita".equals(tipo);
-        pendienteTxt.setText(resumenTxt + (cita ? "\n¿La aparto?" : "\n¿Lo anoto?"));
-        siBoton.setText(cita ? "Sí, apartala" : "Sí, anotalo");
+        boolean cita = "cita".equals(tipo), wa = "whatsapp".equals(tipo);
+        pendienteWa = null;
+        pendienteTxt.setText(resumenTxt + (cita ? "\n¿La aparto?" : wa ? "\n¿Lo mando?" : "\n¿Lo anoto?"));
+        siBoton.setText(cita ? "Sí, apartala" : wa ? "Sí, mandalo" : "Sí, anotalo");
         pendienteCaja.setVisibility(View.VISIBLE);
     }
 
     private void ocultarPendiente() {
         pendienteId = null;
+        pendienteWa = null;
         pendienteCaja.setVisibility(View.GONE);
     }
 
     private void confirmar(boolean si) {
         String id = pendienteId;
         if (id == null) return;
+        if ("whatsapp".equals(pendienteTipo)) { mandarWhatsApp(si); return; }
         boolean cita = "cita".equals(pendienteTipo);
         ocultarPendiente();
         respuesta.setText(si ? (cita ? "Apartando…" : "Anotando…") : (cita ? "Listo, no la aparto." : "Listo, no lo anoto."));
@@ -1596,6 +1642,165 @@ public class MainActivity extends Activity {
     private void unaLinea(TextView v, int min, int max) {
         v.setMaxLines(1);
         v.setAutoSizeTextTypeUniformWithConfiguration(min, max, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+    }
+
+    /** Subtítulo de Ajustes (ESTILO DE ZEUS, CORREOS…): letra del techo, espaciada. */
+    private TextView subtitulo(String t) {
+        TextView v = texto(t, 11, TENUE);
+        v.setTypeface(techoSemi);
+        v.setLetterSpacing(0.16f);
+        return v;
+    }
+
+    // ---------- WhatsApp Business: leer en voz alta lo que llega y mandar la respuesta solo con el «sí»
+
+    /** Llegaron WhatsApp nuevos (Notis): con Zeus a la vista se leen en voz alta; si Zeus está ocupado, cuando termina. */
+    private void llegaronWhatsApp(List<JSONObject> nuevos) {
+        if (!enPantalla || !Red.prefs(this).getBoolean("wa_leer", true)) return;
+        for (JSONObject m : nuevos) porLeer.add(Logica.waVoz(m.optString("chat"), m.optString("de"), m.optString("texto"), m.optBoolean("grupo")));
+        if (nucleo.estado() == Nucleo.REPOSO) leerWhatsApp();
+    }
+
+    private final Runnable leerWhatsAppLuego = this::leerWhatsApp;
+
+    private void leerWhatsApp() {
+        if (porLeer.isEmpty() || !enPantalla || nucleo.estado() != Nucleo.REPOSO) return;
+        String t = Logica.waAnuncio(porLeer);
+        porLeer.clear();
+        pregunta.setVisibility(View.GONE);
+        respuesta.setTextColor(TEXTO);
+        respuesta.setText(t);
+        voz.decir(t);
+    }
+
+    /** La respuesta de WhatsApp se manda desde este teléfono, por la respuesta rápida de la notificación, solo con el «sí». */
+    private void mandarWhatsApp(boolean si) {
+        JSONObject w = pendienteWa;
+        ocultarPendiente();
+        String t;
+        if (!si || w == null) t = "Listo, no lo mando.";
+        else {
+            String clave = w.optString("clave"), chat = w.optString("chat"), tx = w.optString("texto");
+            String r = WhatsApp.contestar(this, clave, tx);
+            t = r == null ? "Listo, se lo mandé a " + chat + "." : WhatsApp.SIN_NOTIFICACION.equals(r) ? WhatsApp.abrirParaMandar(this, clave, chat, tx) : r;
+        }
+        respuesta.setTextColor(TEXTO);
+        respuesta.setText(t);
+        voz.decir(t);
+        recordar("zeus", t);
+    }
+
+    private void pintarWhatsApp() {
+        if (waTxt == null) return;
+        boolean acceso = WhatsApp.tieneAcceso(this);
+        waTxt.setText(acceso
+                ? "Zeus ve los mensajes nuevos de WhatsApp Business ✓ (las demás apps ni las mira).\nPreguntale «¿quién me escribió?» o decile «contestale a Carlos que…»: lo manda solo cuando le decís que sí."
+                : "Zeus todavía no ve tus WhatsApp. Tocá «Dar acceso a las notificaciones» y activá Zeus (solo va a mirar WhatsApp Business).\nSi el teléfono dice «ajuste restringido»: Ajustes › Aplicaciones › Zeus › ⋮ › Permitir ajustes restringidos, y probá otra vez.");
+        waLeerBoton.setText("Leer en voz alta los que llegan: " + (Red.prefs(this).getBoolean("wa_leer", true) ? "SÍ" : "NO"));
+    }
+
+    private void darAccesoWhatsApp() {
+        try { startActivity(WhatsApp.ajustesDeAcceso(this, true)); }
+        catch (ActivityNotFoundException e) {
+            try { startActivity(WhatsApp.ajustesDeAcceso(this, false)); }
+            catch (ActivityNotFoundException x) { waTxt.setText("No pude abrir los ajustes. Buscá «Acceso a notificaciones» en los Ajustes del teléfono y activá Zeus."); }
+        }
+    }
+
+    // ---------- los correos: todo pasa por el servidor de Zeus; la llave de Composio nunca se guarda en el teléfono
+
+    private JSONObject estadoCorreo() {
+        try { return new JSONObject(Red.prefs(this).getString("correo_estado", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    private void pintarCorreo() {
+        if (correoTxt == null) return;
+        JSONObject e = estadoCorreo(), cs = e.optJSONObject("cuentas");
+        boolean llave = e.optBoolean("llave");
+        JSONObject m = cs == null ? null : cs.optJSONObject("meraki"), p = cs == null ? null : cs.optJSONObject("personal");
+        correoTxt.setText(Logica.textoCorreos(llave, m == null ? null : m.optString("email", ""), p == null ? null : p.optString("email", "")));
+        llaveBoton.setText(llave ? "Cambiar la llave de Composio" : "Pegar la llave de Composio");
+        correoMerakiBoton.setText(m != null ? "Quitar el correo de Meraki" : "Conectar el correo de Meraki");
+        correoPersonalBoton.setText(p != null ? "Quitar tu correo personal" : "Conectar tu correo personal");
+        for (Button b : new Button[]{correoMerakiBoton, correoPersonalBoton}) { b.setEnabled(llave); b.setAlpha(llave ? 1f : 0.45f); }
+    }
+
+    private void refrescarCorreo() {
+        if (correoTxt == null) return;
+        correoTxt.setText("Revisando tus correos…");
+        new Thread(() -> {
+            JSONObject r = Zeus.correo(this, "estado", null);
+            runOnUiThread(() -> {
+                if (r.has("llave")) Red.prefs(this).edit().putString("correo_estado", r.toString()).apply();
+                pintarCorreo();
+                if (!r.has("llave")) correoTxt.setText(r.optString("error", "No pude revisar los correos.") + "\n" + correoTxt.getText());
+            });
+        }).start();
+    }
+
+    private void pegarLlave() {
+        EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setSingleLine(true);
+        e.setHint("ak_…");
+        FrameLayout caja = new FrameLayout(this);
+        caja.setPadding(dp(22), dp(8), dp(22), 0);
+        caja.addView(e);
+        new AlertDialog.Builder(this)
+                .setTitle("Llave de Composio")
+                .setMessage("Pegá la llave (API key) de tu proyecto «Zeus» en Composio. Se guarda en el servidor de Zeus y no se vuelve a mostrar.")
+                .setView(caja)
+                .setPositiveButton("Guardar", (dl, w) -> {
+                    String k = e.getText().toString().trim();
+                    e.setText("");
+                    if (k.isEmpty()) return;
+                    correoTxt.setText("Revisando la llave…");
+                    new Thread(() -> {
+                        JSONObject b = new JSONObject();
+                        try { b.put("llave", k); } catch (Exception ignored) {}
+                        JSONObject r = Zeus.correo(this, "llave", b);
+                        runOnUiThread(() -> {
+                            if (r.optBoolean("ok")) refrescarCorreo();
+                            else correoTxt.setText(r.optString("error", "No pude guardar la llave."));
+                        });
+                    }).start();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Conecta la cuenta, o la quita si ya está conectada (preguntando antes). */
+    private void tocarCorreo(String cuenta) {
+        JSONObject cs = estadoCorreo().optJSONObject("cuentas");
+        boolean meraki = "meraki".equals(cuenta);
+        if (cs != null && cs.optJSONObject(cuenta) != null) {
+            new AlertDialog.Builder(this)
+                    .setTitle(meraki ? "Quitar el correo de Meraki" : "Quitar tu correo personal")
+                    .setMessage("Zeus ya no lo va a poder leer. Lo podés volver a conectar cuando querás.")
+                    .setPositiveButton("Quitar", (dl, w) -> correoAccion("quitar", cuenta))
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+        } else correoAccion("conectar", cuenta);
+    }
+
+    private void correoAccion(String que, String cuenta) {
+        boolean meraki = "meraki".equals(cuenta);
+        correoTxt.setText("conectar".equals(que) ? "Armando el enlace…" : "Quitando…");
+        new Thread(() -> {
+            JSONObject b = new JSONObject();
+            try { b.put("cuenta", cuenta); } catch (Exception ignored) {}
+            JSONObject r = Zeus.correo(this, que, b);
+            runOnUiThread(() -> {
+                String url = r.optString("url", "");
+                if (!url.isEmpty()) {
+                    Red.prefs(this).edit().putLong("correo_conectando", System.currentTimeMillis()).apply();
+                    correoTxt.setText("Iniciá sesión con " + (meraki ? "el correo de Meraki" : "tu correo personal") + " y tocá «Permitir». Después volvé a Zeus.");
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+                    catch (ActivityNotFoundException x) { correoTxt.setText("No encontré un navegador para abrir el enlace."); }
+                } else if (r.optBoolean("ok") || r.has("ya")) refrescarCorreo();
+                else correoTxt.setText(r.optString("error", "No se pudo. Probá otra vez."));
+            });
+        }).start();
     }
 
     private TextView texto(String t, int sp, int color) {

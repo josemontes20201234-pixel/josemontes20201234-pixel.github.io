@@ -197,6 +197,39 @@ public class LogicaPrueba {
         igual(Logica.MANOS_ZEUS, Logica.queHaceManos(true, true, "c1", "c1"), "ya oyó la respuesta: espera «Zeus»");
         igual(Logica.MANOS_ZEUS, Logica.queHaceManos(true, true, null, null), "en reposo y a la vista: espera «Zeus»");
 
+        // WhatsApp Business: confirmar por voz, leer en voz alta y el respaldo de wa.me (datos inventados)
+        igual(true, Logica.esSi("mandalo"), "«mandalo» confirma");
+        igual(true, Logica.esSi("sí, mándalo"), "«sí, mándalo» confirma");
+        igual(true, Logica.esSi("mándaselo"), "«mándaselo» confirma");
+        igual(true, Logica.esSi("envíalo"), "«envíalo» confirma");
+        igual(false, Logica.esSi("no lo mandes"), "«no lo mandes» no confirma");
+        igual("50370000001", Logica.waNumeroDeChat("50370000001@s.whatsapp.net"), "el número sale de la clave del chat");
+        igual(null, Logica.waNumeroDeChat("120363000000000000@g.us"), "un grupo no tiene número");
+        igual(null, Logica.waNumeroDeChat("chat:Carlos"), "sin clave de WhatsApp, sin número");
+        igual(null, Logica.waNumeroDeChat(null), "nada, nada");
+        igual("https://wa.me/50370000001?text=S%C3%AD%2C%20a%20las%203", Logica.waLinkChat("50370000001@s.whatsapp.net", "Sí, a las 3"), "enlace con el mensaje ya escrito");
+        igual(null, Logica.waLinkChat("120363000000000000@g.us", "Hola"), "a un grupo no se puede por enlace");
+        igual("Hola ¿todo bien?", Logica.sinEmojis("Hola 👋🏽 ¿todo bien? ✂️💈"), "los emojis no se leen en voz alta");
+        igual("WhatsApp de Carlos: ¿Hay espacio a las 3?", Logica.waVoz("Carlos", "Carlos", "¿Hay espacio a las 3? 💈", false), "un mensaje de un chat");
+        igual("WhatsApp en Familia, de Ana: Hola", Logica.waVoz("Familia", "Ana", "Hola 👋", true), "un mensaje de un grupo");
+        igual("WhatsApp de Carlos: Mensaje de voz (0:12)", Logica.waVoz("Carlos", "Carlos", "🎤 Mensaje de voz (0:12)", false), "un audio se anuncia");
+        String largo = Logica.waVoz("Carlos", "Carlos", "palabra ".repeat(80), false);
+        igual(true, largo.endsWith("…") && largo.length() <= 240, "un mensaje largo se corta");
+        java.util.List<String> frases = new java.util.ArrayList<>(java.util.Arrays.asList("WhatsApp de Ana: Hola", "WhatsApp de Beto: ¿Abren?", "WhatsApp de Carla: Gracias!"));
+        igual("WhatsApp de Ana: Hola. WhatsApp de Beto: ¿Abren? WhatsApp de Carla: Gracias!", Logica.waAnuncio(frases), "hasta tres se leen todos");
+        frases.add("WhatsApp de Dani: Hola"); frases.add("WhatsApp de Eva: Hola");
+        igual("WhatsApp de Ana: Hola. WhatsApp de Beto: ¿Abren? WhatsApp de Carla: Gracias! Y tenés 2 mensajes más.", Logica.waAnuncio(frases), "de cuatro en adelante, los demás se cuentan");
+        igual("", Logica.waAnuncio(new java.util.ArrayList<>()), "sin mensajes no dice nada");
+        igual(Logica.waId("c1", 123L, "hola"), Logica.waId("c1", 123L, "hola"), "el mismo mensaje tiene la misma marca");
+        igual(false, Logica.waId("c1", 123L, "hola").equals(Logica.waId("c1", 124L, "hola")), "otra hora, otro mensaje");
+
+        // Ajustes › Correos: qué ve Jose según lo que ya conectó (correos inventados)
+        igual(true, Logica.textoCorreos(false, null, null).contains("proyecto «Zeus»"), "sin llave: explica de dónde sacarla");
+        igual(true, Logica.textoCorreos(false, null, null).contains("solo puede leerlos"), "siempre dice que solo lee");
+        igual("Llave de Composio guardada ✓\nMeraki: meraki.prueba@gmail.com ✓\nPersonal: sin conectar\nZeus solo puede leerlos: no manda ni borra nada.",
+                Logica.textoCorreos(true, "meraki.prueba@gmail.com", null), "con llave y un correo");
+        igual(true, Logica.textoCorreos(true, "", "jose.prueba@gmail.com").contains("Meraki: conectado ✓"), "conectado aunque no se sepa el correo");
+
         // Estilos de Zeus: se escogen fácil y un nombre raro cae en el HUD holográfico
         igual("hud", Estilo.porId(null).id, "sin nada guardado, HUD holográfico");
         igual("hud", Estilo.porId("raro").id, "un nombre raro vuelve al HUD");

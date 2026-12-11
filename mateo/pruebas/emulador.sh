@@ -153,6 +153,19 @@ adb shell am start -W -n $P/.MainActivity --es accion escuchar
 sleep 6
 revisar "abrir desde el micrófono del widget"
 
+echo "=== CASO 7: acceso a notificaciones (WhatsApp): Zeus queda como lector y no se cae con notificaciones de otras apps ==="
+adb shell cmd notification allow_listener $P/$P.Notis
+sleep 4
+L=$(adb shell dumpsys notification | tr -d '\r' | grep -m3 "mateo.*Notis")
+if [ -n "$L" ]; then echo "Lector de notificaciones: $(echo "$L" | head -1 | sed 's/^ *//')"
+else echo "FALLA: Zeus no quedó como lector de notificaciones"; adb shell dumpsys notification | tr -d '\r' | grep -i -m8 "listener"; FALLO=1; fi
+adb logcat -c
+adb shell cmd notification post -t "Prueba" zeus_prueba "Hola desde la prueba (no es WhatsApp)"
+adb shell am start -W -n $P/.MainActivity
+sleep 6
+revisar "con acceso a notificaciones"
+adb shell cmd notification disallow_listener $P/$P.Notis
+
 echo "=== CASO 3: reinstalar encima (como la actualizacion) y abrir ==="
 adb logcat -c
 adb install -r "$APK"
