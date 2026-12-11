@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+def build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1") as Integer
+android {
+    namespace 'com.josemontes.piloto'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.josemontes.piloto'
+        minSdk 29 // el recibo se guarda en Descargas con MediaStore (Android 10 o más nuevo)
+        targetSdk 34
+        versionCode build
+        versionName "1.0." + build
+    }
+    signingConfigs {
+        release {
+            // La misma llave de Meraki Enfoque y Meraki CRM; su contraseña vive solo en el secreto ENFOQUE_KEY_PASSWORD de GitHub.
+            storeFile file('meraki-enfoque-2026.jks')
+            storePassword System.getenv('ENFOQUE_KEY_PASSWORD')
+            keyAlias 'meraki'
+            keyPassword System.getenv('ENFOQUE_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all { testLogging { showStandardStreams = true; events 'passed', 'failed' } }
+    }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
