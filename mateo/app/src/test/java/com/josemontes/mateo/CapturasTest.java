@@ -34,7 +34,9 @@ public class CapturasTest {
             + "\"bajo\":[{\"n\":\"Café\",\"stock\":2}],\"fiados\":12,\"hoy\":{\"vendido\":18.5,\"cobros\":4,\"gastado\":2.25},"
             + "\"mes\":{\"vendido\":420.5,\"gastado\":180},\"gastado\":0.09,\"limite\":3}";
 
-    private Activity abrir(String estilo, boolean elegido, String paleta) throws Exception {
+    private Activity abrir(String estilo, boolean elegido, String paleta) throws Exception { return abrir(estilo, elegido, paleta, false); }
+
+    private Activity abrir(String estilo, boolean elegido, String paleta, boolean animado) throws Exception {
         SharedPreferences.Editor e = RuntimeEnvironment.getApplication().getSharedPreferences("mateo", 0).edit().clear();
         e.putString("clave", "0123456789abcdef0123456789abcdef0123456789abcdef").putBoolean("vinculado", true)
                 .putBoolean("estilo_elegido", elegido).putBoolean("permisos_zeus", true)
@@ -42,9 +44,10 @@ public class CapturasTest {
         if (estilo != null) e.putString("estilo", estilo);
         if (paleta != null) e.putString("paleta", paleta);
         e.commit();
-        ValueAnimator.class.getMethod("setDurationScale", float.class).invoke(null, 0f); // sin animaciones: fondos quietos y sin entrada
+        // sin animaciones: fondos quietos y sin entrada (con «animado», como en el teléfono: entrada, encendido de cabina, fondos vivos)
+        ValueAnimator.class.getMethod("setDurationScale", float.class).invoke(null, animado ? 1f : 0f);
         Activity a = Robolectric.buildActivity(MainActivity.class).setup().get();
-        ShadowLooper.idleMainLooper();
+        ShadowLooper.idleMainLooper(animado ? 3000 : 0, java.util.concurrent.TimeUnit.MILLISECONDS);
         return a;
     }
 
@@ -88,5 +91,12 @@ public class CapturasTest {
         foto(abrir(null, false, null), "selector", 0);
         foto(abrir("cabina", true, "neon"), "cabina_neon", 0);
         foto(abrir("hud", true, "dorado"), "hud_dorado", 0);
+    }
+
+    /** Con animaciones: la entrada «INICIANDO ZEUS», el encendido de la cabina y los fondos vivos corren sin romper nada. */
+    @Test
+    public void conAnimaciones() throws Exception {
+        for (String e : new String[]{"hud", "cabina", "holo", "vidrio"}) foto(abrir(e, true, null, true), e + "_animado", 0);
+        foto(abrir("hud", false, null, true), "selector_animado", 0);
     }
 }
