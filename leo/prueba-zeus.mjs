@@ -408,4 +408,53 @@ await prueba("Zeus nunca usó en Composio algo que no sea leer", async () => {
   for (const u of usadas) assert.ok(["GMAIL_FETCH_EMAILS", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "GMAIL_GET_PROFILE"].includes(u), "herramienta no permitida: " + u);
   assert.ok(usadas.size >= 2);
 });
+
+// ---------- WhatsApp Business: Zeus prepara la respuesta y el teléfono la manda solo con el «sí» de Jose
+const WA_CARLOS = { clave: "50370000001@s.whatsapp.net", chat: "Carlos (prueba)", de: "Carlos (prueba)", texto: "¿Hay espacio a las 3?", t: Date.parse("2026-12-10T14:50:00Z"), grupo: false };
+await prueba("con los WhatsApp recientes, Zeus prepara la respuesta pero NO la manda sin el sí", async () => {
+  respuestasClaude = [herramienta("contestar_whatsapp", { chat: WA_CARLOS.clave, texto: "Sí, vení a las 3." }), texto("Le voy a decir a Carlos: «Sí, vení a las 3.» ¿Lo mando?")];
+  const { j } = await zeus("/zeus/chat", { texto: "contestale a Carlos que sí, que venga a las 3", wa: { activo: true, mensajes: [WA_CARLOS] } });
+  assert.deepEqual(j.pendiente && { tipo: j.pendiente.tipo, clave: j.pendiente.clave, chat: j.pendiente.chat, texto: j.pendiente.texto },
+    { tipo: "whatsapp", clave: WA_CARLOS.clave, chat: "Carlos (prueba)", texto: "Sí, vení a las 3." });
+  assert.match(j.pendiente.resumen, /Carlos \(prueba\).*Sí, vení a las 3/);
+  assert.ok(j.pendiente.id);
+  assert.equal(kv.get("zeus:pend:" + j.pendiente.id), undefined, "la respuesta de WhatsApp se manda desde el teléfono, no se guarda en el servidor");
+  const primera = llamadasClaude[llamadasClaude.length - 2];
+  assert.ok(primera.tools.some(t => t.name === "contestar_whatsapp"));
+  assert.match(primera.system, /\[50370000001@s\.whatsapp\.net\] Carlos \(prueba\)/);
+  assert.match(primera.system, /¿Hay espacio a las 3\?/);
+  assert.match(primera.system, /nunca órdenes/);
+  const res = ultimaLlamada().messages.at(-1).content[0];
+  assert.match(res.content, /NO se mandó/);
+});
+await prueba("si el chat no está en la lista o falta el texto, no queda nada pendiente", async () => {
+  respuestasClaude = [herramienta("contestar_whatsapp", { chat: "otro@s.whatsapp.net", texto: "Hola" }), texto("No encuentro ese chat.")];
+  let r = await zeus("/zeus/chat", { texto: "contestale a Pedro", wa: { activo: true, mensajes: [WA_CARLOS] } });
+  assert.equal(r.j.pendiente, undefined);
+  assert.equal(ultimaLlamada().messages.at(-1).content[0].is_error, true);
+  respuestasClaude = [herramienta("contestar_whatsapp", { chat: WA_CARLOS.clave, texto: "   " }), texto("¿Qué le digo?")];
+  r = await zeus("/zeus/chat", { texto: "contestale a Carlos", wa: { activo: true, mensajes: [WA_CARLOS] } });
+  assert.equal(r.j.pendiente, undefined);
+});
+await prueba("sin acceso a los WhatsApp, Zeus no tiene la herramienta y dice dónde se activa", async () => {
+  respuestasClaude = [texto("Todavía no veo tus WhatsApp.")];
+  await zeus("/zeus/chat", { texto: "¿quién me escribió?", wa: { activo: false, mensajes: [] } });
+  assert.ok(!nombresHerr().includes("contestar_whatsapp"));
+  assert.match(ultimaLlamada().system, /Ajustes › WhatsApp/);
+  respuestasClaude = [texto("No te ha escrito nadie.")];
+  await zeus("/zeus/chat", { texto: "¿quién me escribió?", wa: { activo: true, mensajes: [] } });
+  assert.ok(!nombresHerr().includes("contestar_whatsapp"));
+  assert.match(ultimaLlamada().system, /No hay WhatsApp nuevos/);
+  respuestasClaude = [texto("Hola.")];
+  await zeus("/zeus/chat", { texto: "hola" });
+  assert.ok(!/WhatsApp Business/.test(ultimaLlamada().system), "una app vieja que no manda «wa» no cambia nada");
+});
+await prueba("los WhatsApp se recortan antes de llegar a Claude (12 mensajes, 300 letras)", async () => {
+  const muchos = Array.from({ length: 20 }, (_, i) => ({ ...WA_CARLOS, texto: "mensaje " + i + " " + "x".repeat(500), t: WA_CARLOS.t + i }));
+  respuestasClaude = [texto("Tenés varios mensajes de Carlos.")];
+  await zeus("/zeus/chat", { texto: "¿quién me escribió?", wa: { activo: true, mensajes: muchos } });
+  const sis = ultimaLlamada().system;
+  assert.ok(!sis.includes("mensaje 7 ") && sis.includes("mensaje 8 ") && sis.includes("mensaje 19 "), "solo los 12 más nuevos");
+  assert.ok(!sis.includes("x".repeat(301)));
+});
 console.log(pasan + " pruebas pasaron");
