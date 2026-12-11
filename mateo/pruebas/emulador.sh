@@ -46,9 +46,10 @@ cat > /tmp/mateo.xml <<EOF
 <map>
     <string name="clave">0123456789abcdef0123456789abcdef0123456789abcdef</string>
     <boolean name="vinculado" value="true" />
+    <boolean name="estilo_elegido" value="true" />
     <int name="bx" value="900" />
     <int name="by" value="800" />
-    <string name="agenda">{&quot;citas&quot;:[{&quot;t&quot;:$T1,&quot;nombre&quot;:&quot;Ana Prueba&quot;,&quot;tel&quot;:&quot;7000-0000&quot;,&quot;servicio&quot;:&quot;Corte&quot;}],&quot;cumple&quot;:[{&quot;nombre&quot;:&quot;Beto Prueba&quot;,&quot;tel&quot;:&quot;&quot;}],&quot;toca&quot;:[{&quot;nombre&quot;:&quot;Carlos Prueba&quot;,&quot;tel&quot;:&quot;7000-0001&quot;,&quot;dias&quot;:29}],&quot;bajo&quot;:[{&quot;n&quot;:&quot;Cafe&quot;,&quot;stock&quot;:-10}],&quot;fiados&quot;:12,&quot;hoy&quot;:{&quot;vendido&quot;:18.5,&quot;cobros&quot;:4},&quot;gastado&quot;:0.09,&quot;limite&quot;:3}</string>
+    <string name="agenda">{&quot;citas&quot;:[{&quot;t&quot;:$T1,&quot;nombre&quot;:&quot;Ana Prueba&quot;,&quot;tel&quot;:&quot;7000-0000&quot;,&quot;servicio&quot;:&quot;Corte&quot;}],&quot;cumple&quot;:[{&quot;nombre&quot;:&quot;Beto Prueba&quot;,&quot;tel&quot;:&quot;&quot;}],&quot;toca&quot;:[{&quot;nombre&quot;:&quot;Carlos Prueba&quot;,&quot;tel&quot;:&quot;7000-0001&quot;,&quot;dias&quot;:29}],&quot;bajo&quot;:[{&quot;n&quot;:&quot;Cafe&quot;,&quot;stock&quot;:-10}],&quot;fiados&quot;:12,&quot;hoy&quot;:{&quot;vendido&quot;:18.5,&quot;cobros&quot;:4,&quot;gastado&quot;:2.25},&quot;mes&quot;:{&quot;vendido&quot;:420.5,&quot;gastado&quot;:180},&quot;gastado&quot;:0.09,&quot;limite&quot;:3}</string>
 </map>
 EOF
 adb push /tmp/mateo.xml /data/local/tmp/mateo.xml
@@ -61,15 +62,15 @@ adb shell am start -W -n $P/.MainActivity
 sleep 15
 revisar "caso 2"
 
+tam=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); AN=${tam%x*}; AL=${tam#*x}
+bajar() { adb shell input swipe $((AN / 2)) $((AL * 4 / 5)) $((AN / 2)) $((AL / 5)) 500; sleep 2; }
+foto() { adb exec-out screencap -p > /tmp/$1.png && achicar /tmp/$1.png /tmp/$1.jpg && echo "CAPTURA_$1_INICIO" && base64 /tmp/$1.jpg && echo "CAPTURA_$1_FIN"; }
 if [ "${CAPTURAS:-0}" = "1" ]; then
   achicar() { # $1 png -> $2 jpg más liviano
     if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "$1" -vf "scale=iw*0.4:-1" -q:v 5 "$2"; return; fi
     python3 -c "import PIL" 2>/dev/null || pip3 install -q pillow >/dev/null 2>&1 || pip3 install -q --break-system-packages pillow >/dev/null 2>&1
     python3 -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im = im.resize((im.width * 2 // 5, im.height * 2 // 5)); im.save(sys.argv[2], quality=72)" "$1" "$2"
   }
-  foto() { adb exec-out screencap -p > /tmp/$1.png && achicar /tmp/$1.png /tmp/$1.jpg && echo "CAPTURA_$1_INICIO" && base64 /tmp/$1.jpg && echo "CAPTURA_$1_FIN"; }
-  tam=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); AN=${tam%x*}; AL=${tam#*x}
-  bajar() { adb shell input swipe $((AN / 2)) $((AL * 4 / 5)) $((AN / 2)) $((AL / 5)) 500; sleep 2; }
   foto arriba
   bajar; foto medio
   bajar; foto abajo
@@ -94,6 +95,37 @@ if [ "${CAPTURAS:-0}" = "1" ]; then
   adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 fi
 
+echo "=== CASO 5: cada estilo abre bien (con animaciones) y el selector de la primera vez ==="
+adb shell settings put global animator_duration_scale 1
+poner_prefs() { # $1 = lo que se agrega después de «vinculado»
+  sed "s#<boolean name=\"vinculado\" value=\"true\" />#<boolean name=\"vinculado\" value=\"true\" />$1#" /tmp/mateo.xml > /tmp/mateo_e.xml
+  adb shell am force-stop $P
+  adb push /tmp/mateo_e.xml /data/local/tmp/mateo.xml && adb shell chmod 644 /data/local/tmp/mateo.xml
+  adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
+}
+for e in hud cabina holo vidrio; do
+  poner_prefs "<string name=\"estilo\">$e</string>"
+  adb logcat -c
+  adb shell am start -W -n $P/.MainActivity
+  sleep 7
+  [ "${CAPTURAS:-0}" = "1" ] && { foto "estilo_$e"; bajar; foto "estilo_${e}_abajo"; }
+  revisar "estilo $e"
+done
+# la primera vez: el selector de estilos (sin «estilo_elegido»)
+sed '/estilo_elegido/d' /tmp/mateo.xml > /tmp/mateo_s.xml
+adb shell am force-stop $P
+adb push /tmp/mateo_s.xml /data/local/tmp/mateo.xml && adb shell chmod 644 /data/local/tmp/mateo.xml
+adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
+adb logcat -c
+adb shell am start -W -n $P/.MainActivity
+sleep 7
+[ "${CAPTURAS:-0}" = "1" ] && { foto selector; bajar; foto selector_abajo; }
+revisar "selector de estilos"
+adb shell settings put global animator_duration_scale 0
+adb shell am force-stop $P
+adb push /tmp/mateo.xml /data/local/tmp/mateo.xml && adb shell chmod 644 /data/local/tmp/mateo.xml
+adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
+
 echo "=== CASO 3: reinstalar encima (como la actualizacion) y abrir ==="
 adb logcat -c
 adb install -r "$APK"
@@ -116,5 +148,6 @@ adb shell dumpsys alarm | grep -B1 -A4 "$P" | head -40
 echo "=== REGISTRO ==="
 adb logcat -d | grep -iE "AndroidRuntime|$P|zeus" | tail -80
 adb shell dumpsys alarm | grep -q "com.josemontes.mateo.ZEUS_MANANA" || { echo "FALLA: no quedó la alarma del resumen"; FALLO=1; }
+adb shell dumpsys alarm | grep -q "com.josemontes.mateo.ZEUS_CIERRE" || { echo "FALLA: no quedó la alarma del cierre del día"; FALLO=1; }
 echo "RESULTADO: $([ $FALLO -eq 0 ] && echo 'todo bien' || echo 'hubo fallas')"
 exit $FALLO

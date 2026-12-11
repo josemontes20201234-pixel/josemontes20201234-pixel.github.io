@@ -14,8 +14,9 @@ import android.os.Build;
 
 /** Las notificaciones de Zeus. Ninguna manda nada a nadie: los mensajes a clientes abren WhatsApp y Jose toca enviar. */
 final class Avisos {
-    static final String MANANA = "zeus_manana", CITAS = "zeus_citas", PRESUPUESTO = "zeus_presupuesto", SALDO = "zeus_saldo", INVENTARIO = "zeus_inventario";
-    static final int ID_MANANA = 101, ID_PRESUPUESTO = 103, ID_SALDO = 104, ID_INVENTARIO = 105;
+    static final String MANANA = "zeus_manana", CITAS = "zeus_citas", PRESUPUESTO = "zeus_presupuesto", SALDO = "zeus_saldo", INVENTARIO = "zeus_inventario",
+            CIERRE = "zeus_cierre";
+    static final int ID_MANANA = 101, ID_CIERRE = 102, ID_PRESUPUESTO = 103, ID_SALDO = 104, ID_INVENTARIO = 105;
 
     private Avisos() {}
 
@@ -27,6 +28,7 @@ final class Avisos {
         crear(nm, PRESUPUESTO, "Presupuesto de Zeus", NotificationManager.IMPORTANCE_DEFAULT);
         crear(nm, SALDO, "Saldo de Anthropic", NotificationManager.IMPORTANCE_HIGH);
         crear(nm, INVENTARIO, "Inventario que se acaba", NotificationManager.IMPORTANCE_DEFAULT);
+        crear(nm, CIERRE, "Cierre del día", NotificationManager.IMPORTANCE_HIGH);
     }
 
     private static void crear(NotificationManager nm, String id, String nombre, int importancia) {
@@ -74,6 +76,14 @@ final class Avisos {
         PendingIntent escuchar = abrirZeus(c, 201, "manana");
         String t = texto != null ? texto : semana ? "Tocá «Escuchar» y te leo cómo te fue la semana pasada." : "Tocá «Escuchar» y te leo cómo viene el día.";
         mostrar(c, ID_MANANA, base(c, MANANA, semana ? "Tu semana, Jose" : "Buenos días, Jose", t)
+                .setContentIntent(escuchar)
+                .addAction(accion(c, "▶ Escuchar", escuchar)));
+    }
+
+    /** El cierre del día: lo vendido, lo gastado y cómo va la meta. «Escuchar» abre Zeus y lo lee en voz alta. */
+    static void cierre(Context c, String texto) {
+        PendingIntent escuchar = abrirZeus(c, 202, "cierre");
+        mostrar(c, ID_CIERRE, base(c, CIERRE, "Cierre del día", texto)
                 .setContentIntent(escuchar)
                 .addAction(accion(c, "▶ Escuchar", escuchar)));
     }

@@ -15,9 +15,10 @@ import java.util.TimeZone;
 final class Zeus {
     private Zeus() {}
 
-    static JSONObject chat(Context c, String texto, JSONArray historial) {
+    /** «meta»: la meta del mes de Jose (ventas − gastos), para que Zeus sepa de cuánto es si le pregunta cómo va. */
+    static JSONObject chat(Context c, String texto, JSONArray historial, double meta) {
         JSONObject b = new JSONObject();
-        try { b.put("texto", texto); if (historial != null) b.put("historial", historial); } catch (Exception ignored) {}
+        try { b.put("texto", texto); if (historial != null) b.put("historial", historial); if (meta > 0) b.put("meta", meta); } catch (Exception ignored) {}
         return revisar(c, Red.post(c, "/zeus/chat", b));
     }
 

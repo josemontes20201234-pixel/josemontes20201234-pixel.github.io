@@ -199,4 +199,17 @@ await prueba("las herramientas van con caché para que las vueltas siguientes sa
   assert.deepEqual(tools[tools.length - 1].cache_control, { type: "ephemeral" });
   assert.ok(tools.slice(0, -1).every(t => !t.cache_control));
 });
+await prueba("Zeus sabe la meta del mes que Jose puso en la app (y no inventa una si no viene)", async () => {
+  respuestasClaude = [texto("Vas bien.")];
+  await zeus("/zeus/chat", { texto: "¿cómo voy con mi meta?", meta: 1000 });
+  const sis = llamadasClaude[llamadasClaude.length - 1].system;
+  assert.match(sis, /meta del mes[^.]*\$1,000/i);
+  assert.match(sis, /ventas menos gastos|ventas − gastos/i);
+  respuestasClaude = [texto("Vas bien.")];
+  await zeus("/zeus/chat", { texto: "¿cómo voy?" });
+  assert.doesNotMatch(llamadasClaude[llamadasClaude.length - 1].system, /meta del mes/i);
+  respuestasClaude = [texto("Vas bien.")];
+  await zeus("/zeus/chat", { texto: "¿cómo voy?", meta: "<script>" });
+  assert.doesNotMatch(llamadasClaude[llamadasClaude.length - 1].system, /meta del mes|script/i);
+});
 console.log(pasan + " pruebas pasaron");

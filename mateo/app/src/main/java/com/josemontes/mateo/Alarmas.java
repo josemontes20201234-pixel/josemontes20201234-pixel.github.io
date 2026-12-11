@@ -21,25 +21,49 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Las alarmas de Zeus: el resumen de la mañana, el aviso 30 minutos antes de cada cita y la revisión cada media hora. */
+/**
+ * Las alarmas de Zeus: el resumen de la mañana, el aviso 30 minutos antes de cada cita, el cierre del día
+ * y la revisión cada media hora.
+ */
 final class Alarmas {
-    static final String MANANA = "com.josemontes.mateo.ZEUS_MANANA", CITA = "com.josemontes.mateo.ZEUS_CITA";
-    static final int JOB_REVISOR = 77, JOB_MANANA = 78;
+    static final String MANANA = "com.josemontes.mateo.ZEUS_MANANA", CITA = "com.josemontes.mateo.ZEUS_CITA", CIERRE = "com.josemontes.mateo.ZEUS_CIERRE";
+    static final int JOB_REVISOR = 77, JOB_MANANA = 78, JOB_CIERRE = 79;
 
     private Alarmas() {}
 
     static void programarTodo(Context c) {
         programarManana(c);
+        programarCierre(c);
         programarRevisor(c);
     }
 
     static int horaManana(Context c) { return Red.prefs(c).getInt("hora_manana", 5); }
     static int minManana(Context c) { return Red.prefs(c).getInt("min_manana", 30); }
+    static int horaCierre(Context c) { return Red.prefs(c).getInt("hora_cierre", 17); }
+    static int minCierre(Context c) { return Red.prefs(c).getInt("min_cierre", 0); }
 
     static void programarManana(Context c) {
         long t = Logica.proximaManana(System.currentTimeMillis(), horaManana(c), minManana(c), true);
         Intent i = new Intent(c, Receptor.class).setAction(MANANA);
         poner(c, t, PendingIntent.getBroadcast(c, 100, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    /** El cierre del día: de martes a domingo, a la hora del cierre (por defecto 5:00 p. m.). */
+    static void programarCierre(Context c) {
+        long t = Logica.proximoCierre(System.currentTimeMillis(), horaCierre(c), minCierre(c));
+        Intent i = new Intent(c, Receptor.class).setAction(CIERRE);
+        poner(c, t, PendingIntent.getBroadcast(c, 102, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    /** Trae los números del día para el cierre, apenas haya internet (la Caja se lee gratis, sin Claude). */
+    static void pedirCierreLuego(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js == null) return;
+        try {
+            js.schedule(new JobInfo.Builder(JOB_CIERRE, new ComponentName(c, Revisor.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .build());
+        } catch (RuntimeException e) { Log.w("Zeus", "No se pudo pedir el cierre", e); }
     }
 
     private static void poner(Context c, long t, PendingIntent pi) {

@@ -1,13 +1,17 @@
 package com.josemontes.mateo;
 
 import android.Manifest;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -28,6 +32,7 @@ import android.text.style.ForegroundColorSpan;
 import android.transition.TransitionManager;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -56,15 +61,21 @@ public class MainActivity extends Activity {
     static final int PEDIR_PANTALLA = 41, ESCUCHAR = 51, PERMISOS_BURBUJA = 7, PERMISOS_ZEUS = 8, PERMISO_MICRO = 9;
     private static final int ROJO = 0xFFFF5A5A, AMBAR = 0xFFFFB020;
 
-    // colores de la paleta escogida en Ajustes › Colores
+    // colores de la paleta escogida en Ajustes › Colores, y el estilo (forma de las cajitas, fondo y efectos)
     private Paleta P;
+    private Estilo E;
+    private Piel piel;
+    private boolean animar; // false si el teléfono tiene las animaciones apagadas
     private int FONDO, ACENTO, BRILLO, TEXTO, SUAVE, TENUE;
     private Typeface techoSemi, techoTitulo;
 
-    private TextView estado, respuesta, pendienteTxt, horaTxt, saludo, pregunta, relojTxt, segTxt, fechaTxt, chip, nucleoTxt;
-    private TextView vendidoTxt, vendidoSub, citasTxt, citasSub, debenTxt, debenSub, zeusTxt, zeusSub;
+    private TextView estado, respuesta, pendienteTxt, horaTxt, cierreTxt, metaAjusteTxt, saludo, pregunta, relojTxt, segTxt, fechaTxt, chip, nucleoTxt;
+    private TextView vendidoTxt, vendidoSub, citasTxt, citasSub, debenTxt, debenSub, zeusTxt, zeusSub, metaTxt, metaSub;
     private TextView sisTelefono, sisCaja, sisVoz, sisPresupuesto, sisResumen;
-    private View barraLlena, barraResto, velo;
+    private View barraLlena, barraResto, metaLlena, metaResto, velo, selector;
+    private final List<View> tarjetas = new ArrayList<>(); // las cajitas: se inclinan (holograma) o se encienden (cabina)
+    private final List<FondoVivo> vivos = new ArrayList<>(), vivosSelector = new ArrayList<>();
+    private Inclinacion inclinacion, inclinacionSelector;
     private LinearLayout pendienteCaja, hoy, riel;
     private FrameLayout raiz;
     private EditText campo;
@@ -87,7 +98,7 @@ public class MainActivity extends Activity {
 
     /** Un botón del menú lateral y la sección a la que lleva. */
     private static final class Item {
-        LinearLayout fila; ImageView icono; TextView nombre; View destino;
+        LinearLayout fila; ImageView icono; TextView nombre; View destino; Drawable marca;
     }
 
     @Override
@@ -95,6 +106,10 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         d = getResources().getDisplayMetrics().density;
         P = Paleta.porId(Red.prefs(this).getString("paleta", "lima"));
+        E = Estilo.porId(Red.prefs(this).getString("estilo", Estilo.HUD.id));
+        piel = new Piel(this, E, P);
+        animar = ValueAnimator.areAnimatorsEnabled();
+        boolean deAviso = getIntent() != null && getIntent().getStringExtra("leer") != null;
         FONDO = P.fondo; ACENTO = P.acento; BRILLO = P.brillo; TEXTO = P.texto;
         SUAVE = P.suave(); TENUE = P.tenue();
         getWindow().setStatusBarColor(FONDO);
@@ -157,7 +172,8 @@ public class MainActivity extends Activity {
         int alto = Math.min((int) (ancho * 0.62f), dp(260));
         LinearLayout filaA = filaDeCajitas();
         FrameLayout cajaNucleo = new FrameLayout(this);
-        cajaNucleo.setBackground(vidrio(26, true));
+        cajaNucleo.setBackground(piel.tarjeta(26, true));
+        tarjetas.add(cajaNucleo);
         nucleo = new Nucleo(this, P);
         nucleo.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escuchar(); });
         FrameLayout.LayoutParams lpN = new FrameLayout.LayoutParams(-1, -1);
@@ -186,7 +202,8 @@ public class MainActivity extends Activity {
         // ---------- la conversación con Zeus
         LinearLayout charla = new LinearLayout(this);
         charla.setOrientation(LinearLayout.VERTICAL);
-        charla.setBackground(vidrio(22, false));
+        charla.setBackground(piel.tarjeta(22, false));
+        tarjetas.add(charla);
         charla.setPadding(dp(16), dp(12), dp(16), dp(14));
         pregunta = texto("", 13, TENUE);
         pregunta.setVisibility(View.GONE);
@@ -211,6 +228,26 @@ public class MainActivity extends Activity {
         pendienteCaja.setVisibility(View.GONE);
         charla.addView(pendienteCaja, margen(12));
         col.addView(charla, margen(10));
+
+        // ---------- la meta del mes: lo que Meraki te va dejando (ventas − gastos) y cuánto falta por día
+        metaTxt = texto("—", 22, TEXTO); metaSub = texto("", 11, TENUE);
+        LinearLayout cm = dato("META DEL MES", metaTxt, metaSub);
+        unaLinea(metaSub, 8, 11);
+        LinearLayout barraM = new LinearLayout(this);
+        barraM.setOrientation(LinearLayout.HORIZONTAL);
+        metaLlena = new View(this);
+        metaLlena.setBackground(redondo(ACENTO, 4));
+        metaResto = new View(this);
+        metaResto.setBackground(redondo(0x26FFFFFF, 4));
+        barraM.addView(metaLlena, new LinearLayout.LayoutParams(0, dp(5), 0f));
+        barraM.addView(metaResto, new LinearLayout.LayoutParams(0, dp(5), 100f));
+        cm.addView(barraM, margen(8));
+        cm.setContentDescription("Meta del mes. Dejá apretado para cambiarla.");
+        cm.setOnLongClickListener(v -> { cambiarMeta(); return true; });
+        LinearLayout filaM = filaDeCajitas();
+        filaM.addView(cm, peso(1.6f, true));
+        filaM.addView(accion("¿Cómo voy en el mes?", () -> oir("¿Cómo voy con mi meta del mes?")), peso(1f, false));
+        col.addView(filaM, margen(10));
 
         // ---------- más cajitas: lo que te deben, el resumen, las acciones rápidas y el gasto de Zeus
         debenTxt = texto("—", 22, TEXTO); debenSub = texto("", 11, TENUE);
@@ -253,7 +290,7 @@ public class MainActivity extends Activity {
         col.addView(secSistema);
         LinearLayout sis = new LinearLayout(this);
         sis.setOrientation(LinearLayout.VERTICAL);
-        sis.setBackground(vidrio(22, false));
+        sis.setBackground(piel.tarjeta(22, false));
         sis.setPadding(dp(16), dp(4), dp(16), dp(4));
         sisTelefono = filaSistema(sis, "Teléfono", false);
         sisCaja = filaSistema(sis, "Caja (CRM)", true);
@@ -275,10 +312,35 @@ public class MainActivity extends Activity {
             pintarSistema();
         }, Alarmas.horaManana(this), Alarmas.minManana(this), false).show());
         col.addView(cambiarHora, margen(10));
+        cierreTxt = texto("", 15, TEXTO);
+        col.addView(cierreTxt, margen(18));
+        Button cambiarCierre = boton("Cambiar la hora del cierre", false);
+        cambiarCierre.setOnClickListener(v -> new TimePickerDialog(this, (tp, h, m) -> {
+            Red.prefs(this).edit().putInt("hora_cierre", h).putInt("min_cierre", m).apply();
+            Alarmas.programarCierre(this);
+            pintarHora();
+            pintarMeta();
+        }, Alarmas.horaCierre(this), Alarmas.minCierre(this), false).show());
+        col.addView(cambiarCierre, margen(10));
+        metaAjusteTxt = texto("", 15, TEXTO);
+        col.addView(metaAjusteTxt, margen(18));
+        Button cambiarMetaB = boton("Cambiar la meta del mes", false);
+        cambiarMetaB.setOnClickListener(v -> cambiarMeta());
+        col.addView(cambiarMetaB, margen(10));
+        TextView estilos = texto("ESTILO DE ZEUS", 11, TENUE);
+        estilos.setTypeface(techoSemi);
+        estilos.setLetterSpacing(0.16f);
+        col.addView(estilos, margen(22));
+        for (int i = 0; i < Estilo.TODOS.length; i += 2) {
+            LinearLayout fe = filaDeCajitas();
+            fe.addView(tarjetaEstilo(Estilo.TODOS[i], false), peso(1f, true));
+            if (i + 1 < Estilo.TODOS.length) fe.addView(tarjetaEstilo(Estilo.TODOS[i + 1], false), peso(1f, false));
+            col.addView(fe, margen(8));
+        }
         TextView colores = texto("COLORES DE ZEUS", 11, TENUE);
         colores.setTypeface(techoSemi);
         colores.setLetterSpacing(0.16f);
-        col.addView(colores, margen(18));
+        col.addView(colores, margen(22));
         for (int i = 0; i < Paleta.TODAS.length; i += 2) {
             LinearLayout fp = filaDeCajitas();
             fp.addView(colorBoton(Paleta.TODAS[i]), peso(1f, true));
@@ -300,9 +362,17 @@ public class MainActivity extends Activity {
         nota.setPadding(0, dp(24), 0, 0);
         col.addView(nota);
 
-        // ---------- todo junto: fondo de nubes, contenido, velo, barra para escribir y menú lateral
+        // ---------- todo junto: fondo (nubes o el del estilo), contenido, velo, barra para escribir y menú lateral
         raiz = new FrameLayout(this);
-        raiz.setBackground(fondoNubes());
+        FondoVivo fondo = null;
+        if (E == Estilo.VIDRIO) raiz.setBackground(piel.nubes());
+        else {
+            raiz.setBackgroundColor(FONDO);
+            fondo = new FondoVivo(this, E, P, animar);
+            vivos.add(fondo);
+            if (E.inclina) { fondo.setScaleX(1.06f); fondo.setScaleY(1.06f); } // un poco más grande: al correrse no se ven las orillas
+            raiz.addView(fondo, new FrameLayout.LayoutParams(-1, -1));
+        }
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
         scroll.addView(col);
@@ -318,7 +388,7 @@ public class MainActivity extends Activity {
         raiz.addView(barraParaEscribir(), lpB);
         riel = new LinearLayout(this);
         riel.setOrientation(LinearLayout.VERTICAL);
-        riel.setBackground(vidrioRiel());
+        riel.setBackground(piel.riel());
         riel.setPadding(dp(7), dp(10), dp(7), dp(10));
         armarRiel(new View[]{null, secHoy, secSistema, secAjustes, secBurbuja});
         FrameLayout.LayoutParams lpR = new FrameLayout.LayoutParams(-2, -1, Gravity.START);
@@ -326,11 +396,26 @@ public class MainActivity extends Activity {
         raiz.addView(riel, lpR);
         setContentView(raiz);
 
+        // efectos del estilo: las cajitas que se inclinan (holograma), la entrada y el selector de la primera vez
+        if (E.inclina && animar) {
+            inclinacion = new Inclinacion(this);
+            for (View t : tarjetas) inclinacion.agregar(t);
+            inclinacion.fondo(fondo);
+        }
+        boolean elegido = Red.prefs(this).getBoolean("estilo_elegido", false);
+        if (!elegido && !deAviso) mostrarSelector();
+        else if (b == null && !deAviso && animar && E.arranque) {
+            Arranque a = new Arranque(this, P, techoTitulo, techoSemi, null);
+            raiz.addView(a, new FrameLayout.LayoutParams(-1, -1));
+            a.empezar();
+        } else if (b == null && animar && E.cabina) encenderCabina();
+
         Avisos.canales(this);
         pedirPermisos();
         Alarmas.programarTodo(this);
         pintarHora();
         try { JSONObject guardada = new JSONObject(Red.prefs(this).getString("agenda", "{}")); pintarAgenda(guardada); pintarGasto(guardada); } catch (Exception ignored) {}
+        pintarMeta();
         scroll.post(() -> marcarSeccion(scroll.getScrollY()));
         manejar(getIntent());
     }
@@ -343,11 +428,24 @@ public class MainActivity extends Activity {
     }
 
     private void manejar(Intent i) {
-        if (i != null && "manana".equals(i.getStringExtra("leer"))) {
+        String leer = i == null ? null : i.getStringExtra("leer");
+        if ("manana".equals(leer)) {
             i.removeExtra("leer");
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.cancel(Avisos.ID_MANANA);
             escucharResumen(true);
+        } else if ("cierre".equals(leer)) {
+            i.removeExtra("leer");
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.cancel(Avisos.ID_CIERRE);
+            String t = Red.prefs(this).getString("cierre_texto", "");
+            if (t.isEmpty()) return;
+            scroll.smoothScrollTo(0, 0);
+            pregunta.setText("Cierre del día");
+            pregunta.setVisibility(View.VISIBLE);
+            respuesta.setTextColor(TEXTO);
+            respuesta.setText(t);
+            voz.decir(t);
         }
     }
 
@@ -357,10 +455,15 @@ public class MainActivity extends Activity {
         saludo.setText(Logica.saludo(System.currentTimeMillis()) + ", Jose");
         if (nucleo.estado() == Nucleo.ESCUCHANDO) estadoNucleo(Nucleo.REPOSO);
         nucleo.seguir();
+        for (FondoVivo f : vivos) f.seguir();
+        for (FondoVivo f : vivosSelector) f.seguir();
+        if (inclinacion != null) inclinacion.empezar();
+        if (inclinacionSelector != null) inclinacionSelector.empezar();
         relojTxt.removeCallbacks(tic);
         tic.run();
         vincular();
         pintar();
+        pintarMeta();
         actualizar(false);
     }
 
@@ -368,13 +471,19 @@ public class MainActivity extends Activity {
     protected void onPause() {
         if (oido != null && nucleo.estado() == Nucleo.ESCUCHANDO) { oido.cancel(); estadoNucleo(Nucleo.REPOSO); }
         nucleo.pausar();
+        for (FondoVivo f : vivos) f.pausar();
+        for (FondoVivo f : vivosSelector) f.pausar();
+        if (inclinacion != null) inclinacion.parar();
+        if (inclinacionSelector != null) inclinacionSelector.parar();
         relojTxt.removeCallbacks(tic);
         super.onPause();
     }
 
     @Override
     public void onBackPressed() {
-        if (rielAbierto) abrirRiel(false); else super.onBackPressed();
+        if (selector != null) quitarSelector(true);
+        else if (rielAbierto) abrirRiel(false);
+        else super.onBackPressed();
     }
 
     @Override
@@ -491,9 +600,10 @@ public class MainActivity extends Activity {
         for (Item it : items) if (it.destino != null && it.destino.getTop() - dp(160) <= y) actual = it;
         for (Item it : items) {
             boolean es = it == actual;
-            it.fila.setBackground(es ? redondo(Paleta.conAlfa(TEXTO, 0xF2), 24) : null);
-            it.icono.setImageTintList(ColorStateList.valueOf(es ? FONDO : SUAVE));
-            it.nombre.setTextColor(es ? FONDO : TEXTO);
+            if (es && it.marca == null) it.marca = piel.escogido();
+            if (it.fila.getBackground() != (es ? it.marca : null)) it.fila.setBackground(es ? it.marca : null);
+            it.icono.setImageTintList(ColorStateList.valueOf(es ? piel.colorEscogido() : SUAVE));
+            it.nombre.setTextColor(es ? piel.colorEscogido() : TEXTO);
         }
     }
 
@@ -604,7 +714,7 @@ public class MainActivity extends Activity {
         try { copia = new JSONArray(historial.toString()); } catch (Exception e) { copia = new JSONArray(); }
         JSONArray h = copia;
         new Thread(() -> {
-            JSONObject r = Zeus.chat(this, texto, h);
+            JSONObject r = Zeus.chat(this, texto, h, meta());
             runOnUiThread(() -> {
                 estadoNucleo(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
@@ -777,6 +887,7 @@ public class MainActivity extends Activity {
         citasSub.setText(nCitas == 0 ? "Ninguna hoy" : prox.isEmpty() ? "Ya pasaron" : "Próxima " + prox);
         debenTxt.setText(Red.dinero(fiados));
         debenSub.setText(fiados > 0.001 ? "por cobrar" : "Nadie te debe");
+        pintarMeta();
     }
 
     private LinearLayout fila(String t, String boton, String enlace) {
@@ -784,7 +895,7 @@ public class MainActivity extends Activity {
         f.setOrientation(LinearLayout.HORIZONTAL);
         f.setGravity(Gravity.CENTER_VERTICAL);
         f.setPadding(dp(14), dp(10), dp(10), dp(10));
-        f.setBackground(vidrio(18, false));
+        f.setBackground(piel.fila());
         TextView tv = texto(t, 15, TEXTO);
         f.addView(tv, new LinearLayout.LayoutParams(0, -2, 1));
         if (boton != null && enlace != null) {
@@ -824,6 +935,58 @@ public class MainActivity extends Activity {
     private void pintarHora() {
         String h = String.format(Locale.US, "%02d:%02d", Alarmas.horaManana(this), Alarmas.minManana(this));
         horaTxt.setText("El resumen te llega a las " + h + " de martes a domingo. El lunes, a las 8:00, te llega el de la semana.");
+        cierreTxt.setText("El cierre del día (lo vendido, lo gastado y cómo va tu meta) te llega a las "
+                + Logica.horaTxt(Alarmas.horaCierre(this), Alarmas.minCierre(this)) + ", de martes a domingo.");
+    }
+
+    /** La meta del mes que escogió Jose (lo que quiere que Meraki le deje: ventas − gastos). */
+    private double meta() { return Red.prefs(this).getFloat("meta", (float) Logica.META_POR_DEFECTO); }
+
+    /** La cajita de la meta, con lo del mes que trajo la última agenda guardada. */
+    private void pintarMeta() {
+        double meta = meta();
+        metaAjusteTxt.setText("Tu meta del mes: que Meraki te deje " + Logica.plataCorta(meta) + " (ventas menos gastos). Dejá apretada la cajita de la meta para cambiarla rápido.");
+        JSONObject mes = null;
+        try { mes = new JSONObject(Red.prefs(this).getString("agenda", "{}")).optJSONObject("mes"); } catch (Exception ignored) {}
+        if (mes == null) {
+            metaTxt.setText("—");
+            metaSub.setText("de " + Logica.plataCorta(meta) + " · tocá Actualizar");
+            ((LinearLayout.LayoutParams) metaLlena.getLayoutParams()).weight = 0;
+            ((LinearLayout.LayoutParams) metaResto.getLayoutParams()).weight = 100;
+            metaLlena.requestLayout();
+            return;
+        }
+        double llevado = mes.optDouble("vendido", 0) - mes.optDouble("gastado", 0);
+        int dias = Logica.diasDeTrabajoQuedan(System.currentTimeMillis(), Alarmas.horaCierre(this) * 60 + Alarmas.minCierre(this));
+        int pct = Logica.porcentaje(Math.max(0, llevado), meta);
+        metaTxt.setText(Logica.plata(llevado));
+        metaSub.setText(Logica.lineaMeta(meta, llevado, dias));
+        ((LinearLayout.LayoutParams) metaLlena.getLayoutParams()).weight = pct;
+        ((LinearLayout.LayoutParams) metaResto.getLayoutParams()).weight = 100 - pct;
+        metaLlena.requestLayout();
+    }
+
+    /** Cambiar la meta del mes: se escribe el monto (por ejemplo 800 o 1,000). */
+    private void cambiarMeta() {
+        EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setText(String.format(Locale.US, "%.0f", meta()));
+        e.setSelectAllOnFocus(true);
+        FrameLayout caja = new FrameLayout(this);
+        caja.setPadding(dp(22), dp(8), dp(22), 0);
+        caja.addView(e);
+        new AlertDialog.Builder(this)
+                .setTitle("Meta del mes")
+                .setMessage("¿Cuánto querés que Meraki te deje este mes (ventas menos gastos)?")
+                .setView(caja)
+                .setPositiveButton("Guardar", (dl, w) -> {
+                    double v = Logica.leerMonto(e.getText().toString());
+                    if (v <= 0) { respuesta.setText("Esa meta no la entendí. Escribí solo el monto, por ejemplo 800."); return; }
+                    Red.prefs(this).edit().putFloat("meta", (float) v).apply();
+                    pintarMeta();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void pintarReloj() {
@@ -958,30 +1121,37 @@ public class MainActivity extends Activity {
         return f;
     }
 
+    /** El título de cada sección: en el HUD lleva un rombo y una línea de neón; en la cabina, una etiqueta y una línea. */
     private View seccion(String t) {
-        TextView v = texto(t, 12, TENUE);
+        LinearLayout s = new LinearLayout(this);
+        s.setOrientation(LinearLayout.HORIZONTAL);
+        s.setGravity(Gravity.CENTER_VERTICAL);
+        s.setPadding(dp(4), dp(30), 0, dp(10));
+        TextView v = texto(t, 12, E.neon ? Paleta.conAlfa(BRILLO, 0xD9) : E.cabina ? BRILLO : TENUE);
         v.setTypeface(techoSemi);
         v.setLetterSpacing(0.22f);
-        v.setPadding(dp(4), dp(30), 0, dp(10));
-        v.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        return v;
-    }
-
-    /** Vidrio: blanco casi transparente con un brillo arriba a la izquierda y un borde fino. «Resaltado» se tiñe del acento. */
-    private GradientDrawable vidrio(int radio, boolean resaltado) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                resaltado ? new int[]{Paleta.conAlfa(ACENTO, 0x3A), 0x14FFFFFF} : new int[]{0x2BFFFFFF, 0x0FFFFFFF});
-        g.setCornerRadius(dp(radio));
-        g.setStroke(Math.max(1, dp(1)), resaltado ? Paleta.conAlfa(BRILLO, 0x99) : 0x38FFFFFF);
-        return g;
-    }
-
-    /** El menú lateral: vidrio un poco más oscuro para que se lea sobre lo que pase por detrás. */
-    private GradientDrawable vidrioRiel() {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Paleta.conAlfa(FONDO, 0xB3), Paleta.conAlfa(FONDO, 0xD9)});
-        g.setCornerRadius(dp(30));
-        g.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
-        return g;
+        if (E.neon) {
+            View rombo = new View(this);
+            rombo.setBackgroundColor(ACENTO);
+            rombo.setRotation(45f);
+            LinearLayout.LayoutParams lpR = new LinearLayout.LayoutParams(dp(6), dp(6));
+            lpR.rightMargin = dp(10);
+            s.addView(rombo, lpR);
+        }
+        if (E.cabina) {
+            v.setBackground(piel.etiqueta());
+            v.setPadding(dp(12), dp(4), dp(14), dp(4));
+        }
+        s.addView(v);
+        if (E.neon || E.cabina) {
+            View linea = new View(this);
+            linea.setBackgroundColor(Paleta.conAlfa(E.cabina ? P.medio : ACENTO, 0x66));
+            LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1f);
+            lpL.leftMargin = dp(12);
+            s.addView(linea, lpL);
+        }
+        s.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return s;
     }
 
     private GradientDrawable redondo(int color, int radio) {
@@ -995,7 +1165,8 @@ public class MainActivity extends Activity {
     private LinearLayout dato(String etiqueta, TextView valor, TextView sub) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(vidrio(22, false));
+        c.setBackground(piel.tarjeta(22, false));
+        tarjetas.add(c);
         c.setPadding(dp(14), dp(12), dp(12), dp(12));
         TextView e = texto(etiqueta, 10, TENUE);
         e.setTypeface(techoSemi);
@@ -1015,7 +1186,8 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(dp(14), dp(12), dp(12), dp(12));
-        c.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), vidrio(22, true), null));
+        c.setBackground(piel.tocable(piel.tarjeta(22, true)));
+        tarjetas.add(c);
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         TextView e = texto("RESUMEN DEL DÍA", 10, TENUE);
@@ -1050,7 +1222,8 @@ public class MainActivity extends Activity {
         b.setPadding(dp(14), dp(12), dp(12), dp(12));
         b.setMinHeight(dp(76));
         b.setStateListAnimator(null);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), vidrio(22, false), null));
+        b.setBackground(piel.tocable(piel.tarjeta(22, false)));
+        tarjetas.add(b);
         b.setOnClickListener(v -> {
             if (nucleo.estado() == Nucleo.PENSANDO) return;
             scroll.smoothScrollTo(0, 0);
@@ -1064,12 +1237,8 @@ public class MainActivity extends Activity {
         LinearLayout barra = new LinearLayout(this);
         barra.setOrientation(LinearLayout.HORIZONTAL);
         barra.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Paleta.conAlfa(FONDO, 0xE6));
-        g.setCornerRadius(dp(28));
-        g.setStroke(Math.max(1, dp(1)), 0x40FFFFFF);
-        barra.setBackground(g);
-        barra.setElevation(dp(8));
+        barra.setBackground(piel.barra());
+        if (E == Estilo.VIDRIO) barra.setElevation(dp(8));
         barra.setPadding(dp(18), dp(4), dp(6), dp(4));
         campo = new EditText(this);
         campo.setHint("Escribile a Zeus…");
@@ -1150,21 +1319,117 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** Fondo de nubes de color (gradient mesh) con los colores de la paleta; no se mueve al bajar. */
-    private Drawable fondoNubes() {
-        float[][] nubes = {{0.05f, 0.05f, 280}, {1f, 0.28f, 300}, {0.15f, 0.62f, 320}, {0.9f, 0.86f, 280}, {0.45f, 1.02f, 300}};
-        int[] colores = {Paleta.conAlfa(P.nube1, 0x6E), Paleta.conAlfa(P.nube2, 0x88), Paleta.conAlfa(P.nube3, 0xA0), Paleta.conAlfa(P.nube1, 0x48), Paleta.conAlfa(P.nube2, 0x60)};
-        Drawable[] capas = new Drawable[nubes.length + 1];
-        capas[0] = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{FONDO, P.fondo2});
-        for (int i = 0; i < nubes.length; i++) {
-            GradientDrawable n = new GradientDrawable();
-            n.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-            n.setColors(new int[]{colores[i], Paleta.conAlfa(colores[i], 0)});
-            n.setGradientCenter(nubes[i][0], nubes[i][1]);
-            n.setGradientRadius(dp(nubes[i][2]));
-            capas[i + 1] = n;
+    // ---------- estilos: el selector de la primera vez y las tarjetas de Ajustes › Estilo
+
+    /**
+     * Una muestra de un estilo: su fondo de verdad con una cajita de ejemplo, el nombre y (en grande) qué tiene.
+     * La del Holograma 3D, en grande, se inclina de verdad cuando movés el teléfono.
+     */
+    private View tarjetaEstilo(Estilo e, boolean grande) {
+        boolean es = e == E && Red.prefs(this).getBoolean("estilo_elegido", false);
+        Piel pe = new Piel(this, e, P);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout vista = new FrameLayout(this);
+        if (e == Estilo.VIDRIO) vista.setBackground(pe.nubes());
+        else {
+            FondoVivo f = new FondoVivo(this, e, P, animar && grande);
+            (grande ? vivosSelector : vivos).add(f);
+            vista.addView(f, new FrameLayout.LayoutParams(-1, -1));
         }
-        return new LayerDrawable(capas);
+        float radio = dp(16);
+        vista.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radio); }
+        });
+        vista.setClipToOutline(true);
+        GradientDrawable marco = new GradientDrawable();
+        marco.setCornerRadius(radio);
+        marco.setStroke(Math.max(1, dp(es ? 2 : 1)), es ? BRILLO : 0x33FFFFFF);
+        vista.setForeground(marco);
+        LinearLayout mini = new LinearLayout(this);
+        mini.setOrientation(LinearLayout.VERTICAL);
+        mini.setBackground(pe.tarjeta(18, false));
+        mini.setPadding(dp(14), dp(10), dp(14), dp(10));
+        TextView et = texto("VENDIDO HOY", 9, TENUE);
+        et.setTypeface(techoSemi);
+        et.setLetterSpacing(0.12f);
+        mini.addView(et);
+        TextView va = texto("$18.50", grande ? 22 : 16, TEXTO);
+        va.setTypeface(techoSemi);
+        mini.addView(va);
+        FrameLayout.LayoutParams lpM = new FrameLayout.LayoutParams(grande ? dp(180) : -1, -2, Gravity.CENTER);
+        if (!grande) lpM.setMargins(dp(12), 0, dp(12), 0);
+        vista.addView(mini, lpM);
+        c.addView(vista, new LinearLayout.LayoutParams(-1, dp(grande ? 136 : 96)));
+        TextView n = texto((es ? "✓  " : "") + e.nombre, grande ? 17 : 14, TEXTO);
+        n.setTypeface(techoSemi);
+        c.addView(n, margen(8));
+        if (grande) c.addView(texto(e.descripcion, 13, TENUE), margen(2));
+        c.setClickable(true);
+        c.setFocusable(true);
+        c.setContentDescription("Estilo " + e.nombre + (es ? ", escogido" : ""));
+        c.setOnClickListener(v -> elegirEstilo(e));
+        if (grande && e.inclina && animar) {
+            if (inclinacionSelector == null) inclinacionSelector = new Inclinacion(this);
+            inclinacionSelector.agregar(mini);
+        }
+        return c;
+    }
+
+    /** La primera vez: escoger cómo se ve Zeus entre los estilos (se puede cambiar luego en Ajustes). */
+    private void mostrarSelector() {
+        FrameLayout capa = new FrameLayout(this);
+        capa.setBackgroundColor(Paleta.conAlfa(FONDO, 0xF7));
+        capa.setClickable(true); // que los toques no pasen a lo de atrás
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(22), dp(34), dp(22), dp(30));
+        TextView t = texto("ELEGÍ TU ESTILO", 28, BRILLO);
+        t.setTypeface(techoTitulo);
+        t.setShadowLayer(dp(12), 0, 0, Paleta.conAlfa(ACENTO, 0xDD));
+        col.addView(t);
+        col.addView(texto("Así se va a ver Zeus. Tocá el que más te guste; lo podés cambiar cuando querás en Ajustes › Estilo.", 15, SUAVE), margen(6));
+        for (Estilo e : Estilo.TODOS) col.addView(tarjetaEstilo(e, true), margen(20));
+        Button despues = boton("Después", false);
+        despues.setOnClickListener(v -> quitarSelector(true));
+        col.addView(despues, margen(24));
+        sv.addView(col);
+        capa.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        raiz.addView(capa, new FrameLayout.LayoutParams(-1, -1));
+        selector = capa;
+        if (inclinacionSelector != null) inclinacionSelector.empezar();
+    }
+
+    /** Cierra el selector; «yaVio» lo marca como visto para que no vuelva a salir. */
+    private void quitarSelector(boolean yaVio) {
+        if (selector == null) return;
+        if (yaVio) Red.prefs(this).edit().putBoolean("estilo_elegido", true).apply();
+        raiz.removeView(selector);
+        selector = null;
+        for (FondoVivo f : vivosSelector) f.pausar();
+        vivosSelector.clear();
+        if (inclinacionSelector != null) { inclinacionSelector.parar(); inclinacionSelector = null; }
+    }
+
+    private void elegirEstilo(Estilo e) {
+        boolean igual = e == E && Red.prefs(this).getBoolean("estilo_elegido", false);
+        Red.prefs(this).edit().putString("estilo", e.id).putBoolean("estilo_elegido", true).apply();
+        if (igual) return;
+        if (selector != null && e == E) { quitarSelector(true); return; }
+        recreate();
+    }
+
+    /** Cabina de nave: al abrir, los paneles se encienden uno por uno, parpadeando como en una nave. */
+    private void encenderCabina() {
+        int i = 0;
+        for (View v : tarjetas) {
+            v.setAlpha(0f);
+            ObjectAnimator a = ObjectAnimator.ofFloat(v, View.ALPHA, 0f, 0.8f, 0.15f, 0.9f, 0.45f, 1f);
+            a.setDuration(460);
+            a.setStartDelay(80L + 65L * i++);
+            a.start();
+        }
     }
 
     /** Que el texto quepa en una sola línea: se achica entre «min» y «max» (sp) según el espacio. */
@@ -1190,18 +1455,11 @@ public class MainActivity extends Activity {
         b.setTextSize(16);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setTextColor(lleno ? FONDO : TEXTO);
-        GradientDrawable g;
-        if (lleno) {
-            g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{BRILLO, ACENTO});
-        } else {
-            g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2BFFFFFF, 0x0FFFFFFF});
-            g.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
-        }
-        g.setCornerRadius(dp(100));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(lleno ? Paleta.conAlfa(FONDO, 0x33) : 0x33FFFFFF), g, null));
+        if (!lleno && E.neon) b.setTypeface(techoSemi);
+        b.setBackground(piel.tocable(piel.boton(lleno)));
         b.setMinHeight(dp(52));
         b.setStateListAnimator(null);
-        if (lleno) {
+        if (lleno && E == Estilo.VIDRIO) {
             b.setElevation(dp(8));
             if (Build.VERSION.SDK_INT >= 28) { b.setOutlineAmbientShadowColor(ACENTO); b.setOutlineSpotShadowColor(ACENTO); }
         }

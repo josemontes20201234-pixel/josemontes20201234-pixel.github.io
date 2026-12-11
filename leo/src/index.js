@@ -1396,6 +1396,10 @@ async function zeus(request, env, ruta) {
     mensajes.push({ role: "user", content: pregunta });
     let herr = [], nota = "";
     try { herr = await herramientasZeus(env); } catch (e) { nota = "\nAhora mismo no podés leer la Caja: " + e.message + " Si Jose te pide datos de la Caja, decíselo."; }
+    // La meta del mes la pone Jose en la app (Ajustes); solo un número razonable entra al prompt.
+    const meta = Number(d.meta);
+    if (Number.isFinite(meta) && meta > 0 && meta <= 100000)
+      nota += "\nLa meta del mes de Jose: que Meraki le deje " + "$" + meta.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " (ventas menos gastos del mes). Para saber cómo va, usá resumen_caja con periodo mes y compará la ganancia con la meta.";
     const sistema = ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + "." + nota;
     let pendiente = null, respuesta = "";
     try {
