@@ -87,7 +87,8 @@ public class MainActivity extends Activity {
     private double gastado = -1, limite = 3;
     private Voz voz;
     private SpeechRecognizer oido;
-    private String pendienteId;
+    private String pendienteId, pendienteTipo;
+    private Button siBoton;
     private final JSONArray historial = new JSONArray();
     private final List<Item> items = new ArrayList<>();
     private final List<View> soloAbierto = new ArrayList<>();
@@ -218,6 +219,7 @@ public class MainActivity extends Activity {
         LinearLayout siNo = new LinearLayout(this);
         siNo.setOrientation(LinearLayout.HORIZONTAL);
         Button si = boton("Sí, anotalo", true), no = boton("No", false);
+        siBoton = si;
         si.setOnClickListener(v -> confirmar(true));
         no.setOnClickListener(v -> confirmar(false));
         siNo.addView(si, new LinearLayout.LayoutParams(0, -2, 2));
@@ -414,7 +416,8 @@ public class MainActivity extends Activity {
         pedirPermisos();
         Alarmas.programarTodo(this);
         pintarHora();
-        try { JSONObject guardada = new JSONObject(Red.prefs(this).getString("agenda", "{}")); pintarAgenda(guardada); pintarGasto(guardada); } catch (Exception ignored) {}
+        repintarHoy();
+        try { pintarGasto(new JSONObject(Red.prefs(this).getString("agenda", "{}"))); } catch (Exception ignored) {}
         pintarMeta();
         scroll.post(() -> marcarSeccion(scroll.getScrollY()));
         manejar(getIntent());
@@ -724,8 +727,17 @@ public class MainActivity extends Activity {
                 recordar("jose", texto);
                 recordar("zeus", t);
                 JSONObject p = r.optJSONObject("pendiente");
-                if (p != null) mostrarPendiente(p.optString("id"), p.optString("resumen"));
+                if (p != null) mostrarPendiente(p.optString("id"), p.optString("resumen"), p.optString("tipo", "caja"));
                 else ocultarPendiente();
+                // recordatorios por voz: Zeus devuelve el texto y la hora; suenan en este teléfono
+                JSONArray rs = r.optJSONArray("recordatorios");
+                if (rs != null && rs.length() > 0) {
+                    for (int i = 0; i < rs.length(); i++) {
+                        JSONObject o = rs.optJSONObject(i);
+                        if (o != null) Recordatorios.agregar(this, o.optString("texto"), o.optLong("t"));
+                    }
+                    repintarHoy();
+                }
                 pintarGasto(r);
             });
         }).start();
@@ -744,9 +756,13 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    private void mostrarPendiente(String id, String resumenTxt) {
+    /** Lo que Zeus va a anotar en la Caja o la cita que va a apartar, esperando el «sí» de Jose. */
+    private void mostrarPendiente(String id, String resumenTxt, String tipo) {
         pendienteId = id;
-        pendienteTxt.setText(resumenTxt + "\n¿Lo anoto?");
+        pendienteTipo = tipo;
+        boolean cita = "cita".equals(tipo);
+        pendienteTxt.setText(resumenTxt + (cita ? "\n¿La aparto?" : "\n¿Lo anoto?"));
+        siBoton.setText(cita ? "Sí, apartala" : "Sí, anotalo");
         pendienteCaja.setVisibility(View.VISIBLE);
     }
 
@@ -758,8 +774,9 @@ public class MainActivity extends Activity {
     private void confirmar(boolean si) {
         String id = pendienteId;
         if (id == null) return;
+        boolean cita = "cita".equals(pendienteTipo);
         ocultarPendiente();
-        respuesta.setText(si ? "Anotando…" : "Listo, no lo anoto.");
+        respuesta.setText(si ? (cita ? "Apartando…" : "Anotando…") : (cita ? "Listo, no la aparto." : "Listo, no lo anoto."));
         estadoNucleo(Nucleo.PENSANDO);
         new Thread(() -> {
             JSONObject r = Zeus.confirmar(this, id, si);
@@ -821,10 +838,32 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Vuelve a pintar la lista de HOY con la agenda guardada (o solo los recordatorios si todavía no hay agenda). */
+    private void repintarHoy() {
+        JSONObject g = null;
+        try { g = new JSONObject(Red.prefs(this).getString("agenda", "{}")); } catch (Exception ignored) {}
+        if (g != null && g.has("citas")) { pintarAgenda(g); return; }
+        hoy.removeAllViews();
+        filasRecordatorios();
+    }
+
+    /** Los recordatorios por voz que faltan, con su botón para quitarlos. */
+    private int filasRecordatorios() {
+        int n = 0;
+        long ahora = System.currentTimeMillis();
+        for (JSONObject o : Recordatorios.pendientes(this)) {
+            int id = o.optInt("id");
+            hoy.addView(fila("⏰ " + Logica.cuandoTxt(o.optLong("t"), ahora) + " · " + o.optString("texto"), "Quitar", null,
+                    () -> { Recordatorios.quitar(this, id); repintarHoy(); }));
+            n++;
+        }
+        return n;
+    }
+
     private void pintarAgenda(JSONObject a) {
         if (!a.has("citas")) return;
         hoy.removeAllViews();
-        int filas = 0;
+        int filas = filasRecordatorios();
         long ahora = System.currentTimeMillis();
         String diaHoy = Zeus.diaSV();
         JSONArray citas = a.optJSONArray("citas");
@@ -855,6 +894,22 @@ public class MainActivity extends Activity {
             hoy.addView(fila("💈 " + c.optString("nombre") + " · hace " + dias + " días", "Escribirle", Logica.waLink(c.optString("tel"), Logica.msgRegreso(c.optString("nombre"), dias))));
             filas++;
         }
+        // Tarjeta Meraki: los que ya llenaron su tarjeta, con el aviso del premio listo para mandar (Jose toca enviar)
+        JSONObject prog = a.optJSONObject("programa");
+        String premio = prog == null ? "" : prog.optString("premio");
+        int sellosMeta = prog == null ? 0 : prog.optInt("meta");
+        JSONArray premios = a.optJSONArray("premios");
+        if (premios != null) for (int i = 0; i < premios.length(); i++) {
+            JSONObject c = premios.optJSONObject(i);
+            if (c == null) continue;
+            String tel = c.optString("tel"), num = Logica.waNumero(tel);
+            String clave = "premio_avisado:" + (num != null ? num : c.optString("nombre"));
+            boolean avisado = ahora - Red.prefs(this).getLong(clave, 0) < 7 * Logica.DIA;
+            String linea = "🏆 " + c.optString("nombre") + " llenó su Tarjeta" + (sellosMeta > 0 ? " (" + c.optInt("sellos") + "/" + sellosMeta + ")" : "") + (avisado ? " · ya le avisaste" : "");
+            hoy.addView(fila(linea, avisado ? "Otra vez" : "Avisarle", Logica.waLink(tel, Logica.msgPremio(c.optString("nombre"), premio)),
+                    () -> { Red.prefs(this).edit().putLong(clave, System.currentTimeMillis()).apply(); repintarHoy(); }));
+            filas++;
+        }
         JSONArray bajo = a.optJSONArray("bajo");
         if (bajo != null && bajo.length() > 0) {
             StringBuilder sb = new StringBuilder("📦 Se está acabando: ");
@@ -869,7 +924,7 @@ public class MainActivity extends Activity {
         }
         double fiados = a.optDouble("fiados", 0);
         hoy.addView(fila(fiados > 0.001 ? "💵 Te deben " + Red.dinero(fiados) : "💵 Nadie te debe nada", null, null));
-        if (filas == 0) hoy.addView(texto("Hoy no hay citas, cumpleaños ni clientes pendientes.", 15, SUAVE), 0);
+        if (filas == 0) hoy.addView(texto("Hoy no hay citas, cumpleaños, premios ni clientes pendientes.", 15, SUAVE), 0);
 
         // las cajitas de números
         int nCitas = Logica.citasDeHoy(tiempos, ahora);
@@ -890,7 +945,10 @@ public class MainActivity extends Activity {
         pintarMeta();
     }
 
-    private LinearLayout fila(String t, String boton, String enlace) {
+    private LinearLayout fila(String t, String boton, String enlace) { return fila(t, boton, enlace, null); }
+
+    /** Una fila de HOY; el botón abre el enlace (WhatsApp) y/o hace «alTocar». */
+    private LinearLayout fila(String t, String boton, String enlace, Runnable alTocar) {
         LinearLayout f = new LinearLayout(this);
         f.setOrientation(LinearLayout.HORIZONTAL);
         f.setGravity(Gravity.CENTER_VERTICAL);
@@ -898,7 +956,7 @@ public class MainActivity extends Activity {
         f.setBackground(piel.fila());
         TextView tv = texto(t, 15, TEXTO);
         f.addView(tv, new LinearLayout.LayoutParams(0, -2, 1));
-        if (boton != null && enlace != null) {
+        if (boton != null && (enlace != null || alTocar != null)) {
             Button b = boton(boton, false);
             b.setTextSize(14);
             b.setMinHeight(dp(40));
@@ -906,8 +964,11 @@ public class MainActivity extends Activity {
             b.setMinimumWidth(0);
             b.setPadding(dp(14), 0, dp(14), 0);
             b.setOnClickListener(v -> {
-                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(enlace))); }
-                catch (ActivityNotFoundException e) { respuesta.setText("No encontré WhatsApp en este teléfono."); }
+                if (enlace != null) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(enlace))); }
+                    catch (ActivityNotFoundException e) { respuesta.setText("No encontré WhatsApp en este teléfono."); return; }
+                }
+                if (alTocar != null) alTocar.run();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.leftMargin = dp(8);

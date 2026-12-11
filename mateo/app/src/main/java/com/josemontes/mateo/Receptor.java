@@ -24,9 +24,19 @@ public class Receptor extends BroadcastReceiver {
             Red.prefs(c).edit().putString("cierre_para", Zeus.diaSV()).apply();
             Alarmas.pedirCierreLuego(c);
             Alarmas.programarCierre(c);
+        } else if (Alarmas.RECORDATORIO.equals(a)) {
+            int id = i.getIntExtra("id", 0);
+            Avisos.recordatorio(c, id, i.getStringExtra("texto"));
+            Recordatorios.sono(c, id);
         } else if (Alarmas.CITA.equals(a)) {
             Avisos.cita(c, i.getLongExtra("t", 0), i.getStringExtra("nombre"), i.getStringExtra("servicio"), i.getStringExtra("tel"));
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
+            // los recordatorios que tocaban con el teléfono apagado suenan ahora, diciendo para cuándo eran
+            long ahora = System.currentTimeMillis();
+            for (JSONObject o : Recordatorios.atrasados(c)) {
+                Avisos.recordatorio(c, o.optInt("id"), o.optString("texto") + " (era para " + Logica.cuandoTxt(o.optLong("t"), ahora) + ")");
+                Recordatorios.sono(c, o.optInt("id"));
+            }
             Alarmas.programarTodo(c);
             try {
                 JSONArray citas = new JSONObject(Red.prefs(c).getString("agenda", "{}")).optJSONArray("citas");

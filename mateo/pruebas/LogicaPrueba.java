@@ -155,6 +155,24 @@ public class LogicaPrueba {
         igual("12:30 p. m.", Logica.horaTxt(12, 30), "mediodía");
         igual("12:00 a. m.", Logica.horaTxt(0, 0), "medianoche");
 
+        // Citas por voz: confirmar con «apartala»
+        igual(true, Logica.esSi("sí, apartala"), "sí, apartala");
+        igual(true, Logica.esSi("apártala"), "apártala con tilde");
+        igual(true, Logica.esSi("agendalo"), "agendalo");
+        igual(false, Logica.esSi("no la apartés"), "no la apartés no es sí");
+
+        // Recordatorios por voz: cuándo suena, dicho corto
+        igual("hoy a las 4:30 p. m.", Logica.cuandoTxt(sv("2026-12-10T16:30:00"), sv("2026-12-10T09:00:00")), "recordatorio de hoy");
+        igual("mañana a las 9:00 a. m.", Logica.cuandoTxt(sv("2026-12-11T09:00:00"), sv("2026-12-10T21:00:00")), "recordatorio de mañana");
+        igual("el sáb 12 dic a las 7:05 a. m.", Logica.cuandoTxt(sv("2026-12-12T07:05:00"), sv("2026-12-10T21:00:00")), "recordatorio de otro día");
+        igual("el vie 1 ene a las 12:00 p. m.", Logica.cuandoTxt(sv("2027-01-01T12:00:00"), sv("2026-12-10T21:00:00")), "recordatorio del otro año");
+
+        // Premios de la Tarjeta Meraki: el mismo mensaje del CRM
+        igual("Ana, ¡completaste tu Tarjeta Meraki! 🏆 En tu próxima visita tenés corte gratis. Escribime para apartarte tu espacio.",
+                Logica.msgPremio("Ana López", "corte gratis"), "aviso del premio listo");
+        igual("¡Completaste tu Tarjeta Meraki! 🏆 En tu próxima visita tenés tu premio. Escribime para apartarte tu espacio.",
+                Logica.msgPremio("", ""), "sin nombre ni premio");
+
         // Estilos de Zeus: se escogen fácil y un nombre raro cae en el HUD holográfico
         igual("hud", Estilo.porId(null).id, "sin nada guardado, HUD holográfico");
         igual("hud", Estilo.porId("raro").id, "un nombre raro vuelve al HUD");

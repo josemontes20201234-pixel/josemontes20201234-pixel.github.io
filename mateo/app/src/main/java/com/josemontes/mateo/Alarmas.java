@@ -26,7 +26,8 @@ import java.util.Set;
  * y la revisión cada media hora.
  */
 final class Alarmas {
-    static final String MANANA = "com.josemontes.mateo.ZEUS_MANANA", CITA = "com.josemontes.mateo.ZEUS_CITA", CIERRE = "com.josemontes.mateo.ZEUS_CIERRE";
+    static final String MANANA = "com.josemontes.mateo.ZEUS_MANANA", CITA = "com.josemontes.mateo.ZEUS_CITA", CIERRE = "com.josemontes.mateo.ZEUS_CIERRE",
+            RECORDATORIO = "com.josemontes.mateo.ZEUS_RECORDATORIO";
     static final int JOB_REVISOR = 77, JOB_MANANA = 78, JOB_CIERRE = 79;
 
     private Alarmas() {}
@@ -35,6 +36,29 @@ final class Alarmas {
         programarManana(c);
         programarCierre(c);
         programarRevisor(c);
+        programarRecordatorios(c);
+    }
+
+    private static int codigoRecordatorio(int id) { return 500000 + Math.floorMod(id, 400000); }
+
+    /** Un recordatorio por voz: suena a su hora con el texto. */
+    static void programarRecordatorio(Context c, int id, long t, String texto) {
+        Intent i = new Intent(c, Receptor.class).setAction(RECORDATORIO).putExtra("id", id).putExtra("texto", texto);
+        poner(c, t, PendingIntent.getBroadcast(c, codigoRecordatorio(id), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    static void quitarRecordatorio(Context c, int id) {
+        PendingIntent pi = PendingIntent.getBroadcast(c, codigoRecordatorio(id), new Intent(c, Receptor.class).setAction(RECORDATORIO),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_NO_CREATE);
+        if (pi == null) return;
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am != null) am.cancel(pi);
+        pi.cancel();
+    }
+
+    /** Vuelve a poner todos los recordatorios que faltan (al abrir, al encender el teléfono y al actualizar la app). */
+    static void programarRecordatorios(Context c) {
+        for (JSONObject o : Recordatorios.pendientes(c)) programarRecordatorio(c, o.optInt("id"), o.optLong("t"), o.optString("texto"));
     }
 
     static int horaManana(Context c) { return Red.prefs(c).getInt("hora_manana", 5); }

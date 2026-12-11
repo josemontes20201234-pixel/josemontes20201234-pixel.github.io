@@ -15,7 +15,7 @@ import android.os.Build;
 /** Las notificaciones de Zeus. Ninguna manda nada a nadie: los mensajes a clientes abren WhatsApp y Jose toca enviar. */
 final class Avisos {
     static final String MANANA = "zeus_manana", CITAS = "zeus_citas", PRESUPUESTO = "zeus_presupuesto", SALDO = "zeus_saldo", INVENTARIO = "zeus_inventario",
-            CIERRE = "zeus_cierre";
+            CIERRE = "zeus_cierre", RECORDATORIOS = "zeus_recordatorios";
     static final int ID_MANANA = 101, ID_CIERRE = 102, ID_PRESUPUESTO = 103, ID_SALDO = 104, ID_INVENTARIO = 105;
 
     private Avisos() {}
@@ -29,6 +29,7 @@ final class Avisos {
         crear(nm, SALDO, "Saldo de Anthropic", NotificationManager.IMPORTANCE_HIGH);
         crear(nm, INVENTARIO, "Inventario que se acaba", NotificationManager.IMPORTANCE_DEFAULT);
         crear(nm, CIERRE, "Cierre del día", NotificationManager.IMPORTANCE_HIGH);
+        crear(nm, RECORDATORIOS, "Recordatorios", NotificationManager.IMPORTANCE_HIGH);
     }
 
     private static void crear(NotificationManager nm, String id, String nombre, int importancia) {
@@ -86,6 +87,13 @@ final class Avisos {
         mostrar(c, ID_CIERRE, base(c, CIERRE, "Cierre del día", texto)
                 .setContentIntent(escuchar)
                 .addAction(accion(c, "▶ Escuchar", escuchar)));
+    }
+
+    /** Un recordatorio por voz que llegó a su hora. */
+    static void recordatorio(Context c, int id, String texto) {
+        String t = texto == null || texto.trim().isEmpty() ? "Tenés un recordatorio." : texto.trim();
+        int n = Math.floorMod(id, 100000);
+        mostrar(c, 600000 + n, base(c, RECORDATORIOS, "⏰ Recordatorio", t).setContentIntent(abrirZeus(c, 700000 + n, null)));
     }
 
     static void cita(Context c, long t, String nombre, String servicio, String tel) {

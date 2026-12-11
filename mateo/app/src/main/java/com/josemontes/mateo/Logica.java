@@ -161,7 +161,7 @@ final class Logica {
     /** ¿Jose confirmó por voz? («sí», «dale», «anótalo», «claro», «va»…) */
     static boolean esSi(String t) {
         String s = limpio(t);
-        return s.matches("(si|dale|claro|va|simon|ok|okay|de una|correcto|anotalo|anotala|hacelo)( .*)?") && !esNo(t);
+        return s.matches("(si|dale|claro|va|simon|ok|okay|de una|correcto|anotalo|anotala|hacelo|apartala|apartalo|agendala|agendalo|ponela|ponelo)( .*)?") && !esNo(t);
     }
 
     /** ¿Jose dijo que no? («no», «mejor no», «cancelalo»…). «noventa» no cuenta. */
@@ -264,6 +264,25 @@ final class Logica {
     /** «5:00 p. m.», «6:05 a. m.», «12:00 a. m.». */
     static String horaTxt(int h, int m) {
         return (h % 12 == 0 ? 12 : h % 12) + ":" + String.format(java.util.Locale.US, "%02d", m) + (h < 12 ? " a. m." : " p. m.");
+    }
+
+    private static final String[] DIAS_C = {"jue", "vie", "sáb", "dom", "lun", "mar", "mié"}; // el día 0 (1/1/1970) fue jueves
+    private static final String[] MESES_C = {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"};
+
+    /** Cuándo suena un recordatorio, dicho corto: «hoy a las 4:30 p. m.», «mañana a las 9:00 a. m.», «el sáb 12 dic a las 7:05 a. m.». */
+    static String cuandoTxt(long t, long ahora) {
+        long dT = Math.floorDiv(t - SV, DIA), dA = Math.floorDiv(ahora - SV, DIA), m = Math.floorMod(t - SV, DIA) / MIN;
+        String h = horaTxt((int) (m / 60), (int) (m % 60));
+        if (dT == dA) return "hoy a las " + h;
+        if (dT == dA + 1) return "mañana a las " + h;
+        java.time.LocalDate f = java.time.LocalDate.ofEpochDay(dT);
+        return "el " + DIAS_C[(int) Math.floorMod(dT, 7L)] + " " + f.getDayOfMonth() + " " + MESES_C[f.getMonthValue() - 1] + " a las " + h;
+    }
+
+    /** El aviso de premio listo de la Tarjeta Meraki (la misma plantilla del CRM), para mandarlo por WhatsApp. */
+    static String msgPremio(String nombre, String premio) {
+        String n = primerNombre(nombre), pr = premio == null || premio.trim().isEmpty() ? "tu premio" : premio.trim();
+        return (n.isEmpty() ? "¡Completaste" : n + ", ¡completaste") + " tu Tarjeta Meraki! 🏆 En tu próxima visita tenés " + pr + ". Escribime para apartarte tu espacio.";
     }
 
     /** Citas a las que todavía les toca su aviso de 30 minutos antes, sin repetir y en orden. */

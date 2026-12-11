@@ -41,15 +41,18 @@ revisar "caso 1"
 echo "=== CASO 2: como el telefono de Jose (vinculado y con agenda guardada) ==="
 adb shell am force-stop $P
 T1=$(( ($(date +%s) + 7200) * 1000 ))
+T2=$(( ($(date +%s) + 10800) * 1000 ))
 cat > /tmp/mateo.xml <<EOF
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
     <string name="clave">0123456789abcdef0123456789abcdef0123456789abcdef</string>
     <boolean name="vinculado" value="true" />
     <boolean name="estilo_elegido" value="true" />
+    <string name="recordatorios">[{&quot;id&quot;:1,&quot;t&quot;:$T2,&quot;texto&quot;:&quot;Comprar navajas&quot;}]</string>
+    <int name="recordatorio_sig" value="2" />
     <int name="bx" value="900" />
     <int name="by" value="800" />
-    <string name="agenda">{&quot;citas&quot;:[{&quot;t&quot;:$T1,&quot;nombre&quot;:&quot;Ana Prueba&quot;,&quot;tel&quot;:&quot;7000-0000&quot;,&quot;servicio&quot;:&quot;Corte&quot;}],&quot;cumple&quot;:[{&quot;nombre&quot;:&quot;Beto Prueba&quot;,&quot;tel&quot;:&quot;&quot;}],&quot;toca&quot;:[{&quot;nombre&quot;:&quot;Carlos Prueba&quot;,&quot;tel&quot;:&quot;7000-0001&quot;,&quot;dias&quot;:29}],&quot;bajo&quot;:[{&quot;n&quot;:&quot;Cafe&quot;,&quot;stock&quot;:-10}],&quot;fiados&quot;:12,&quot;hoy&quot;:{&quot;vendido&quot;:18.5,&quot;cobros&quot;:4,&quot;gastado&quot;:2.25},&quot;mes&quot;:{&quot;vendido&quot;:420.5,&quot;gastado&quot;:180},&quot;gastado&quot;:0.09,&quot;limite&quot;:3}</string>
+    <string name="agenda">{&quot;citas&quot;:[{&quot;t&quot;:$T1,&quot;nombre&quot;:&quot;Ana Prueba&quot;,&quot;tel&quot;:&quot;7000-0000&quot;,&quot;servicio&quot;:&quot;Corte&quot;}],&quot;cumple&quot;:[{&quot;nombre&quot;:&quot;Beto Prueba&quot;,&quot;tel&quot;:&quot;&quot;}],&quot;toca&quot;:[{&quot;nombre&quot;:&quot;Carlos Prueba&quot;,&quot;tel&quot;:&quot;7000-0001&quot;,&quot;dias&quot;:29}],&quot;bajo&quot;:[{&quot;n&quot;:&quot;Cafe&quot;,&quot;stock&quot;:-10}],&quot;fiados&quot;:12,&quot;hoy&quot;:{&quot;vendido&quot;:18.5,&quot;cobros&quot;:4,&quot;gastado&quot;:2.25},&quot;mes&quot;:{&quot;vendido&quot;:420.5,&quot;gastado&quot;:180},&quot;programa&quot;:{&quot;meta&quot;:8,&quot;premio&quot;:&quot;corte gratis&quot;},&quot;premios&quot;:[{&quot;nombre&quot;:&quot;Rosa Prueba&quot;,&quot;tel&quot;:&quot;7000-0002&quot;,&quot;sellos&quot;:8}],&quot;gastado&quot;:0.09,&quot;limite&quot;:3}</string>
 </map>
 EOF
 adb push /tmp/mateo.xml /data/local/tmp/mateo.xml
@@ -149,5 +152,6 @@ echo "=== REGISTRO ==="
 adb logcat -d | grep -iE "AndroidRuntime|$P|zeus" | tail -80
 adb shell dumpsys alarm | grep -q "com.josemontes.mateo.ZEUS_MANANA" || { echo "FALLA: no quedó la alarma del resumen"; FALLO=1; }
 adb shell dumpsys alarm | grep -q "com.josemontes.mateo.ZEUS_CIERRE" || { echo "FALLA: no quedó la alarma del cierre del día"; FALLO=1; }
+adb shell dumpsys alarm | grep -q "com.josemontes.mateo.ZEUS_RECORDATORIO" || { echo "FALLA: no quedó la alarma del recordatorio de prueba"; FALLO=1; }
 echo "RESULTADO: $([ $FALLO -eq 0 ] && echo 'todo bien' || echo 'hubo fallas')"
 exit $FALLO
