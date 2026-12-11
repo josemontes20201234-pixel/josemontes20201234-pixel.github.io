@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
     private double gastado = -1, limite = 3;
     private Voz voz;
     private SpeechRecognizer oido;
-    private String pendienteId, pendienteTipo;
+    private String pendienteId, pendienteTipo, respuestaPedida;
     private ManosLibres manos;
     private ImageView manosBoton;
     private Button siBoton;
@@ -639,8 +639,20 @@ public class MainActivity extends Activity {
         nucleo.estado(e);
         boolean libres = manos != null && manos.encendido();
         nucleoTxt.setText(e == Nucleo.ESCUCHANDO ? "ESCUCHANDO…" : e == Nucleo.PENSANDO ? "PENSANDO…" : e == Nucleo.HABLANDO ? "HABLANDO…" : libres ? "DECÍ «ZEUS»" : "SISTEMA LISTO");
-        if (libres) { if (e == Nucleo.REPOSO) manos.seguir(); else manos.pausar(); } // mientras Zeus escucha, piensa o habla, no se oye a sí mismo
+        if (!libres || raiz == null) return;
+        // mientras Zeus escucha, piensa o habla, no se oye a sí mismo; si quedó preguntando «¿Lo anoto?», escucha el sí o el no una vez
+        raiz.removeCallbacks(oirRespuesta);
+        if (e != Nucleo.REPOSO) manos.pausar();
+        else if (pendienteId != null && !pendienteId.equals(respuestaPedida)) raiz.postDelayed(oirRespuesta, 900);
+        else manos.seguir();
     }
+
+    /** Manos libres con algo pendiente: cuando Zeus termina de preguntar, escucha la respuesta sin que digás «Zeus». */
+    private final Runnable oirRespuesta = () -> {
+        if (pendienteId == null || !manos.encendido() || nucleo.estado() != Nucleo.REPOSO || pendienteId.equals(respuestaPedida)) return;
+        respuestaPedida = pendienteId;
+        escuchar();
+    };
 
     /** Enciende o apaga manos libres: con la app abierta, decís «Zeus…» sin tocar el teléfono (la pantalla se queda encendida). */
     private void alternarManos() {
