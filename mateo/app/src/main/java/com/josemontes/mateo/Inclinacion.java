@@ -5,6 +5,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.util.Log;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -26,7 +27,7 @@ final class Inclinacion implements SensorEventListener {
     private View fondo;
     private final float[] q = new float[4], qBase = new float[4], rot = new float[9], rotBase = new float[9], cambio = new float[3];
     private boolean hayBase, activa;
-    private float x, y;
+    private float x, y, xPintado, yPintado;
 
     Inclinacion(Context c) {
         sm = c.getSystemService(SensorManager.class);
@@ -46,7 +47,7 @@ final class Inclinacion implements SensorEventListener {
     void empezar() {
         if (activa || sm == null || sensor == null) return;
         hayBase = false;
-        activa = sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME);
+        activa = sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI); // unas 16 veces por segundo: suave y liviano
     }
 
     void parar() {
@@ -56,8 +57,18 @@ final class Inclinacion implements SensorEventListener {
         aplicar();
     }
 
+    /** Si algo falla con el sensor, el holograma se queda quieto (nunca se cierra la app por esto). */
+    private void fallo(RuntimeException e) {
+        Log.w("Zeus", "Inclinación apagada", e);
+        parar();
+    }
+
     @Override
     public void onSensorChanged(SensorEvent ev) {
+        try { girar(ev); } catch (RuntimeException e) { fallo(e); }
+    }
+
+    private void girar(SensorEvent ev) {
         if (ev.values.length < 3) return;
         q[0] = ev.values[0]; q[1] = ev.values[1]; q[2] = ev.values[2];
         q[3] = ev.values.length > 3 ? ev.values[3] : (float) Math.sqrt(Math.max(0, 1 - q[0] * q[0] - q[1] * q[1] - q[2] * q[2]));
@@ -73,12 +84,14 @@ final class Inclinacion implements SensorEventListener {
         SensorManager.getRotationMatrixFromVector(rotBase, qBase);
         SensorManager.getAngleChange(cambio, rot, rotBase); // [z, x, y] en radianes, respecto a la posición «derecha»
         float tx = limitar((float) Math.toDegrees(cambio[2]) * 0.6f), ty = limitar((float) Math.toDegrees(cambio[1]) * 0.6f);
-        x += (tx - x) * 0.25f;
-        y += (ty - y) * 0.25f;
-        aplicar();
+        x += (tx - x) * 0.35f;
+        y += (ty - y) * 0.35f;
+        // solo se redibuja si cambió de verdad (el sensor tiembla aunque el teléfono esté quieto)
+        if (Math.abs(x - xPintado) >= 0.15f || Math.abs(y - yPintado) >= 0.15f) aplicar();
     }
 
     private void aplicar() {
+        xPintado = x; yPintado = y;
         for (View v : vistas) { v.setRotationY(x); v.setRotationX(-y); }
         if (fondo != null) { fondo.setTranslationX(-x * 1.3f * d); fondo.setTranslationY(y * 1.3f * d); }
     }
