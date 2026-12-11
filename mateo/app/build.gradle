@@ -25,4 +25,13 @@ android {
     }
     lint { checkReleaseBuilds false; abortOnError false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // Fotos de la pantalla sin emulador (Robolectric dibuja las vistas de verdad con Skia en la compu de pruebas)
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all { testLogging { showStandardStreams = true; events 'passed', 'failed' } }
+    }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

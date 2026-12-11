@@ -2,7 +2,7 @@
 name: Zeus bisecar (temporal)
 on:
   push:
-    branches: [zeus-futuro]
+    branches: [zeus-bisecar-apagado]
     paths: ['mateo/**', '.github/workflows/zeus-bisecar.yml']
 permissions:
   contents: read

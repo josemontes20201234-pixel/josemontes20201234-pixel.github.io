@@ -30,6 +30,9 @@ echo "Red después: $(red)"
 sin_red || { echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1; }
 echo "Emulador sin internet: listo para probar"
 
+# El emulador de GitHub descompone el dibujo con Vulkan (desde dic. 2026 pasa hasta con la 1.0.6): que dibuje con OpenGL.
+# Solo cambia el emulador de prueba; el teléfono de Jose dibuja como siempre.
+adb shell setprop debug.hwui.renderer skiagl
 adb install -r -g "$APK" || exit 1
 
 echo "=== CASO 1: primera vez, sin vincular ==="
