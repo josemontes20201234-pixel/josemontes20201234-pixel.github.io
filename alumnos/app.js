@@ -36,6 +36,13 @@ const IC = {
   google: '<svg viewBox="0 0 24 24" width="20" height="20"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8.1z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.8 0-5.2-1.9-6.1-4.5H2.2v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.9 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.2a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.1 1.6l3.1-3.1A11 11 0 0 0 2.2 7.1l3.7 2.8C6.8 7.3 9.2 5.4 12 5.4z"/></svg>'
 };
 
+/* ---------- estilo de la app: «Bento de vidrio» (el de entrada) o «Clásico» ---------- */
+const KEY_ESTILO = "alumnos_estilo";
+function estiloApp() { try { return localStorage.getItem(KEY_ESTILO) === "clasico" ? "clasico" : "bento" } catch { return "bento" } }
+function aplicarEstilo() { document.body.classList.toggle("bento", estiloApp() === "bento") }
+aplicarEstilo();
+const bloqueEstilo = () => `<section class="estilo-app"><span class="lbl">Estilo de la app</span><div class="seg">${[["bento", "Bento de vidrio"], ["clasico", "Clásico"]].map(([v, t]) => `<button type="button" data-estilo="${v}" aria-pressed="${estiloApp() === v}">${t}</button>`).join("")}</div></section>`;
+
 /* ---------- datos ---------- */
 let ALUMNOS = [], PAGOS = [], stop = [];
 let V = { tab: "home", filtro: "activo", q: "" };
@@ -130,7 +137,7 @@ function vHome() {
   const esperado = act.reduce((s, a) => s + (+a.mensualidad || 0), 0);
   const deben = ests.filter(([a, e]) => e.deuda > 0.009 && a.estado !== "pausado").sort((x, y) => y[1].deuda - x[1].deuda);
   if (!ALUMNOS.length) return `<div class="page-h"><span class="lbl">${mLabel(mes, true)}</span><h1>Resumen</h1></div>
-   <div class="empty"><b style="color:var(--fg)">Todavía no tenés alumnos</b><span>Cuando inscribás al primero, aquí vas a ver cuánto cobraste en el mes y quién te debe.</span><button class="btn" type="button" data-new="alumno">Inscribir primer alumno</button></div>`;
+   <div class="empty"><b style="color:var(--fg)">Todavía no tenés alumnos</b><span>Cuando inscribás al primero, aquí vas a ver cuánto cobraste en el mes y quién te debe.</span><button class="btn" type="button" data-new="alumno">Inscribir primer alumno</button></div>${bloqueEstilo()}`;
   return `<div class="page-h"><span class="lbl">${mLabel(mes, true)}</span><h1>Resumen</h1></div>
   <div class="stats">
    <div class="stat gold"><span>Cobrado este mes</span><b>${money(cobradoMes)}</b></div>
@@ -139,7 +146,7 @@ function vHome() {
    <div class="stat"><span>Mensualidades del mes</span><b>${money(esperado)}</b></div>
   </div>
   <section class="block"><h2>Te deben</h2>${deben.length ? `<div class="list">${deben.map(([a, e]) => itemAlumno(a, e, `${e.pendientes.length ? e.pendientes.map(d => mLabel(d.mes)).join(", ") : ""}${e.deudaInsc > 0.009 ? (e.pendientes.length ? " · " : "") + "inscripción" : ""}`)).join("")}</div>` : '<div class="empty">Todos están al día. 👌</div>'}</section>
-  <section class="block"><h2>Últimos pagos</h2>${PAGOS.length ? `<div class="list">${PAGOS.slice(0, 5).map(itemPago).join("")}</div>` : '<div class="empty">Todavía no hay pagos registrados.</div>'}</section>`;
+  <section class="block"><h2>Últimos pagos</h2>${PAGOS.length ? `<div class="list">${PAGOS.slice(0, 5).map(itemPago).join("")}</div>` : '<div class="empty">Todavía no hay pagos registrados.</div>'}</section>${bloqueEstilo()}`;
 }
 function itemAlumno(a, e, sub) {
   return `<button type="button" class="item" data-alumno="${a.id}"><span class="av">${esc(initials(a.nombre))}</span><span style="min-width:0"><b>${esc(a.nombre)}</b><small>${esc(sub ?? [a.grupo, a.tel].filter(Boolean).join(" · "))}</small></span>${pillDe(a, e)}</button>`;
@@ -297,6 +304,7 @@ document.addEventListener("click", e => {
   const t = e.target;
   const tab = t.closest("[data-tab]"); if (tab) { V.tab = tab.dataset.tab; render(); scrollTo({ top: 0 }); return }
   const f = t.closest("[data-f]"); if (f) { V.filtro = f.dataset.f; render(); return }
+  const es = t.closest("[data-estilo]"); if (es) { try { localStorage.setItem(KEY_ESTILO, es.dataset.estilo) } catch { } aplicarEstilo(); render(); return }
   const al = t.closest("[data-alumno]"); if (al) { verAlumno(al.dataset.alumno); return }
   const pg = t.closest("[data-pago]"); if (pg) { const p = PAGOS.find(x => x.id === pg.dataset.pago); if (p) formPago(null, p); return }
   const pay = t.closest("[data-pay]"); if (pay) { formPago(pay.dataset.pay); return }

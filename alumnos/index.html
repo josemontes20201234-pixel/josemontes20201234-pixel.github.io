@@ -116,9 +116,46 @@ p{margin:0}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(160px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;max-width:90vw}
 .confirm{background:var(--bad-soft);border-radius:12px;padding:12px;display:grid;gap:10px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+/* ===================== estilo «Bento de vidrio» (Resumen › Estilo de la app) =====================
+   El resumen en tarjetas de vidrio de distintos tamaños y todo lo demás con tarjetas de vidrio; «Clásico» queda como era. */
+.fondo-bento{display:none}
+body.bento{--vidrio:radial-gradient(120% 70% at 0% 0%,rgba(255,250,235,.08),transparent 55%),linear-gradient(150deg,rgba(255,246,222,.12),rgba(255,246,222,.04) 52%,rgba(255,246,222,.025));--vidrio2:rgba(255,246,222,.055);--borde:rgba(255,236,190,.13);--brillo:rgba(255,242,212,.26);--sombra:0 16px 36px -14px rgba(0,0,0,.65)}
+body.bento .fondo-bento{display:block;position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(50% 26% at 92% 6%,rgba(209,169,87,.34),transparent 72%),
+  radial-gradient(56% 30% at 0% 38%,rgba(61,103,168,.30),transparent 72%),
+  radial-gradient(52% 28% at 100% 70%,rgba(98,182,140,.16),transparent 72%),
+  radial-gradient(64% 32% at 10% 100%,rgba(194,65,58,.26),transparent 72%),var(--bg)}
+html:has(body.bento){background:var(--bg)}
+body.bento{background:transparent}
+body.bento .top,body.bento::before{background:color-mix(in srgb,var(--bg) 60%,transparent);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+body.bento .top{top:calc(env(safe-area-inset-top,0px) + 8px);margin-top:8px;padding:10px 10px 10px 16px;border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:24px;box-shadow:var(--sombra)}
+/* el resumen en bento: lo cobrado en grande, por cobrar y activos en cuadritos, las mensualidades a lo ancho */
+body.bento .stats{gap:12px}
+body.bento .stat{background:var(--vidrio);border:1px solid var(--borde);border-top-color:var(--brillo);box-shadow:var(--sombra);border-radius:22px;padding:16px;min-height:108px;align-content:space-between;
+  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+body.bento .stat.gold{grid-column:1/-1;min-height:132px;border-radius:24px;background:radial-gradient(120% 95% at 100% 0%,color-mix(in srgb,var(--brass) 28%,transparent),transparent 62%),var(--vidrio)}
+body.bento .stat.gold b{font-size:46px}
+body.bento .stats .stat:last-child{grid-column:1/-1;min-height:0;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+body.bento .stats .stat:last-child b{font-size:22px}
+/* lo demás: tarjetas de vidrio */
+body.bento .item,body.bento .pay{background:var(--vidrio2);border-color:var(--borde);border-top-color:var(--brillo);border-radius:18px}
+body.bento .empty{border-color:var(--borde);border-radius:20px;background:var(--vidrio2)}
+body.bento .iconbtn,body.bento .search,body.bento .filters button,body.bento .seg button,body.bento .form input,body.bento .form select,body.bento .form textarea{background:var(--vidrio2);border-color:var(--borde)}
+body.bento .filters button[aria-pressed="true"],body.bento .seg button[aria-pressed="true"]{background:var(--brass);border-color:transparent}
+body.bento .sheet{background:linear-gradient(180deg,rgba(255,246,222,.07),transparent 140px),color-mix(in srgb,var(--surface) 82%,transparent);border:1px solid var(--borde);border-bottom:0;border-top-color:var(--brillo);border-radius:26px 26px 0 0;
+  -webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%)}
+body.bento .fab{border-radius:20px;box-shadow:0 14px 30px -10px color-mix(in srgb,var(--brass) 70%,transparent)}
+/* la barra de abajo: una pastilla de vidrio que flota */
+body.bento .tabs{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:6px 8px;border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:26px;
+  background:color-mix(in srgb,var(--surface) 55%,transparent);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:var(--sombra)}
+body.bento .tabs button{border-radius:20px}
+.estilo-app{margin-top:30px;display:grid;gap:10px}
 </style>
 </head>
 <body>
+<script>/* el estilo guardado, antes de pintar nada (Bento de vidrio es el de entrada) */
+try{if(localStorage.getItem("alumnos_estilo")!=="clasico")document.body.classList.add("bento")}catch(e){document.body.classList.add("bento")}</script>
+<div class="fondo-bento" aria-hidden="true"></div>
 <div id="app"><div class="hero"><div class="pole"></div><h1>Meraki <em>Alumnos</em></h1><p class="muted">Cargando…</p></div></div>
 <div class="tabs" id="tabs" hidden><nav></nav></div>
 <button class="fab" id="fab" type="button" aria-label="Agregar" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
