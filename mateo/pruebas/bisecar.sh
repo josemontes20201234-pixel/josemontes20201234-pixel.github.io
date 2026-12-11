@@ -13,6 +13,9 @@ adb shell svc wifi disable
 adb shell svc data disable
 for i in 1 2 3 4 5 6; do sleep 3; sin_red && break; done
 sin_red || { echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1; }
+# El emulador de GitHub descompone el dibujo con Vulkan (pasa hasta con la 1.0.6): las apps dibujan con OpenGL.
+adb shell setprop debug.hwui.renderer skiagl
+adb shell getprop debug.hwui.renderer
 adb install -r -g "$APK" || exit 1
 case "$VARIANTE" in
   vidrio) EXTRA='<string name="estilo">vidrio</string>';;
@@ -21,6 +24,7 @@ case "$VARIANTE" in
   marcos) EXTRA='<string name="estilo">hud</string><boolean name="prueba_sin_fondo" value="true" />';;
   hud)    EXTRA='<string name="estilo">hud</string>';;
   cabina) EXTRA='<string name="estilo">cabina</string>';;
+  holo)   EXTRA='<string name="estilo">holo</string>';;
 esac
 cat > /tmp/mateo.xml <<EOX
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>

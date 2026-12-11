@@ -3,7 +3,7 @@ name: Zeus control (temporal)
 on:
   push:
     branches: [zeus-control]
-    paths: ['.github/workflows/zeus-control.yml']
+    paths: ['.github/workflows/zeus-control.yml', 'mateo/pruebas/bisecar.sh']
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [v106, parte1, v106-otra]
+        include:
+          - { version: v106, variante: vidrio }
+          - { version: v106-otra, variante: vidrio }
+          - { version: parte1, variante: vidrio }
+          - { version: parte1, variante: hud }
+          - { version: parte1, variante: cabina }
+          - { version: parte1, variante: holo }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,4 +49,4 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: VARIANTE=vidrio bash herramientas/mateo/pruebas/bisecar.sh
+          script: VARIANTE=${{ matrix.variante }} bash herramientas/mateo/pruebas/bisecar.sh
