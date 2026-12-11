@@ -223,9 +223,15 @@ export async function sumarGastoAgente(env, costo) {
 }
 export async function rutasCorreo(env, ruta, d, origen) {
   if (ruta === "/zeus/correo/google/llave") {
-    const id = String(d.id || "").trim(), secreto = String(d.secreto || "").trim();
-    if (!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(id)) return { error: "Eso no parece el «Client ID» de Google: termina en .apps.googleusercontent.com" };
-    if (!/^[A-Za-z0-9_-]{20,100}$/.test(secreto)) return { error: "Eso no parece el «Client secret» de Google (empieza con GOCSPX-)." };
+    // Se buscan en lo pegado (en cualquiera de los dos cuadros): el teléfono puede copiar la etiqueta, saltos de línea o caracteres invisibles.
+    const INVISIBLES = /[\u200B-\u200F\u2060\uFEFF\u00AD]/g;
+    const cuadros = [String(d.id || ""), String(d.secreto || "")].map((x) => x.replace(INVISIBLES, ""));
+    const mId = /([0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com)/i.exec(cuadros.join("\n"));
+    const mSecreto = /(GOCSPX-[A-Za-z0-9_-]{10,100})/.exec(cuadros.join("\n"));
+    const id = mId ? mId[1].toLowerCase() : "";
+    const secreto = mSecreto ? mSecreto[1] : (cuadros.map((x) => x.trim()).find((x) => /^[A-Za-z0-9_-]{20,100}$/.test(x)) || "");
+    if (!id) return { error: "No encontré el «Client ID»: es el que termina en .apps.googleusercontent.com. Copialo con el botoncito de copiar que tiene a la par." };
+    if (!secreto) return { error: "No encontré el «Client secret» (empieza con GOCSPX-). Copialo con el botoncito de copiar que tiene a la par." };
     // con un código de mentira: si la app existe, Google dice «invalid_grant»; si los datos están mal, «invalid_client»
     const { r, j } = await formulario(GOOGLE_TOKEN, { client_id: id, client_secret: secreto, code: "zeus-prueba", grant_type: "authorization_code", redirect_uri: origen + VUELTA_GOOGLE });
     if (j.error === "invalid_client" || j.error === "unauthorized_client") return { error: "Google no aceptó esos datos. Revisá que copiaste completos el Client ID y el Client secret." };

@@ -375,6 +375,14 @@ await prueba("los datos de la app de Google se revisan con Google, se guardan y 
   r = await zeus("/zeus/correo/google/llave", { id: APP_ID, secreto: "GOCSPX-" + "x".repeat(28) });
   assert.match(r.j.error, /no aceptó/);
   assert.equal(kv.get("zeus:google:cliente"), undefined);
+  // copiado con la etiqueta, saltos de línea y caracteres invisibles, en mayúsculas o con los cuadros al revés: igual se encuentra
+  r = await zeus("/zeus/correo/google/llave", { id: "ID de cliente\n" + APP_ID.toUpperCase().replace(".APPS", "\u200b.APPS") + " ", secreto: "x" });
+  assert.match(r.j.error, /Client secret/, "con el ID bien y sin secreto, el aviso es del secreto");
+  assert.equal(kv.get("zeus:google:cliente"), undefined);
+  r = await zeus("/zeus/correo/google/llave", { id: APP_SECRETO, secreto: "\u200b" + APP_ID + "\n" });
+  assert.deepEqual(r.j, { ok: true }, "los dos datos al revés también sirven");
+  assert.deepEqual(JSON.parse(kv.get("zeus:google:cliente")), { id: APP_ID, secreto: APP_SECRETO });
+  kv.delete("zeus:google:cliente"); kv.set("zeus:composio", "ak_vieja"); kv.set("zeus:correo:meraki", "{}");
   r = await zeus("/zeus/correo/google/llave", { id: " " + APP_ID + "\n", secreto: APP_SECRETO + " " });
   assert.deepEqual(r.j, { ok: true });
   assert.deepEqual(JSON.parse(kv.get("zeus:google:cliente")), { id: APP_ID, secreto: APP_SECRETO });
