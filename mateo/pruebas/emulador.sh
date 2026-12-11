@@ -139,7 +139,15 @@ adb push /tmp/mateo.xml /data/local/tmp/mateo.xml && adb shell chmod 644 /data/l
 adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 
 echo "=== CASO 6: el widget está registrado y el micrófono del widget abre Zeus escuchando ==="
-adb shell dumpsys appwidget | grep -q "com.josemontes.mateo/.ZeusWidget" || { echo "FALLA: el widget de Zeus no aparece en la lista de widgets"; FALLO=1; }
+# dumpsys escribe el nombre completo (com.josemontes.mateo/com.josemontes.mateo.ZeusWidget), no el corto con punto
+W=$(adb shell dumpsys appwidget | tr -d '\r' | grep -m1 "com.josemontes.mateo/.*ZeusWidget")
+if [ -n "$W" ]; then echo "Widget registrado: $(echo "$W" | sed 's/^ *//')"
+else
+  echo "FALLA: el widget de Zeus no aparece en la lista de widgets"
+  adb shell dumpsys appwidget | tr -d '\r' | grep -i -m8 "provider\|mateo"
+  adb logcat -d | grep -i -m10 "appwidget"
+  FALLO=1
+fi
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity --es accion escuchar
 sleep 6
