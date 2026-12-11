@@ -4,8 +4,12 @@
 # Solo usa datos de prueba inventados; el servidor responde «No autorizado» a la clave falsa.
 set -x
 FALLO=0
+# Ningún comando de adb puede quedarse esperando para siempre (si el emulador se cae, «adb logcat» espera el dispositivo sin fin)
+adb() { timeout 120 command adb "$@"; }
 revisar() { # $1 = nombre del caso
   sleep 1
+  # el emulador de GitHub a veces se cae solo (pasa hasta con versiones viejas): eso no es una falla de la app
+  adb get-state >/dev/null 2>&1 || { echo "EMULADOR CAÍDO en $1: se cayó el emulador de pruebas, no la app"; exit 3; }
   sin_red || { echo "FALLA en $1: volvió el internet; se cierra la app y se para la prueba"; adb shell am force-stop $P; exit 1; }
   adb shell pidof $P >/dev/null || { echo "FALLA en $1: la app no está corriendo"; FALLO=1; }
   local c; c=$(adb logcat -d -b crash)
