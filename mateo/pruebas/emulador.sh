@@ -4,8 +4,13 @@
 # Solo usa datos de prueba inventados; el servidor responde «No autorizado» a la clave falsa.
 set -x
 FALLO=0
+# Ningún comando de adb puede quedarse esperando para siempre (si el emulador se cae, «adb logcat» espera el dispositivo sin fin)
+ADB_BIN=$(type -P adb)
+adb() { timeout 120 "$ADB_BIN" "$@"; }
 revisar() { # $1 = nombre del caso
   sleep 1
+  # el emulador de GitHub a veces se cae solo (pasa hasta con versiones viejas): eso no es una falla de la app
+  adb get-state >/dev/null 2>&1 || { echo "EMULADOR CAÍDO en $1: se cayó el emulador de pruebas, no la app"; exit 3; }
   sin_red || { echo "FALLA en $1: volvió el internet; se cierra la app y se para la prueba"; adb shell am force-stop $P; exit 1; }
   adb shell pidof $P >/dev/null || { echo "FALLA en $1: la app no está corriendo"; FALLO=1; }
   local c; c=$(adb logcat -d -b crash)
@@ -30,6 +35,9 @@ echo "Red después: $(red)"
 sin_red || { echo "FALLA: el emulador sigue con internet; por seguridad no se abre la app"; exit 1; }
 echo "Emulador sin internet: listo para probar"
 
+# El emulador de GitHub descompone el dibujo con Vulkan (desde dic. 2026 pasa hasta con la 1.0.6): que dibuje con OpenGL.
+# Solo cambia el emulador de prueba; el teléfono de Jose dibuja como siempre.
+adb shell setprop debug.hwui.renderer skiagl
 adb install -r -g "$APK" || exit 1
 
 echo "=== CASO 1: primera vez, sin vincular ==="
@@ -98,8 +106,7 @@ if [ "${CAPTURAS:-0}" = "1" ]; then
   adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 fi
 
-echo "=== CASO 5: cada estilo abre bien (con animaciones) y el selector de la primera vez ==="
-adb shell settings put global animator_duration_scale 1
+echo "=== CASO 5: cada estilo abre bien y el selector de la primera vez ==="
 poner_prefs() { # $1 = lo que se agrega después de «vinculado»
   sed "s#<boolean name=\"vinculado\" value=\"true\" />#<boolean name=\"vinculado\" value=\"true\" />$1#" /tmp/mateo.xml > /tmp/mateo_e.xml
   adb shell am force-stop $P
@@ -107,6 +114,8 @@ poner_prefs() { # $1 = lo que se agrega después de «vinculado»
   adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 }
 for e in hud cabina holo vidrio; do
+  # el holograma, con animaciones: así corre el sensor de giro de verdad (los demás ya se prueban animados en las fotos de Robolectric)
+  if [ "$e" = holo ]; then adb shell settings put global animator_duration_scale 1; else adb shell settings put global animator_duration_scale 0; fi
   poner_prefs "<string name=\"estilo\">$e</string>"
   adb logcat -c
   adb shell am start -W -n $P/.MainActivity

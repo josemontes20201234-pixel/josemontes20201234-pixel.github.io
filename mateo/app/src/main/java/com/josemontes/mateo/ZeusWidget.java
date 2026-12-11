@@ -55,55 +55,60 @@ public class ZeusWidget extends AppWidgetProvider {
 
     private static void pintar(Context c, AppWidgetManager m, int id) {
         try {
-            SharedPreferences p = Red.prefs(c);
-            Paleta pal = Paleta.porId(p.getString("paleta", "lima"));
-            Estilo e = Estilo.porId(p.getString("estilo", Estilo.HUD.id));
-            float d = c.getResources().getDisplayMetrics().density;
             Bundle o = m.getAppWidgetOptions(id);
             int anchoDp = Math.max(180, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250));
             int altoDp = Math.max(80, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110));
-            RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_zeus);
-            rv.setImageViewBitmap(R.id.w_fondo, fondo(c, e, pal, Math.round(anchoDp * d), Math.round(altoDp * d), d));
-            rv.setImageViewBitmap(R.id.w_nucleo, nucleo(c, pal, Math.round(72 * d)));
-            rv.setInt(R.id.w_mic, "setColorFilter", pal.brillo);
-            rv.setTextColor(R.id.w_titulo, pal.brillo);
-            rv.setTextColor(R.id.w_vendido, pal.texto);
-            rv.setTextColor(R.id.w_citas, pal.suave());
-            rv.setTextColor(R.id.w_meta, pal.tenue());
-            long ahora = System.currentTimeMillis();
-            rv.setTextViewText(R.id.w_titulo, "ZEUS · " + Logica.fechaCorta(ahora));
-            JSONObject a = new JSONObject(p.getString("agenda", "{}"));
-            if (!a.has("citas")) {
-                rv.setTextViewText(R.id.w_vendido, "Hola, Jose");
-                rv.setTextViewText(R.id.w_citas, "Abrí Zeus para traer tus números");
-                rv.setTextViewText(R.id.w_meta, "");
-                rv.setViewVisibility(R.id.w_meta_barra, View.GONE);
-            } else {
-                JSONObject h = a.optJSONObject("hoy");
-                rv.setTextViewText(R.id.w_vendido, (h == null ? "—" : Logica.plata(h.optDouble("vendido", 0))) + " hoy");
-                List<Long> tiempos = new ArrayList<>();
-                JSONArray citas = a.optJSONArray("citas");
-                if (citas != null) for (int i = 0; i < citas.length(); i++) { JSONObject x = citas.optJSONObject(i); if (x != null) tiempos.add(x.optLong("t")); }
-                int n = Logica.citasDeHoy(tiempos, ahora);
-                String prox = Logica.proximaCita(tiempos, ahora);
-                rv.setTextViewText(R.id.w_citas, n == 0 ? "Sin citas hoy" : (n == 1 ? "1 cita" : n + " citas") + (prox.isEmpty() ? " · ya pasaron" : " · próxima " + prox));
-                JSONObject mes = a.optJSONObject("mes");
-                double meta = p.getFloat("meta", (float) Logica.META_POR_DEFECTO);
-                if (mes != null) {
-                    double llevado = mes.optDouble("vendido", 0) - mes.optDouble("gastado", 0);
-                    rv.setViewVisibility(R.id.w_meta_barra, View.VISIBLE);
-                    rv.setImageViewBitmap(R.id.w_meta_barra, barra(pal, Logica.porcentaje(Math.max(0, llevado), meta)));
-                    rv.setTextViewText(R.id.w_meta, "Meta: " + Logica.plata(llevado) + " de " + Logica.plataCorta(meta));
-                } else {
-                    rv.setViewVisibility(R.id.w_meta_barra, View.GONE);
-                    rv.setTextViewText(R.id.w_meta, "");
-                }
-            }
-            rv.setOnClickPendingIntent(R.id.w_raiz, abrir(c, 801, null));
-            rv.setOnClickPendingIntent(R.id.w_nucleo, abrir(c, 802, "escuchar"));
-            rv.setOnClickPendingIntent(R.id.w_mic, abrir(c, 802, "escuchar"));
-            m.updateAppWidget(id, rv);
+            m.updateAppWidget(id, armar(c, anchoDp, altoDp));
         } catch (Exception ex) { Log.w("Zeus", "No se pudo pintar el widget", ex); }
+    }
+
+    /** El widget de ese tamaño (en dp), con los números guardados y los colores y el estilo escogidos. */
+    static RemoteViews armar(Context c, int anchoDp, int altoDp) throws Exception {
+        SharedPreferences p = Red.prefs(c);
+        Paleta pal = Paleta.porId(p.getString("paleta", "lima"));
+        Estilo e = Estilo.porId(p.getString("estilo", Estilo.HUD.id));
+        float d = c.getResources().getDisplayMetrics().density;
+        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_zeus);
+        rv.setImageViewBitmap(R.id.w_fondo, fondo(c, e, pal, Math.round(anchoDp * d), Math.round(altoDp * d), d));
+        rv.setImageViewBitmap(R.id.w_nucleo, nucleo(c, pal, Math.round(72 * d)));
+        rv.setInt(R.id.w_mic, "setColorFilter", pal.brillo);
+        rv.setTextColor(R.id.w_titulo, pal.brillo);
+        rv.setTextColor(R.id.w_vendido, pal.texto);
+        rv.setTextColor(R.id.w_citas, pal.suave());
+        rv.setTextColor(R.id.w_meta, pal.tenue());
+        long ahora = System.currentTimeMillis();
+        rv.setTextViewText(R.id.w_titulo, "ZEUS · " + Logica.fechaCorta(ahora));
+        JSONObject a = new JSONObject(p.getString("agenda", "{}"));
+        if (!a.has("citas")) {
+            rv.setTextViewText(R.id.w_vendido, "Hola, Jose");
+            rv.setTextViewText(R.id.w_citas, "Abrí Zeus para traer tus números");
+            rv.setTextViewText(R.id.w_meta, "");
+            rv.setViewVisibility(R.id.w_meta_barra, View.GONE);
+        } else {
+            JSONObject h = a.optJSONObject("hoy");
+            rv.setTextViewText(R.id.w_vendido, (h == null ? "—" : Logica.plata(h.optDouble("vendido", 0))) + " hoy");
+            List<Long> tiempos = new ArrayList<>();
+            JSONArray citas = a.optJSONArray("citas");
+            if (citas != null) for (int i = 0; i < citas.length(); i++) { JSONObject x = citas.optJSONObject(i); if (x != null) tiempos.add(x.optLong("t")); }
+            int n = Logica.citasDeHoy(tiempos, ahora);
+            String prox = Logica.proximaCita(tiempos, ahora);
+            rv.setTextViewText(R.id.w_citas, n == 0 ? "Sin citas hoy" : (n == 1 ? "1 cita" : n + " citas") + (prox.isEmpty() ? " · ya pasaron" : " · próxima " + prox));
+            JSONObject mes = a.optJSONObject("mes");
+            double meta = p.getFloat("meta", (float) Logica.META_POR_DEFECTO);
+            if (mes != null) {
+                double llevado = mes.optDouble("vendido", 0) - mes.optDouble("gastado", 0);
+                rv.setViewVisibility(R.id.w_meta_barra, View.VISIBLE);
+                rv.setImageViewBitmap(R.id.w_meta_barra, barra(pal, Logica.porcentaje(Math.max(0, llevado), meta)));
+                rv.setTextViewText(R.id.w_meta, "Meta: " + Logica.plata(llevado) + " de " + Logica.plataCorta(meta));
+            } else {
+                rv.setViewVisibility(R.id.w_meta_barra, View.GONE);
+                rv.setTextViewText(R.id.w_meta, "");
+            }
+        }
+        rv.setOnClickPendingIntent(R.id.w_raiz, abrir(c, 801, null));
+        rv.setOnClickPendingIntent(R.id.w_nucleo, abrir(c, 802, "escuchar"));
+        rv.setOnClickPendingIntent(R.id.w_mic, abrir(c, 802, "escuchar"));
+        return rv;
     }
 
     /** Abre Zeus; con «escuchar» empieza a escucharte apenas abre. */

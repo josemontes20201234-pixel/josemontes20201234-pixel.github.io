@@ -1,0 +1,23 @@
+# TEMPORAL (rama zeus-parte3, nunca en main): fotos de cada estilo sin emulador (Robolectric dibuja con Skia).
+name: Zeus fotos (temporal)
+on:
+  push:
+    branches: [zeus-parte3]
+    paths: ['mateo/**', '.github/workflows/zeus-fotos.yml']
+permissions:
+  contents: read
+jobs:
+  fotos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Fotos de la pantalla (Robolectric)
+        run: gradle -p mateo testDebugUnitTest --tests 'com.josemontes.mateo.CapturasTest' --no-daemon --stacktrace

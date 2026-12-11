@@ -1518,7 +1518,7 @@ public class MainActivity extends Activity {
     /** La primera vez: escoger cómo se ve Zeus entre los estilos (se puede cambiar luego en Ajustes). */
     private void mostrarSelector() {
         FrameLayout capa = new FrameLayout(this);
-        capa.setBackgroundColor(Paleta.conAlfa(FONDO, 0xF7));
+        capa.setBackgroundColor(FONDO); // opaco: que no se transparente el tablero de atrás
         capa.setClickable(true); // que los toques no pasen a lo de atrás
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
