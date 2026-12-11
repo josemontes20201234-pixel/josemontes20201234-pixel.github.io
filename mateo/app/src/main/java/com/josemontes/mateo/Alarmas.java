@@ -28,7 +28,7 @@ import java.util.Set;
 final class Alarmas {
     static final String MANANA = "com.josemontes.mateo.ZEUS_MANANA", CITA = "com.josemontes.mateo.ZEUS_CITA", CIERRE = "com.josemontes.mateo.ZEUS_CIERRE",
             RECORDATORIO = "com.josemontes.mateo.ZEUS_RECORDATORIO";
-    static final int JOB_REVISOR = 77, JOB_MANANA = 78, JOB_CIERRE = 79;
+    static final int JOB_REVISOR = 77, JOB_MANANA = 78, JOB_CIERRE = 79, JOB_CORREOS = 80;
 
     private Alarmas() {}
 
@@ -36,6 +36,7 @@ final class Alarmas {
         programarManana(c);
         programarCierre(c);
         programarRevisor(c);
+        programarCorreos(c);
         programarRecordatorios(c);
     }
 
@@ -144,6 +145,19 @@ final class Alarmas {
                     .setPersisted(true)
                     .build());
         } catch (RuntimeException e) { Log.w("Zeus", "No se pudo programar la revisión", e); }
+    }
+
+    /** Cada 15 minutos (lo mínimo de Android), con internet: lo que hizo el agente de correos, para avisarlo. */
+    static void programarCorreos(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js == null || js.getPendingJob(JOB_CORREOS) != null) return;
+        try {
+            js.schedule(new JobInfo.Builder(JOB_CORREOS, new ComponentName(c, Revisor.class))
+                    .setPeriodic(15 * 60 * 1000L)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPersisted(true)
+                    .build());
+        } catch (RuntimeException e) { Log.w("Zeus", "No se pudo programar la revisión de correos", e); }
     }
 
     /** Trae el texto del resumen en segundo plano, apenas el teléfono lo permita y haya internet. */

@@ -223,7 +223,7 @@ export async function rutasCorreo(env, ruta, d, origen) {
   if (ruta === "/zeus/correo/actividad") {
     const desde = Number(d.desde) || 0;
     const l = (await env.LEO.get("zeus:agente:log", "json")) || [];
-    return { entradas: l.filter((e) => e.t > desde).slice(-20) };
+    return { entradas: l.filter((e) => e.t > desde).slice(-60) };
   }
   if (!["/zeus/correo/conectar", "/zeus/correo/quitar", "/zeus/correo/agente"].includes(ruta)) return null;
   const c = String(d.cuenta || "");

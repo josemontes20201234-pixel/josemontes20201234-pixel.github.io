@@ -70,16 +70,77 @@ final class Logica {
         return b.toString();
     }
 
-    /** Ajustes › Correos: los pasos si falta la llave, o qué correo quedó en cada cuenta (null = sin conectar, "" = conectado sin saber cuál). */
-    static String textoCorreos(boolean llave, String meraki, String personal) {
-        String solo = "Zeus solo puede leerlos: no manda ni borra nada.";
-        if (!llave) return "Para que Zeus lea tus correos: 1) en Composio creá un proyecto «Zeus» y sacá una llave (Settings › API Keys); 2) pegala aquí; 3) conectá cada correo y tocá «Permitir».\n" + solo;
-        return "Llave de Composio guardada ✓\nMeraki: " + cuentaTxt(meraki) + "\nPersonal: " + cuentaTxt(personal) + "\n" + solo;
+    // ---------- los correos (Gmail con la app de Google de Jose) y el agente que contesta solo
+
+    /** Ajustes › Correos. Cada correo es null si no está conectado, "" si está conectado sin saber cuál. */
+    static String textoCorreos(boolean app, String meraki, boolean merakiSolo, String personal, boolean personalSolo, double gastado, double limite) {
+        if (!app) return "Para que Zeus lea y conteste tus correos, primero creá tu app «Zeus» en Google Cloud y pegá aquí su Client ID y su Client secret (los pasos te los da Claude).\n"
+                + "Lo de plata, bancos y Hacienda siempre te lo deja a vos.";
+        return "App de Google lista ✓\nMeraki: " + cuentaTxt(meraki, merakiSolo) + "\nPersonal: " + cuentaTxt(personal, personalSolo)
+                + "\n" + (gastado >= limite - 1e-9 ? "El agente llegó a su tope de " + plataCorta(limite) + " este mes: lo que llegue te lo deja a vos." : "El agente lleva " + plata(gastado) + " de " + plataCorta(limite) + " este mes.")
+                + "\nLo de plata, bancos, Hacienda y lo delicado siempre te lo deja a vos.";
     }
 
-    private static String cuentaTxt(String email) {
+    private static String cuentaTxt(String email, boolean solo) {
         if (email == null) return "sin conectar";
-        return email.isEmpty() ? "conectado ✓" : email + " ✓";
+        return (email.isEmpty() ? "conectado" : email) + " ✓ · " + (solo ? "contesta solo" : "solo te avisa");
+    }
+
+    /** El interruptor del agente de una cuenta («meraki» o «personal»). */
+    static String botonAgente(String cuenta, boolean activo) {
+        return ("meraki".equals(cuenta) ? "Meraki" : "Personal") + ": Zeus contesta solo · " + (activo ? "SÍ" : "NO");
+    }
+
+    /** Lo pendiente («caja», «cita», «whatsapp» o «correo»): la pregunta, el botón y lo que se dice al tocarlo. */
+    static String preguntaPendiente(String tipo) {
+        return "cita".equals(tipo) ? "¿La aparto?" : "whatsapp".equals(tipo) || "correo".equals(tipo) ? "¿Lo mando?" : "¿Lo anoto?";
+    }
+    static String botonSi(String tipo) {
+        return "cita".equals(tipo) ? "Sí, apartala" : "whatsapp".equals(tipo) || "correo".equals(tipo) ? "Sí, mandalo" : "Sí, anotalo";
+    }
+    static String textoConfirmando(String tipo, boolean si) {
+        boolean cita = "cita".equals(tipo), mandar = "whatsapp".equals(tipo) || "correo".equals(tipo);
+        if (si) return cita ? "Apartando…" : mandar ? "Mandando…" : "Anotando…";
+        return cita ? "Listo, no la aparto." : mandar ? "Listo, no lo mando." : "Listo, no lo anoto.";
+    }
+
+    /**
+     * El aviso de lo que hizo el agente: {título, texto}, o vacío si no hay nada.
+     * Cada entrada: {acción («respondio» o «pregunta»), de quién, asunto, motivo, lo que contestó}.
+     */
+    static String[] avisoCorreos(java.util.List<String[]> e) {
+        if (e == null || e.isEmpty()) return new String[0];
+        if (e.size() == 1) {
+            String[] x = e.get(0);
+            if ("respondio".equals(x[0])) return new String[]{"Zeus le contestó a " + x[1], x[2] + " · «" + corto(x[4], 140) + "»"};
+            return new String[]{"Correo para vos: " + x[1], x[2] + " · " + corto(x[3], 160)};
+        }
+        StringBuilder t = new StringBuilder();
+        for (String[] x : e) {
+            if (t.length() > 0) t.append("\n");
+            t.append("respondio".equals(x[0]) ? "Le contestó a " : "Te dejó a vos: ").append(x[1]).append(" · ").append(x[2]);
+        }
+        return new String[]{"Zeus atendió " + e.size() + " correos", t.toString()};
+    }
+
+    private static String corto(String t, int max) {
+        String s = t == null ? "" : t.replaceAll("\\s+", " ").trim();
+        return s.length() <= max ? s : s.substring(0, max - 1).trim() + "…";
+    }
+
+    /** Para el cierre del día: lo que hizo el agente hoy. */
+    static String correosDelDia(int respondidos, int preguntas) {
+        String r = respondidos + (respondidos == 1 ? " correo" : " correos"), p = preguntas + (preguntas == 1 ? " correo" : " correos");
+        if (respondidos > 0 && preguntas > 0) return "Hoy Zeus contestó " + r + " solo y te dejó " + preguntas + " a vos.";
+        if (respondidos > 0) return "Hoy Zeus contestó " + r + " solo.";
+        if (preguntas > 0) return "Hoy Zeus te dejó " + p + " a vos.";
+        return "";
+    }
+
+    /** La medianoche (de El Salvador) del día de «t». */
+    static long inicioDiaSV(long t) {
+        long sv = 6 * 3600000L;
+        return Math.floorDiv(t - sv, 86400000L) * 86400000L + sv;
     }
 
     /** Marca de un mensaje para no guardarlo ni leerlo dos veces (WhatsApp vuelve a mandar la conversación completa). */

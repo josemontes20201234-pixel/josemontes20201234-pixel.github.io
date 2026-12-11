@@ -15,7 +15,7 @@ import android.os.Build;
 /** Las notificaciones de Zeus. Ninguna manda nada a nadie: los mensajes a clientes abren WhatsApp y Jose toca enviar. */
 final class Avisos {
     static final String MANANA = "zeus_manana", CITAS = "zeus_citas", PRESUPUESTO = "zeus_presupuesto", SALDO = "zeus_saldo", INVENTARIO = "zeus_inventario",
-            CIERRE = "zeus_cierre", RECORDATORIOS = "zeus_recordatorios";
+            CIERRE = "zeus_cierre", RECORDATORIOS = "zeus_recordatorios", CORREOS = "zeus_correos";
     static final int ID_MANANA = 101, ID_CIERRE = 102, ID_PRESUPUESTO = 103, ID_SALDO = 104, ID_INVENTARIO = 105;
 
     private Avisos() {}
@@ -30,6 +30,7 @@ final class Avisos {
         crear(nm, INVENTARIO, "Inventario que se acaba", NotificationManager.IMPORTANCE_DEFAULT);
         crear(nm, CIERRE, "Cierre del día", NotificationManager.IMPORTANCE_HIGH);
         crear(nm, RECORDATORIOS, "Recordatorios", NotificationManager.IMPORTANCE_HIGH);
+        crear(nm, CORREOS, "Correos (lo que hizo el agente)", NotificationManager.IMPORTANCE_DEFAULT);
     }
 
     private static void crear(NotificationManager nm, String id, String nombre, int importancia) {
@@ -119,6 +120,12 @@ final class Avisos {
         mostrar(c, ID_SALDO, base(c, SALDO, "Se acabó el saldo de Anthropic",
                 "Ni Leo ni Zeus pueden responder hasta que recargués. Tocá aquí para ir a la consola de Anthropic.")
                 .setContentIntent(abrirEnlace(c, 204, "https://console.anthropic.com/settings/billing")));
+    }
+
+    /** Lo que hizo el agente de correos: lo que contestó solo y lo que le dejó a Jose. Cada tanda es su propio aviso. */
+    static void correos(Context c, String titulo, String texto) {
+        int id = 800000 + (int) ((System.currentTimeMillis() / 1000L) % 100000L);
+        mostrar(c, id, base(c, CORREOS, titulo, texto).setContentIntent(abrirZeus(c, id, null)));
     }
 
     static void inventario(Context c, String productos) {

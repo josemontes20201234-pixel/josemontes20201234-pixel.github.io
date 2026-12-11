@@ -43,7 +43,7 @@ public class CapturasTest {
                 .putBoolean("estilo_elegido", elegido).putBoolean("permisos_zeus", true)
                 .putString("agenda", AGENDA).putLong("agenda_hora", System.currentTimeMillis() + 3_600_000L) // no pide la agenda (sin internet)
                 .putString("recordatorios", "[{\"id\":1,\"t\":" + (System.currentTimeMillis() + 10_800_000L) + ",\"texto\":\"Comprar navajas\"}]").putInt("recordatorio_sig", 2)
-                .putString("correo_estado", "{\"llave\":true,\"cuentas\":{\"meraki\":{\"email\":\"meraki.prueba@gmail.com\"},\"personal\":null}}");
+                .putString("correo_estado", "{\"cliente\":true,\"cuentas\":{\"meraki\":{\"email\":\"meraki.prueba@gmail.com\",\"agente\":true,\"enviar\":true},\"personal\":null},\"agente\":{\"gastado\":0.12,\"limite\":3}}");
         if (estilo != null) e.putString("estilo", estilo);
         if (paleta != null) e.putString("paleta", paleta);
         e.commit();
@@ -96,7 +96,7 @@ public class CapturasTest {
         }
         Activity h = abrir("hud", true, null);
         foto(h, "hud_correos", 1950);
-        foto(h, "hud_whatsapp", 2350);
+        foto(h, "hud_whatsapp", 2420);
         foto(abrir(null, false, null), "selector", 0);
         foto(abrir("cabina", true, "neon"), "cabina_neon", 0);
         foto(abrir("hud", true, "dorado"), "hud_dorado", 0);

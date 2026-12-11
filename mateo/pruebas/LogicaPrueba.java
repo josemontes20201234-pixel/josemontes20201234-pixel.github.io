@@ -224,11 +224,48 @@ public class LogicaPrueba {
         igual(false, Logica.waId("c1", 123L, "hola").equals(Logica.waId("c1", 124L, "hola")), "otra hora, otro mensaje");
 
         // Ajustes › Correos: qué ve Jose según lo que ya conectó (correos inventados)
-        igual(true, Logica.textoCorreos(false, null, null).contains("proyecto «Zeus»"), "sin llave: explica de dónde sacarla");
-        igual(true, Logica.textoCorreos(false, null, null).contains("solo puede leerlos"), "siempre dice que solo lee");
-        igual("Llave de Composio guardada ✓\nMeraki: meraki.prueba@gmail.com ✓\nPersonal: sin conectar\nZeus solo puede leerlos: no manda ni borra nada.",
-                Logica.textoCorreos(true, "meraki.prueba@gmail.com", null), "con llave y un correo");
-        igual(true, Logica.textoCorreos(true, "", "jose.prueba@gmail.com").contains("Meraki: conectado ✓"), "conectado aunque no se sepa el correo");
+        String sinApp = Logica.textoCorreos(false, null, false, null, false, 0, 3);
+        igual(true, sinApp.contains("Client ID") && sinApp.contains("Client secret"), "sin la app de Google: dice qué pegar");
+        igual(true, sinApp.contains("plata, bancos y Hacienda"), "siempre dice que lo delicado se lo deja a Jose");
+        igual("App de Google lista ✓\nMeraki: meraki.prueba@gmail.com ✓ · contesta solo\nPersonal: sin conectar\nEl agente lleva $0.12 de $3 este mes.\nLo de plata, bancos, Hacienda y lo delicado siempre te lo deja a vos.",
+                Logica.textoCorreos(true, "meraki.prueba@gmail.com", true, null, false, 0.12, 3), "con la app y un correo con el agente encendido");
+        igual(true, Logica.textoCorreos(true, "", false, "jose.prueba@gmail.com", true, 0, 3).contains("Meraki: conectado ✓ · solo te avisa"), "conectado aunque no se sepa el correo, con el agente apagado");
+        igual(true, Logica.textoCorreos(true, null, false, null, false, 3, 3).contains("llegó a su tope"), "con el tope gastado lo dice");
+        igual("Meraki: Zeus contesta solo · SÍ", Logica.botonAgente("meraki", true), "interruptor del agente de Meraki");
+        igual("Personal: Zeus contesta solo · NO", Logica.botonAgente("personal", false), "interruptor del agente personal");
+
+        // Lo pendiente: cada tipo con su pregunta y su botón
+        igual("¿Lo mando?", Logica.preguntaPendiente("correo"), "un correo se manda");
+        igual("¿Lo mando?", Logica.preguntaPendiente("whatsapp"), "un WhatsApp se manda");
+        igual("¿La aparto?", Logica.preguntaPendiente("cita"), "una cita se aparta");
+        igual("¿Lo anoto?", Logica.preguntaPendiente("caja"), "lo de la Caja se anota");
+        igual("¿Lo anoto?", Logica.preguntaPendiente(null), "sin tipo (app vieja del servidor), Caja");
+        igual("Sí, mandalo", Logica.botonSi("correo"), "botón del correo");
+        igual("Sí, apartala", Logica.botonSi("cita"), "botón de la cita");
+        igual("Sí, anotalo", Logica.botonSi("caja"), "botón de la Caja");
+        igual("Mandando…", Logica.textoConfirmando("correo", true), "mientras manda el correo");
+        igual("Listo, no lo mando.", Logica.textoConfirmando("correo", false), "si Jose dice que no al correo");
+        igual("Listo, no la aparto.", Logica.textoConfirmando("cita", false), "si Jose dice que no a la cita");
+        igual("Anotando…", Logica.textoConfirmando("caja", true), "mientras anota");
+
+        // Avisos del agente de correos en el teléfono (nombres inventados)
+        List<String[]> uno = Arrays.asList(new String[][]{{"respondio", "Luis (prueba)", "Precio del corte", "Cliente pregunta el precio", "¡Hola, Luis! El corte moderno cuesta $4.00."}});
+        igual("Zeus le contestó a Luis (prueba)|Precio del corte · «¡Hola, Luis! El corte moderno cuesta $4.00.»", String.join("|", Logica.avisoCorreos(uno)), "uno contestado");
+        List<String[]> pregunta = Arrays.asList(new String[][]{{"pregunta", "María López", "Su préstamo", "Tiene que ver con plata: decime vos qué contestar.", ""}});
+        igual("Correo para vos: María López|Su préstamo · Tiene que ver con plata: decime vos qué contestar.", String.join("|", Logica.avisoCorreos(pregunta)), "uno que decide Jose");
+        List<String[]> varios = Arrays.asList(new String[][]{uno.get(0), pregunta.get(0), {"pregunta", "Beto", "Barba", "Te volvió a escribir hoy.", ""}});
+        igual("Zeus atendió 3 correos|Le contestó a Luis (prueba) · Precio del corte\nTe dejó a vos: María López · Su préstamo\nTe dejó a vos: Beto · Barba", String.join("|", Logica.avisoCorreos(varios)), "varios en un solo aviso");
+        igual(0, Logica.avisoCorreos(new java.util.ArrayList<>()).length, "sin nada nuevo no hay aviso");
+        String respuestaLarga = "x".repeat(300);
+        igual(true, Logica.avisoCorreos(Arrays.asList(new String[][]{{"respondio", "Ana", "Hola", "", respuestaLarga}}))[1].length() < 200, "la respuesta larga se corta en el aviso");
+
+        // El cierre del día cuenta lo que hizo el agente
+        igual("Hoy Zeus contestó 3 correos solo y te dejó 2 a vos.", Logica.correosDelDia(3, 2), "contestó y dejó");
+        igual("Hoy Zeus contestó 1 correo solo.", Logica.correosDelDia(1, 0), "solo contestó uno");
+        igual("Hoy Zeus te dejó 1 correo a vos.", Logica.correosDelDia(0, 1), "solo dejó uno");
+        igual("", Logica.correosDelDia(0, 0), "sin correos no dice nada");
+        igual(sv("2026-12-11T00:00:00"), Logica.inicioDiaSV(sv("2026-12-11T17:45:10")), "el día de El Salvador empieza a medianoche de allá");
+        igual(sv("2026-12-10T00:00:00"), Logica.inicioDiaSV(sv("2026-12-10T23:59:59")), "a las 11:59 p. m. todavía es el mismo día");
 
         // Estilos de Zeus: se escogen fácil y un nombre raro cae en el HUD holográfico
         igual("hud", Estilo.porId(null).id, "sin nada guardado, HUD holográfico");

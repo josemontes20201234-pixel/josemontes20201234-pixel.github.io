@@ -23,9 +23,16 @@ final class Zeus {
         return revisar(c, Red.post(c, "/zeus/chat", b));
     }
 
-    /** Los correos de Gmail (con Composio, solo leer): «estado», «llave», «conectar» o «quitar». */
+    /** Los correos de Gmail (con la app de Google de Jose): «estado», «google/llave», «conectar», «quitar» o «agente». */
     static JSONObject correo(Context c, String que, JSONObject cuerpo) {
         return Red.post(c, "/zeus/correo/" + que, cuerpo);
+    }
+
+    /** Lo que hizo el agente de correos después de «desde» (contestó solo o se lo dejó a Jose). Gratis: no usa Claude. */
+    static JSONObject actividad(Context c, long desde) {
+        JSONObject b = new JSONObject();
+        try { b.put("desde", desde); } catch (Exception ignored) {}
+        return Red.post(c, "/zeus/correo/actividad", b);
     }
 
     static JSONObject confirmar(Context c, String id, boolean si) {
