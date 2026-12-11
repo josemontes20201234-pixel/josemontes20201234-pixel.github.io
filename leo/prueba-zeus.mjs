@@ -23,8 +23,9 @@ kv.set("ojo:huella", createHash("sha256").update(CLAVE).digest("hex"));
 const CONECTOR = "https://conector.prueba/mcp/" + "c".repeat(48);
 kv.set("zeus:conector", CONECTOR);
 
-const AGENDA = { citas: [{ t: Date.parse("2026-12-10T14:00:00Z"), nombre: "Juan", tel: "7333-4444", servicio: "Corte clásico" }], cumple: [{ nombre: "Ana López", tel: "6061-0000" }], toca: [{ nombre: "Mario", tel: "7111-2222", dias: 29 }], bajo: [{ n: "Gaseosa", stock: 2 }], fiados: 5 };
-const HERR = ["resumen_caja", "precios", "anotar_venta", "anotar_gasto", "ver_movimientos", "borrar_movimiento", "ver_fiados", "registrar_pago_fiado", "ver_inventario", "recibir_producto", "ajustar_inventario", "clientes_que_toca_corte", "citas_de_hoy", "cumpleanos", "agenda_zeus"]
+const AGENDA = { citas: [{ t: Date.parse("2026-12-10T14:00:00Z"), nombre: "Juan", tel: "7333-4444", servicio: "Corte clásico" }], cumple: [{ nombre: "Ana López", tel: "6061-0000" }], toca: [{ nombre: "Mario", tel: "7111-2222", dias: 29 }], bajo: [{ n: "Gaseosa", stock: 2 }], fiados: 5,
+  programa: { meta: 8, premio: "corte gratis" }, premios: [{ nombre: "Rosa Díaz", tel: "7999-8888", sellos: 8 }] };
+const HERR = ["resumen_caja", "precios", "anotar_venta", "anotar_gasto", "ver_movimientos", "borrar_movimiento", "ver_fiados", "registrar_pago_fiado", "ver_inventario", "recibir_producto", "ajustar_inventario", "clientes_que_toca_corte", "citas_de_hoy", "cumpleanos", "agenda_zeus", "agendar_cita"]
   .map(name => ({ name, description: "desc " + name, inputSchema: { type: "object", properties: {} } }));
 
 let llamadasConector = [], llamadasClaude = [], respuestasClaude = [], conectorCaido = false, sinSaldo = false;
@@ -144,6 +145,9 @@ await prueba("resumen de la mañana: una sola llamada a Claude, sin herramientas
   const pedido = llamadasClaude[antes];
   assert.equal(pedido.tools, undefined);
   assert.match(JSON.stringify(pedido.messages), /Juan/);
+  assert.match(JSON.stringify(pedido.messages), /premio/i); // quién tiene su premio listo de la Tarjeta Meraki
+  assert.match(JSON.stringify(pedido.messages), /Rosa Díaz/);
+  assert.doesNotMatch(JSON.stringify(pedido.messages), /7999/); // sin teléfonos de clientes para Claude
   assert.equal(j.texto, "Buenos días, Jose. Hoy tenés una cita a las 8.");
   assert.equal(j.ok, true, "un resumen de verdad viene marcado ok para que el teléfono lo guarde");
   assert.ok(llamadasConector.some(c => c.name === "resumen_caja" && c.args.periodo === "ayer"));
@@ -211,5 +215,51 @@ await prueba("Zeus sabe la meta del mes que Jose puso en la app (y no inventa un
   respuestasClaude = [texto("Vas bien.")];
   await zeus("/zeus/chat", { texto: "¿cómo voy?", meta: "<script>" });
   assert.doesNotMatch(llamadasClaude[llamadasClaude.length - 1].system, /meta del mes|script/i);
+});
+await prueba("apartar una cita por voz: queda pendiente hasta el sí y la app sabe que es una cita", async () => {
+  respuestasClaude = [herramienta("agendar_cita", { fecha: "2026-12-11", hora: 15, nombre: "Carlos" }), texto("Te aparto a Carlos mañana viernes a las 3:00 p. m. ¿La aparto?")];
+  const { j } = await zeus("/zeus/chat", { texto: "apartale a Carlos mañana a las 3" });
+  assert.equal(j.pendiente.tipo, "cita");
+  assert.match(j.pendiente.resumen, /Cita: Carlos · viernes 11\/12 · 3:00 p\. m\./);
+  assert.ok(!llamadasConector.some(c => c.name === "agendar_cita"), "no se aparta antes del sí");
+  const r = await zeus("/zeus/confirmar", { id: j.pendiente.id, si: true });
+  const c = llamadasConector.find(x => x.name === "agendar_cita");
+  assert.ok(c, "con el sí se aparta"); assert.equal(c.args.hora, 15);
+  assert.equal(r.j.hecho, true);
+});
+await prueba("las ventas siguen diciendo que son de la Caja", async () => {
+  respuestasClaude = [herramienta("anotar_gasto", { monto: 3, detalle: "jabón" }), texto("Anoto $3.00 de jabón. ¿Lo anoto?")];
+  const { j } = await zeus("/zeus/chat", { texto: "gasté 3 en jabón" });
+  assert.equal(j.pendiente.tipo, "caja");
+});
+await prueba("recordatorio por voz: vuelve al teléfono con la hora exacta, sin pedir confirmación", async () => {
+  respuestasClaude = [herramienta("poner_recordatorio", { texto: "Comprar navajas", fecha: "2026-12-11", hora: "09:00" }), texto("Listo, mañana a las 9:00 a. m. te recuerdo comprar navajas.")];
+  const { j } = await zeus("/zeus/chat", { texto: "recordame comprar navajas mañana a las 9" });
+  assert.deepEqual(j.recordatorios, [{ texto: "Comprar navajas", t: Date.parse("2026-12-11T15:00:00Z") }]);
+  assert.equal(j.pendiente, undefined);
+  const res = llamadasClaude[llamadasClaude.length - 1].messages.at(-1).content[0];
+  assert.equal(res.type, "tool_result"); assert.ok(!res.is_error); assert.match(res.content, /viernes 11 de diciembre a las 9:00 a\. m\./);
+});
+await prueba("un recordatorio en el pasado o con la hora mal no se pone", async () => {
+  respuestasClaude = [herramienta("poner_recordatorio", { texto: "Algo", fecha: "2026-12-09", hora: "09:00" }), texto("Esa hora ya pasó.")];
+  let r = await zeus("/zeus/chat", { texto: "recordame algo ayer" });
+  assert.equal(r.j.recordatorios, undefined);
+  assert.equal(llamadasClaude[llamadasClaude.length - 1].messages.at(-1).content[0].is_error, true);
+  respuestasClaude = [herramienta("poner_recordatorio", { texto: "Algo", fecha: "2026-12-11", hora: "25:99" }), texto("¿A qué hora?")];
+  r = await zeus("/zeus/chat", { texto: "recordame algo" });
+  assert.equal(r.j.recordatorios, undefined);
+});
+await prueba("Zeus tiene poner_recordatorio aunque la Caja no responda, y la caché sigue al final", async () => {
+  respuestasClaude = [texto("Hola.")];
+  await zeus("/zeus/chat", { texto: "hola" });
+  let tools = llamadasClaude[llamadasClaude.length - 1].tools;
+  assert.ok(tools.some(t => t.name === "poner_recordatorio") && tools.some(t => t.name === "agendar_cita"));
+  assert.deepEqual(tools[tools.length - 1].cache_control, { type: "ephemeral" });
+  kv.delete("zeus:conector");
+  respuestasClaude = [texto("Hola.")];
+  await zeus("/zeus/chat", { texto: "hola" });
+  tools = llamadasClaude[llamadasClaude.length - 1].tools;
+  assert.deepEqual(tools.map(t => t.name), ["poner_recordatorio"]);
+  kv.set("zeus:conector", CONECTOR);
 });
 console.log(pasan + " pruebas pasaron");

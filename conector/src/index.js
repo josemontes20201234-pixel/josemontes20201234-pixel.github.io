@@ -96,8 +96,49 @@ function resumen(D, periodo) {
   return t;
 }
 
+// Un documento suelto (por ejemplo config/programa) o null si no se pudo leer.
+async function leerDoc(env, ruta) {
+  const t = await idToken(env);
+  const r = await fetch(FS + "/" + ruta, { headers: { authorization: "Bearer " + t } });
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  if (!j || !j.fields) return null;
+  const o = {}; for (const k in j.fields) o[k] = val(j.fields[k]);
+  return o;
+}
+
 // ---------- clientes, citas y cumpleaños (también para Zeus)
 const clientesTM = async env => { try { return await listar(env, "clientes"); } catch { return []; } };
+// El programa de la Tarjeta Meraki: cuántos sellos llenan la tarjeta y cuál es el premio (lo pone Jose en la app de la Tarjeta).
+async function programaTM(env) {
+  let o = null; try { o = await leerDoc(env, "config/programa"); } catch {}
+  return { meta: Math.max(1, Number(o && o.meta) || 8), premio: String((o && o.premio) || "corte gratis") };
+}
+// Citas: bloques de una hora (de 12 a 1 es el almuerzo), martes a domingo. Igual que Leo y la página de citas.
+const HORAS = [6, 7, 8, 9, 10, 11, 13, 14, 15, 16];
+const DIAS_L = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const instante = (f, h) => new Date(f + "T" + String(h).padStart(2, "0") + ":00:00-06:00");
+const hTxt = h => (h % 12 || 12) + ":00 " + (h < 12 ? "a. m." : "p. m.");
+const diaDe = f => DIAS_L[new Date(f + "T12:00:00Z").getUTCDay()];
+const fechaOk = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || "")) && !isNaN(Date.parse(f + "T12:00:00Z")) && new Date(f + "T12:00:00Z").toISOString().slice(0, 10) === f;
+const preciosDel = f => f >= "2026-12-15" ? SERV_NUEVOS : SERV_ANTES;
+const nombreBonito = n => String(n || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("es").replace(/(^|\s)\S/g, x => x.toLocaleUpperCase("es"));
+// Horas ya tomadas ese día: por citas (de cualquier página) y por horas que Jose bloqueó.
+async function horasTomadas(env, fecha) {
+  const [C, O] = await Promise.all([listar(env, "citas"), listar(env, "ocupado").catch(() => [])]);
+  const tomadas = new Set();
+  for (const c of C) { const t = Date.parse(c.cuando); if (!isNaN(t) && ymdSV(t) === fecha) tomadas.add(Number(hora(t).slice(0, 2))); }
+  for (const o of O) if (String(o.__id).startsWith(fecha + "_")) tomadas.add(Number(o.__id.slice(11)));
+  return tomadas;
+}
+// El WhatsApp de un cliente por su nombre, solo si hay uno solo que calce (Tarjeta Meraki o CRM). Si no, "".
+function telDe(nombre, tm, personas) {
+  const q = sinTilde(nombre);
+  const todos = tm.map(c => ({ n: c.nombre || "", tel: c.telefono || "" })).concat(personas.filter(p => !p.borrado).map(p => ({ n: p.nombre || "", tel: p.tel || "" })));
+  const calzan = todos.filter(x => x.tel && (sinTilde(x.n) === q || sinTilde(x.n).startsWith(q + " ")));
+  const tels = [...new Set(calzan.map(x => String(x.tel).replace(/\D/g, "").replace(/^503/, "")))];
+  return tels.length === 1 ? { tel: tels[0], nombre: calzan[0].n } : { tel: "", nombre: "" };
+}
 // A quién le toca volver: pasó su frecuencia (3 semanas por defecto) y no más de 60 días.
 function tocaCorte(D, tm) {
   const out = [], hoy = hoy0();
@@ -148,9 +189,13 @@ const HERR = [
   { name: "recibir_producto", description: "Suma unidades al inventario (compra de bebidas o productos). Si se da el costo, se anota también como gasto.", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" }, costo_total: { type: "number" } } } },
   { name: "ajustar_inventario", description: "Pone la cantidad exacta que hay de un producto (cuando Jose cuenta lo que tiene).", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" } } } },
   { name: "clientes_que_toca_corte", description: "Clientes de la Tarjeta Meraki y del CRM a los que ya les toca volver (pasaron su frecuencia, por defecto 3 semanas), con su teléfono.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
-  { name: "citas_de_hoy", description: "Citas apartadas en la agenda de Meraki (página de citas y Leo) para hoy o mañana: hora, cliente, servicio y teléfono.", inputSchema: { type: "object", properties: { dia: { type: "string", enum: ["hoy", "manana"] } } }, annotations: { readOnlyHint: true } },
+  { name: "citas_de_hoy", description: "Citas apartadas en la agenda de Meraki (página de citas, Leo y Zeus) para hoy, mañana o una fecha (AAAA-MM-DD): hora, cliente, servicio y teléfono. Con fecha también dice las horas libres de ese día.", inputSchema: { type: "object", properties: { dia: { type: "string", enum: ["hoy", "manana"] }, fecha: { type: "string", description: "AAAA-MM-DD (hora de El Salvador). Si se da, manda sobre «dia»." } } }, annotations: { readOnlyHint: true } },
+  { name: "agendar_cita", description: "Aparta una cita en la agenda de Meraki (la misma de la página de citas y de Leo). Citas de una hora, en punto, de 6 a 11 a. m. y de 1 a 4 p. m. (12 es el almuerzo), martes a domingo. Si no se da el WhatsApp, lo busca por el nombre en la Tarjeta Meraki y el CRM.", inputSchema: { type: "object", required: ["fecha", "hora", "nombre"], properties: {
+      fecha: { type: "string", description: "AAAA-MM-DD (hora de El Salvador)" }, hora: { type: "integer", description: "Hora en punto, 24 horas: 6 a 11 o 13 a 16" },
+      nombre: { type: "string", description: "Nombre del cliente" }, servicio: { type: "string", description: "Servicio (opcional), ej. «Corte clásico»" },
+      tel: { type: "string", description: "WhatsApp del cliente (opcional), 8 dígitos" }, nota: { type: "string", description: "Nota corta (opcional)" } } } },
   { name: "cumpleanos", description: "Clientes de la Tarjeta Meraki que cumplen años hoy (o en los próximos días), con su teléfono.", inputSchema: { type: "object", properties: { dias: { type: "number", description: "0 = solo hoy; 7 = esta semana" } } }, annotations: { readOnlyHint: true } },
-  { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
+  { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
 async function llamar(env, n, a) {
@@ -218,6 +263,54 @@ async function llamar(env, n, a) {
     const D = await cargar(env), out = tocaCorte(D, await clientesTM(env));
     return out.length ? "Les toca su corte:\n" + out.map(o => "- " + o.n + (o.tel ? " (" + o.tel + ")" : "") + ": vino hace " + o.dv + " días (viene cada " + o.fr + ")").join("\n") : "A nadie le toca todavía.";
   }
+  if (n === "citas_de_hoy" && a.fecha) {
+    const f = String(a.fecha);
+    if (!fechaOk(f)) return "Fecha inválida: usá AAAA-MM-DD.";
+    const cuando = diaDe(f) + " " + f.slice(8) + "/" + f.slice(5, 7);
+    if (diaDe(f) === "lunes") return "El " + cuando + " Meraki está cerrado (los lunes Jose descansa).";
+    const [C, tomadas] = await Promise.all([citasDel(env, [f]), horasTomadas(env, f)]);
+    const libres = HORAS.filter(h => !tomadas.has(h) && instante(f, h).getTime() > Date.now());
+    return (C.length ? "Citas del " + cuando + ":\n" + C.map(c => hora(c.t) + " · " + c.nombre + " · " + (c.servicio || "Por definir") + (c.tel ? " · " + c.tel : "")).join("\n") : "No hay citas apartadas el " + cuando + ".")
+      + "\nHoras libres: " + (libres.length ? libres.map(hTxt).join(", ") + "." : "ninguna.");
+  }
+  if (n === "agendar_cita") {
+    const f = String(a.fecha || ""), h = Number(a.hora);
+    if (!fechaOk(f)) return "No aparté nada: la fecha debe ser AAAA-MM-DD.";
+    if (diaDe(f) === "lunes") return "No aparté nada: los lunes Meraki está cerrado.";
+    if (h === 12) return "No aparté nada: de 12 a 1 es el almuerzo. Las citas son de 6 a 11 a. m. y de 1 a 4 p. m.";
+    if (!HORAS.includes(h)) return "No aparté nada: esa hora no es de atención. Las citas son en punto, de 6 a 11 a. m. y de 1 a 4 p. m.";
+    if (instante(f, h).getTime() <= Date.now()) return "No aparté nada: esa hora ya pasó.";
+    if (instante(f, h).getTime() > Date.now() + 60 * DIA) return "No aparté nada: solo se puede apartar hasta 60 días adelante.";
+    let nombre = nombreBonito(a.nombre);
+    if (nombre.length < 2 || nombre.length > 50) return "No aparté nada: falta el nombre del cliente.";
+    let tel = String(a.tel || "").replace(/\D/g, "").replace(/^503(?=\d{8}$)/, "");
+    if (tel && !/^[67]\d{7}$/.test(tel)) return "No aparté nada: el WhatsApp debe tener 8 dígitos y empezar con 6 o 7.";
+    if (!tel) {
+      const [D, tm] = await Promise.all([cargar(env), clientesTM(env)]);
+      const x = telDe(nombre, tm, D.personas);
+      if (x.tel) { tel = x.tel; nombre = x.nombre; }
+    }
+    const sv = a.servicio ? buscar(preciosDel(f), a.servicio, y => y[0]) : null;
+    if (a.servicio && !sv) return "No aparté nada: no encontré el servicio «" + a.servicio + "». Servicios: " + preciosDel(f).map(y => y[0]).join(", ") + ".";
+    const servicio = sv ? sv[0] : "Por definir", nota = String(a.nota || "Apartada por Zeus").slice(0, 180), id = f + "_" + String(h).padStart(2, "0");
+    const cuando = { timestampValue: instante(f, h).toISOString() }, s2 = v => ({ stringValue: String(v) }), doc = "projects/meraki-barbershop/databases/(default)/documents/";
+    const t = await idToken(env);
+    const r = await fetch(FS + ":commit", { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json" }, body: JSON.stringify({ writes: [
+      { update: { name: doc + "citas/" + id, fields: { nombre: s2(nombre), tel: s2(tel), servicio: s2(servicio), nota: s2(nota), cuando } }, updateTransforms: [{ fieldPath: "creado", setToServerValue: "REQUEST_TIME" }], currentDocument: { exists: false } },
+      { update: { name: doc + "ocupado/" + id, fields: { cuando } }, currentDocument: { exists: false } },
+    ] }) });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({})), e = j.error || {};
+      // «exists: false» falla con ALREADY_EXISTS (o FAILED_PRECONDITION): ya hay una cita o Jose bloqueó esa hora
+      if (r.status === 409 || e.status === "ALREADY_EXISTS" || e.status === "FAILED_PRECONDITION") {
+        const tomadas = await horasTomadas(env, f).catch(() => new Set());
+        const libres = HORAS.filter(x => !tomadas.has(x) && instante(f, x).getTime() > Date.now());
+        return "No aparté nada: esa hora ya está ocupada." + (libres.length ? " Libres ese día: " + libres.map(hTxt).join(", ") + "." : " Ese día ya no hay horas libres.");
+      }
+      throw new Error("No se pudo apartar: " + (e.message || r.status));
+    }
+    return "✓ Cita apartada: " + nombre + " · " + servicio + " · " + diaDe(f) + " " + f.slice(8) + "/" + f.slice(5, 7) + " a las " + hTxt(h) + "." + (tel ? " WhatsApp " + tel.slice(0, 4) + "-" + tel.slice(4) + "." : " Sin WhatsApp guardado.");
+  }
   if (n === "citas_de_hoy") {
     const manana = a.dia === "manana", dia = ymdSV(Date.now() + (manana ? DIA : 0)), C = await citasDel(env, [dia]);
     const quien = manana ? "mañana" : "hoy";
@@ -229,7 +322,7 @@ async function llamar(env, n, a) {
     return "Cumpleaños:\n" + L.map(c => "- " + c.nombre + (c.tel ? " (" + c.tel + ")" : "") + ": " + (c.en === 0 ? "hoy" : c.en === 1 ? "mañana" : "en " + c.en + " días")).join("\n");
   }
   if (n === "agenda_zeus") {
-    const [D, tm] = await Promise.all([cargar(env), clientesTM(env)]);
+    const [D, tm, prog] = await Promise.all([cargar(env), clientesTM(env), programaTM(env)]);
     const citas = await citasDel(env, [ymdSV(Date.now()), ymdSV(Date.now() + DIA)]);
     const fiados = r2(D.fiados.filter(f => !f.borrado && saldo(f) > 0.001).reduce((s, f) => s + saldo(f), 0));
     const deHoy = vivas(D).filter(v => v.t >= hoy0()), delMes = vivas(D).filter(v => v.t >= inicioMes());
@@ -242,6 +335,9 @@ async function llamar(env, n, a) {
       toca: tocaCorte(D, tm).map(o => ({ nombre: o.n, tel: o.tel || "", dias: o.dv })),
       bajo: D.inv.filter(x => !x.borrado && (Number(x.stock) || 0) <= (Number(x.min) || 0)).map(x => ({ n: x.n, stock: Number(x.stock) || 0 })),
       fiados,
+      // Tarjeta Meraki: los que ya llenaron su tarjeta y tienen el premio por canjear
+      programa: prog,
+      premios: tm.filter(c => (Number(c.sellos) || 0) >= prog.meta).map(c => ({ nombre: c.nombre || "", tel: c.telefono || "", sellos: Number(c.sellos) || 0 })),
     });
   }
   throw new Error("Herramienta desconocida: " + n);

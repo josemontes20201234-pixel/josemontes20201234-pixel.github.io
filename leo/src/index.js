@@ -1269,7 +1269,7 @@ async function ojo(request, env, ruta) {
 // Los datos salen del conector de la Caja: su dirección secreta vive en el KV «zeus:conector», nunca en el código.
 // Nada se anota en la Caja sin que Jose diga que sí: las herramientas que escriben quedan pendientes (zeus:pend:<id>).
 const ZEUS_LEER = ["resumen_caja", "ver_fiados", "ver_inventario", "clientes_que_toca_corte", "precios", "ver_movimientos", "citas_de_hoy", "cumpleanos"];
-const ZEUS_ESCRIBIR = ["anotar_venta", "anotar_gasto", "registrar_pago_fiado", "recibir_producto"];
+const ZEUS_ESCRIBIR = ["anotar_venta", "anotar_gasto", "registrar_pago_fiado", "recibir_producto", "agendar_cita"];
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const hoyEnPalabras = () => { const d = ymdSV(Date.now()); return DIAS_SEMANA[new Date(d + "T12:00:00Z").getUTCDay()] + " " + d; };
 const horaSV = (t) => new Date(t - SV_MS).toISOString().slice(11, 16);
@@ -1277,6 +1277,8 @@ const ZEUS_SISTEMA = [
   "Sos Zeus, el asistente personal de Jose (antes te llamabas Mateo). Jose es el dueño y único barbero de Meraki Barbershop, en Apopa, El Salvador; atiende de martes a domingo de 6:00 a. m. a 5:00 p. m. y descansa los lunes.",
   "Tenés herramientas para la Caja del CRM (ventas, gastos, fiados, inventario), las citas, los cumpleaños y los clientes a los que les toca corte. Usalas en vez de adivinar: no inventés números ni nombres. Si una herramienta falla o no trae el dato, decí con honestidad que no pudiste leerlo y por qué.",
   "Para anotar algo en la Caja (venta, gasto, pago de un fiado o producto recibido) llamá la herramienta: NO se anota hasta que Jose diga que sí. Decile exactamente qué vas a anotar, con el total, y preguntale si lo anotás.",
+  "Para apartar una cita usá agendar_cita: fecha AAAA-MM-DD y hora en punto, de 6 a 11 a. m. o de 1 a 4 p. m. (cada cita dura una hora; los lunes no se atiende). Si no sabés si esa hora está libre, revisá antes con citas_de_hoy y la fecha. NO se aparta hasta que Jose diga que sí: decile a quién, qué día y a qué hora, y preguntale si la apartás.",
+  "Si Jose te pide que le recordés algo, usá poner_recordatorio con la fecha y la hora de El Salvador (si no dice la hora, preguntásela). El recordatorio suena en su teléfono y no necesita confirmación.",
   "Nunca le mandás mensajes a nadie. Si hace falta escribirle a un cliente, decile a Jose que el mensaje está listo en la app para que él lo envíe.",
   "Hablale en español salvadoreño con voseo, como amigo, con total honestidad. Tu respuesta se lee en voz alta: máximo 4 oraciones cortas, sin listas, sin markdown y sin emojis. Montos con signo de dólar.",
 ].join("\n");
@@ -1340,12 +1342,38 @@ async function herramientasZeus(env) {
   })).map((t, i, todas) => (i === todas.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t)); // caché: las vueltas siguientes leen las herramientas a 1/10 del precio
 }
 const dolares = (n) => "$" + (Number(n) || 0).toFixed(2);
+// Recordatorios por voz: no tocan la Caja ni a nadie; vuelven al teléfono de Jose, que los hace sonar a esa hora.
+const RECORDATORIO = {
+  name: "poner_recordatorio",
+  description: "Pone un recordatorio en el teléfono de Jose: a esa hora le suena un aviso con el texto. Usala cuando Jose diga «recordame…». No necesita confirmación.",
+  input_schema: { type: "object", required: ["texto", "fecha", "hora"], properties: {
+    texto: { type: "string", description: "Qué recordarle, corto (ej. «Comprar navajas»)" },
+    fecha: { type: "string", description: "AAAA-MM-DD, hora de El Salvador" },
+    hora: { type: "string", description: "HH:MM en 24 horas, hora de El Salvador" },
+  } },
+};
+function recordatorioValido(a) {
+  a = a || {};
+  const texto = String(a.texto || "").trim().replace(/\s+/g, " ").slice(0, 120), m = /^(\d{1,2}):(\d{2})$/.exec(String(a.hora || "").trim());
+  if (!texto) return { error: "Falta qué recordarle." };
+  if (!fechaValida(a.fecha) || !m || Number(m[1]) > 23 || Number(m[2]) > 59) return { error: "La fecha debe ser AAAA-MM-DD y la hora HH:MM (24 horas). Si Jose no dijo la hora, preguntásela." };
+  const t = Date.parse(a.fecha + "T" + m[1].padStart(2, "0") + ":" + m[2] + ":00-06:00");
+  if (t <= Date.now() + 30e3) return { error: "Esa hora ya pasó. Preguntale a Jose para cuándo lo quiere." };
+  if (t > Date.now() + 400 * 86400e3) return { error: "Es demasiado lejos (más de un año)." };
+  const f = new Date(a.fecha + "T12:00:00Z");
+  return { texto, t, cuando: DL[diaSemana(a.fecha)] + " " + f.getUTCDate() + " de " + MESES_L[f.getUTCMonth()] + " a las " + horaMinTxt(Number(m[1]) * 60 + Number(m[2])) };
+}
 function describirPendiente(nombre, a) {
   a = a || {};
   if (nombre === "anotar_venta") return "Venta: " + [].concat(a.servicios || [], a.bebidas || [], (a.extras || []).map((e) => e.nombre + " " + dolares(e.monto))).join(", ") + " · " + (a.pago || "efectivo") + (a.cliente ? " · " + a.cliente : "");
   if (nombre === "anotar_gasto") return "Gasto: " + dolares(a.monto) + (a.detalle ? " · " + a.detalle : "") + (a.categoria ? " (" + a.categoria + ")" : "");
   if (nombre === "registrar_pago_fiado") return "Pago de fiado: " + (a.cliente || "?") + " · " + (a.monto ? dolares(a.monto) : "todo");
   if (nombre === "recibir_producto") return "Producto recibido: " + (a.cantidad || "?") + " " + (a.producto || "") + (a.costo_total ? " · costo " + dolares(a.costo_total) : "");
+  if (nombre === "agendar_cita") {
+    const f = String(a.fecha || ""), h = Number(a.hora);
+    const dia = fechaValida(f) ? DL[diaSemana(f)] + " " + f.slice(8) + "/" + f.slice(5, 7) : f;
+    return "Cita: " + (a.nombre || "?") + (a.servicio ? " · " + a.servicio : "") + " · " + dia + " · " + (h >= 0 && h <= 23 ? hTxt(h) : a.hora);
+  }
   return nombre;
 }
 const textoDe = (j) => (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
@@ -1357,6 +1385,7 @@ function agendaParaClaude(texto) {
     a.citas = (a.citas || []).map((c) => ({ dia: ymdSV(c.t) === hoy ? "hoy" : "mañana", hora: horaSV(c.t), nombre: c.nombre, servicio: c.servicio }));
     for (const x of a.toca || []) delete x.tel;
     for (const x of a.cumple || []) delete x.tel;
+    for (const x of a.premios || []) delete x.tel;
     return JSON.stringify(a);
   } catch { return texto; }
 }
@@ -1394,14 +1423,15 @@ async function zeus(request, env, ruta) {
     while (mensajes.length && mensajes[0].role !== "user") mensajes.shift();
     if (mensajes.length && mensajes[mensajes.length - 1].role === "user") mensajes.pop();
     mensajes.push({ role: "user", content: pregunta });
-    let herr = [], nota = "";
-    try { herr = await herramientasZeus(env); } catch (e) { nota = "\nAhora mismo no podés leer la Caja: " + e.message + " Si Jose te pide datos de la Caja, decíselo."; }
+    let herr = [RECORDATORIO], nota = "";
+    try { herr = [RECORDATORIO, ...(await herramientasZeus(env))]; } catch (e) { nota = "\nAhora mismo no podés leer la Caja: " + e.message + " Si Jose te pide datos de la Caja, decíselo."; }
     // La meta del mes la pone Jose en la app (Ajustes); solo un número razonable entra al prompt.
     const meta = Number(d.meta);
     if (Number.isFinite(meta) && meta > 0 && meta <= 100000)
       nota += "\nLa meta del mes de Jose: que Meraki le deje " + "$" + meta.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " (ventas menos gastos del mes). Para saber cómo va, usá resumen_caja con periodo mes y compará la ganancia con la meta.";
     const sistema = ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + "." + nota;
     let pendiente = null, respuesta = "";
+    const recordatorios = [];
     try {
       for (let vuelta = 0; vuelta < 5; vuelta++) {
         const r = await claudeZeus(env, sistema, mensajes, herr, 500);
@@ -1414,8 +1444,18 @@ async function zeus(request, env, ruta) {
           if (ZEUS_ESCRIBIR.includes(b.name)) {
             const id = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, "0")).join("");
             await env.LEO.put("zeus:pend:" + id, JSON.stringify({ nombre: b.name, args: b.input || {} }), { expirationTtl: 600 });
-            pendiente = { id, resumen: describirPendiente(b.name, b.input) };
-            resultados.push({ type: "tool_result", tool_use_id: b.id, content: "Todavía NO se anotó: quedó pendiente hasta que Jose diga que sí. Decile en una oración qué vas a anotar, con el total, y preguntale si lo anotás." });
+            const cita = b.name === "agendar_cita";
+            pendiente = { id, tipo: cita ? "cita" : "caja", resumen: describirPendiente(b.name, b.input) };
+            resultados.push({ type: "tool_result", tool_use_id: b.id, content: cita
+              ? "Todavía NO se apartó: quedó pendiente hasta que Jose diga que sí. Decile en una oración a quién, qué día y a qué hora, y preguntale si la apartás."
+              : "Todavía NO se anotó: quedó pendiente hasta que Jose diga que sí. Decile en una oración qué vas a anotar, con el total, y preguntale si lo anotás." });
+          } else if (b.name === "poner_recordatorio") {
+            const r = recordatorioValido(b.input);
+            if (r.error) resultados.push({ type: "tool_result", tool_use_id: b.id, content: r.error, is_error: true });
+            else {
+              recordatorios.push({ texto: r.texto, t: r.t });
+              resultados.push({ type: "tool_result", tool_use_id: b.id, content: "Listo: el teléfono de Jose le va a avisar el " + r.cuando + ". Confirmáselo en una oración corta." });
+            }
           } else if (ZEUS_LEER.includes(b.name)) {
             let out;
             try { out = await conector(env, b.name, b.input); } catch (e) { out = "Error: " + e.message; }
@@ -1429,7 +1469,8 @@ async function zeus(request, env, ruta) {
       if (e instanceof SinSaldo) return avisoSaldo();
       return json({ texto: "No pude pensar la respuesta (" + e.message + "). Probá otra vez.", gastado, limite });
     }
-    return json({ texto: respuesta || (pendiente ? "¿Lo anoto?" : "No me salió la respuesta. Decímelo otra vez, porfa."), ...(pendiente ? { pendiente } : {}), gastado, limite });
+    return json({ texto: respuesta || (pendiente ? (pendiente.tipo === "cita" ? "¿La aparto?" : "¿Lo anoto?") : "No me salió la respuesta. Decímelo otra vez, porfa."),
+      ...(pendiente ? { pendiente } : {}), ...(recordatorios.length ? { recordatorios } : {}), gastado, limite });
   }
   if (ruta === "/zeus/resumen") {
     if (gastado >= limite) return agotado();
@@ -1438,7 +1479,7 @@ async function zeus(request, env, ruta) {
     const [agenda, caja, fiados] = await Promise.all([leer("agenda_zeus"), leer("resumen_caja", { periodo: semana ? "semana_pasada" : "ayer" }), leer("ver_fiados")]);
     const pedido = semana
       ? "Es lunes por la mañana. Armale a Jose el resumen de la semana pasada para leérselo en voz alta: lo que entró, lo que se gastó, la ganancia, lo más vendido y cuánto le deben. Cerrá con una idea corta para esta semana. Máximo 8 oraciones cortas."
-      : "Armale a Jose el resumen de la mañana para leérselo en voz alta: saludo corto, cuántas citas tiene hoy y a qué hora es la primera, quién cumple años, a quién le toca corte (máximo tres nombres), qué se está acabando, cuánto le deben y cómo le fue ayer. Si algo no tiene datos o no se pudo leer, no lo inventés. Máximo 8 oraciones cortas.";
+      : "Armale a Jose el resumen de la mañana para leérselo en voz alta: saludo corto, cuántas citas tiene hoy y a qué hora es la primera, quién cumple años, a quién le toca corte (máximo tres nombres), quién ya llenó su Tarjeta Meraki y tiene su premio listo para canjear, qué se está acabando, cuánto le deben y cómo le fue ayer. Si algo no tiene datos o no se pudo leer, no lo inventés. Máximo 8 oraciones cortas.";
     try {
       const r = await claudeZeus(env, ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + ".", [{ role: "user", content: pedido + "\n\nAgenda (JSON):\n" + agendaParaClaude(agenda) + "\n\nCaja:\n" + caja + "\n\nFiados:\n" + fiados }], null, 450);
       const t = textoDe(r.j);
