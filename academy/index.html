@@ -300,10 +300,45 @@ body.tvmode #stage .count{font-size:clamp(13px,1.6vw,26px)}
 #tvwait small{color:var(--muted);opacity:.7}
 #tvwait .pole{width:min(420px,70vw)}
 @media (prefers-reduced-motion: reduce){.pole,.spin{animation:none!important}*{transition:none!important}}
+/* ===================== estilo «Bento de vidrio» (Inicio › Estilo de la app) =====================
+   El inicio en tarjetas de vidrio de distintos tamaños y todo lo demás con tarjetas de vidrio; «Clásico» queda como era. */
+.fondo-bento{display:none}
+body.bento{--vidrio:radial-gradient(120% 70% at 0% 0%,rgba(255,250,235,.08),transparent 55%),linear-gradient(150deg,rgba(255,246,222,.12),rgba(255,246,222,.04) 52%,rgba(255,246,222,.025));--vidrio2:rgba(255,246,222,.055);--borde:rgba(255,236,190,.13);--brillo:rgba(255,242,212,.26);--sombra:0 16px 36px -14px rgba(0,0,0,.65);
+  --g1:rgba(209,169,87,.36);--g2:rgba(61,103,168,.34);--g3:rgba(209,169,87,.18);--g4:rgba(194,65,58,.30)}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) body.bento{--vidrio:linear-gradient(150deg,rgba(255,255,255,.7),rgba(255,255,255,.4));--vidrio2:rgba(255,255,255,.55);--borde:rgba(255,255,255,.8);--brillo:rgba(255,255,255,.98);--sombra:0 14px 34px -16px rgba(70,55,20,.3);
+  --g1:rgba(140,102,28,.26);--g2:rgba(61,103,168,.20);--g3:rgba(140,102,28,.14);--g4:rgba(194,65,58,.16)}}
+:root[data-theme="light"] body.bento{--vidrio:linear-gradient(150deg,rgba(255,255,255,.7),rgba(255,255,255,.4));--vidrio2:rgba(255,255,255,.55);--borde:rgba(255,255,255,.8);--brillo:rgba(255,255,255,.98);--sombra:0 14px 34px -16px rgba(70,55,20,.3);
+  --g1:rgba(140,102,28,.26);--g2:rgba(61,103,168,.20);--g3:rgba(140,102,28,.14);--g4:rgba(194,65,58,.16)}
+body.bento .fondo-bento{display:block;position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(50% 26% at 92% 6%,var(--g1),transparent 72%),
+  radial-gradient(56% 30% at 0% 36%,var(--g2),transparent 72%),
+  radial-gradient(52% 28% at 100% 68%,var(--g3),transparent 72%),
+  radial-gradient(64% 32% at 10% 100%,var(--g4),transparent 72%),var(--bg)}
+body.bento.tvmode .fondo-bento{display:none}
+html:has(body.bento){background:var(--bg)}
+body.bento{background:transparent}
+body.bento .top,body.bento::before{background:color-mix(in srgb,var(--bg) 60%,transparent);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+body.bento .progress-card,body.bento .shortcut,body.bento .card,body.bento .vis,body.bento .steps li{background:var(--vidrio);border:1px solid var(--borde);border-top-color:var(--brillo);box-shadow:var(--sombra);
+  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+/* el inicio en bento: tu progreso grande, los accesos en cuadritos y los módulos de vidrio */
+body.bento .progress-card{border-radius:24px;padding:18px;background:radial-gradient(120% 95% at 100% 0%,color-mix(in srgb,var(--brass) 26%,transparent),transparent 62%),var(--vidrio)}
+body.bento .shortcuts{gap:12px}
+body.bento .shortcut{border-radius:22px;min-height:118px;padding:16px;align-content:space-between}
+body.bento .shortcut b{font-size:22px}
+body.bento .mod{background:var(--vidrio2);border-color:var(--borde);border-radius:18px}
+body.bento .tool,body.bento .info,body.bento .result div,body.bento .dots button,body.bento .tl-rail button,body.bento .seg button,body.bento .chipbtn,body.bento .iconbtn,body.bento .namebox input,body.bento .calc input{background:var(--vidrio2);border-color:var(--borde)}
+body.bento .card,body.bento .vis{border-radius:20px}
+body.bento .install{border-color:var(--borde);border-radius:20px;background:var(--vidrio2)}
+/* la barra de abajo: una pastilla de vidrio que flota */
+body.bento .tabs{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:26px;
+  background:color-mix(in srgb,var(--surface) 55%,transparent);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:var(--sombra)}
+.estilo-app{margin-top:30px;display:grid;gap:10px}
+body .estilo-app .row button[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink);border-color:var(--brass)}
 </style>
 
 </head>
 <body>
+<div class="fondo-bento" aria-hidden="true"></div>
 <div id="app"></div>
 <div class="tabs"><nav id="tabs"></nav></div>
 <div id="stage" hidden></div>
@@ -1166,6 +1201,7 @@ home(){const d=doneCount(),pc=Math.round(d/MODULES.length*100);const next=MODULE
   <button class="btn full" type="button" data-open="${next.id}">${d? 'Continuar':'Empezar'}: ${next.t}</button></div>
  <div class="shortcuts"><button type="button" class="shortcut" data-go="clase"><b>Modo clase</b><span>Presentá un módulo en pantalla grande</span></button><button type="button" class="shortcut" data-go="exam"><b>Examen</b><span>12 preguntas de todo el curso</span></button><button type="button" class="shortcut" data-go="gloss"><b>Glosario</b><span>${GLOSS.length} términos del oficio</span></button><button type="button" class="shortcut" data-go="clase"><b>Pruebas</b><span>Nivel teórico, práctica e historial por alumno</span></button></div></section>
  ${LEVELS.map(L=>`<section class="level"><div class="level-head"><span class="level-num">${L.n}</span><h2>${L.t}</h2><p>${L.d}</p></div><div class="mods">${MODULES.filter(m=>m.lv===L.n).map(modRow).join('')}</div></section>`).join('')}
+ <section class="estilo-app"><span class="lbl">Estilo de la app</span><div class="row"><button type="button" class="chipbtn" data-estilo="bento" aria-pressed="${estiloApp()==='bento'}">Bento de vidrio</button><button type="button" class="chipbtn" data-estilo="clasico" aria-pressed="${estiloApp()==='clasico'}">Clásico</button></div><span class="muted" style="font-size:13px">Bento de vidrio: el inicio en tarjetas de distintos tamaños y todo con tarjetas de vidrio. Clásico: como era antes.</span></section>
  <div class="install" id="inst"><b>Instalala en tu celular</b><span>En Chrome de Android abrí el menú ⋮ y tocá <b>Agregar a la pantalla principal</b>. Queda con su ícono como una app. Tu progreso se guarda en tu propio teléfono.</span></div>`},
 module(){const m=modById(S.mod),i=MODULES.indexOf(m)+1,n=m.sec.length,isQ=S.sec>=n;
  P.seen[m.id]=1;save();
@@ -1298,15 +1334,21 @@ $('#stage').addEventListener('input',e=>{if(TVL.esTele)return;const sl=$('#stage
 function ajustarTele(){const b=$('#stage .body'),sl=$('#stage .slide');if(!b||!sl)return;sl.style.zoom=1;const dh=b.clientHeight-8,dw=b.clientWidth-8,alto=sl.scrollHeight,ancho=sl.offsetWidth||1;let z=Math.min(dh/alto,dw/ancho)*.96;z=Math.max(.45,Math.min(z,2.6));sl.style.zoom=z.toFixed(3)}
 if(TVL.esTele){modoTeleAcademy();let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(ajustarTele,150)})}
 
+/* ============ ESTILO DE LA APP: «bento» (de vidrio, el de siempre desde ahora) o «clasico» ============ */
+function estiloApp(){try{return localStorage.getItem(KEY+'-estilo')==='clasico'?'clasico':'bento'}catch(e){return'bento'}}
+function aplicarEstilo(){document.body.classList.toggle('bento',estiloApp()==='bento')}
+
 /* ============ NAVEGACIÓN GLOBAL ============ */
 document.addEventListener('click',e=>{
  const g=e.target.closest('[data-go]');if(g){go(g.dataset.go);return}
  const o=e.target.closest('[data-open]');if(o){go('module',o.dataset.open,0);return}
  const s=e.target.closest('[data-sec]');if(s&&S.view==='module'&&!s.closest('#stage')){const v=+s.dataset.sec;if(v>=0)go('module',S.mod,v);return}
  const st=e.target.closest('[data-stage]');if(st){openStage(st.dataset.stage);return}
+ const es=e.target.closest('[data-estilo]');if(es){try{localStorage.setItem(KEY+'-estilo',es.dataset.estilo)}catch(e){}aplicarEstilo();render();return}
  if(e.target.closest('#th')){const r=document.documentElement,cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');r.dataset.theme=cur==='dark'?'light':'dark';try{localStorage.setItem(KEY+'-theme',r.dataset.theme)}catch(e){}}
 });
 try{const t=localStorage.getItem(KEY+'-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+aplicarEstilo();
 render();
 </script>
 
