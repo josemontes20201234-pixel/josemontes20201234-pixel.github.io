@@ -103,8 +103,7 @@ if [ "${CAPTURAS:-0}" = "1" ]; then
   adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 fi
 
-echo "=== CASO 5: cada estilo abre bien (con animaciones) y el selector de la primera vez ==="
-adb shell settings put global animator_duration_scale 1
+echo "=== CASO 5: cada estilo abre bien y el selector de la primera vez ==="
 poner_prefs() { # $1 = lo que se agrega después de «vinculado»
   sed "s#<boolean name=\"vinculado\" value=\"true\" />#<boolean name=\"vinculado\" value=\"true\" />$1#" /tmp/mateo.xml > /tmp/mateo_e.xml
   adb shell am force-stop $P
@@ -112,6 +111,8 @@ poner_prefs() { # $1 = lo que se agrega después de «vinculado»
   adb shell run-as $P cp /data/local/tmp/mateo.xml shared_prefs/mateo.xml
 }
 for e in hud cabina holo vidrio; do
+  # el holograma, con animaciones: así corre el sensor de giro de verdad (los demás ya se prueban animados en las fotos de Robolectric)
+  if [ "$e" = holo ]; then adb shell settings put global animator_duration_scale 1; else adb shell settings put global animator_duration_scale 0; fi
   poner_prefs "<string name=\"estilo\">$e</string>"
   adb logcat -c
   adb shell am start -W -n $P/.MainActivity
