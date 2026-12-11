@@ -1,0 +1,46 @@
+# TEMPORAL (rama zeus-control, nunca en main): ¿el emulador de GitHub descompone hasta la 1.0.6? Misma prueba a las dos versiones.
+name: Zeus control (temporal)
+on:
+  push:
+    branches: [zeus-control]
+    paths: ['.github/workflows/zeus-control.yml']
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [e8d9860, bae26dc, e8d9860-otra]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ startsWith(matrix.version, 'e8d9860') && 'e8d9860' || matrix.version }}
+      - uses: actions/checkout@v4
+        with:
+          ref: zeus-control
+          path: herramientas
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Compilar APK de prueba
+        run: gradle -p mateo assembleDebug --no-daemon
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulador sin internet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: VARIANTE=vidrio bash herramientas/mateo/pruebas/bisecar.sh
