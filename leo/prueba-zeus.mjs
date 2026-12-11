@@ -33,6 +33,7 @@ let llamadasConector = [], llamadasClaude = [], respuestasClaude = [], conectorC
 // Google de mentira: una app de Google inventada y dos cuentas de Gmail inventadas (nunca los correos reales de Jose)
 const APP_ID = "123456789012-abcdefghijklmnopqrstuv0123456789.apps.googleusercontent.com";
 const APP_SECRETO = "GOCSPX-" + "s".repeat(28);
+const APP_ID2 = "987654321098-zyxwvutsrqponmlkjihgfe9876543210.apps.googleusercontent.com", APP_SECRETO2 = "GOCSPX-" + "t".repeat(28);
 const LEER = "https://www.googleapis.com/auth/gmail.readonly", MANDAR = "https://www.googleapis.com/auth/gmail.send";
 const VUELTA = "https://leo.prueba/zeus/correo/google";
 let gLlamadas = [], googleCaido = false;
@@ -89,7 +90,8 @@ globalThis.fetch = async (url, op = {}) => {
     const p = new URLSearchParams(op.body);
     gLlamadas.push({ tipo: "token", grant: p.get("grant_type"), code: p.get("code"), refresh: p.get("refresh_token"), redirect: p.get("redirect_uri") });
     if (googleCaido) return Response.json({ error: "temporarily_unavailable" }, { status: 503 });
-    if (p.get("client_id") !== APP_ID || p.get("client_secret") !== APP_SECRETO) return Response.json({ error: "invalid_client", error_description: "The OAuth client was not found." }, { status: 401 });
+    const appValida = (p.get("client_id") === APP_ID && p.get("client_secret") === APP_SECRETO) || (p.get("client_id") === APP_ID2 && p.get("client_secret") === APP_SECRETO2);
+    if (!appValida) return Response.json({ error: "invalid_client", error_description: "The OAuth client was not found." }, { status: 401 });
     if (p.get("grant_type") === "authorization_code") {
       if (p.get("redirect_uri") !== VUELTA) return Response.json({ error: "redirect_uri_mismatch" }, { status: 400 });
       const cod = { "codigo-meraki": ["meraki", LEER + " " + MANDAR], "codigo-personal": ["personal", MANDAR + " " + LEER], "codigo-sin-leer": ["meraki", MANDAR] }[p.get("code")];
@@ -429,6 +431,16 @@ await prueba("el estado dice qué correo quedó en cada cuenta, con el agente en
   assert.deepEqual(e.j, { cliente: true, cuentas: { meraki: { email: "meraki.prueba@gmail.com", agente: true, enviar: true }, personal: { email: "jose.prueba@gmail.com", agente: true, enviar: true } }, agente: { gastado: 0, limite: 3 } });
   assert.ok(!/rt-|at-|GOCSPX/.test(JSON.stringify(e.j)));
 });
+await prueba("volver a pegar la misma app de Google no desconecta nada; otra app borra los permisos viejos (ya no sirven)", async () => {
+  await zeus("/zeus/correo/google/llave", { id: APP_ID, secreto: APP_SECRETO });
+  assert.notEqual((await zeus("/zeus/correo/estado")).j.cuentas.meraki, null);
+  const antes = new Map(kv);
+  const r = await zeus("/zeus/correo/google/llave", { id: APP_ID2, secreto: APP_SECRETO2 });
+  assert.deepEqual(r.j, { ok: true });
+  assert.deepEqual((await zeus("/zeus/correo/estado")).j.cuentas, { meraki: null, personal: null });
+  for (const k of ["zeus:google:meraki", "zeus:google:personal", "zeus:google:token:meraki", "zeus:google:token:personal"]) assert.equal(kv.get(k), undefined, k);
+  kv.clear(); for (const [k, v] of antes) kv.set(k, v);
+});
 
 const HACIENDA = correoG({ id: "19aa01", de: "Hacienda <avisos@hacienda.prueba>", asunto: "Tu NIT está listo", texto: "Hola Jose,\n\nTu NIT ya está listo. Pasá a retirarlo.\nVer: https://hacienda.prueba/nit/123\n" + "relleno ".repeat(800), t: AHORA - 3 * 3600e3 });
 const MARTA = correoG({ id: "19aa02", de: "\"Marta (prueba)\" <marta@correo.prueba>", asunto: "Pregunta", texto: "¿Atienden el domingo?", t: AHORA - 2 * 3600e3, cab: { "Reply-To": "Marta R <marta.r@correo.prueba>" } });
@@ -541,7 +553,7 @@ await prueba("el agente le contesta solo a un cliente de Meraki, como su asisten
 });
 await prueba("el agente atiende máximo dos correos por ronda y en el personal firma como Zeus, sin datos de Meraki", async () => {
   g.buzon.personal.push(
-    nuevo("2b0001", "Ana (prueba) <ana@correo.prueba>", "Hola", "Jose, ¿nos vemos el sábado?", 4),
+    nuevo("2b0001", "Ana Peña (prueba) <ana@correo.prueba>", "¿Nos vemos el sábado para la reunión de la familia en Apopa? Avisame porfa", "Jose, ¿nos vemos el sábado?", 4),
     nuevo("2b0002", "Pedro (prueba) <pedro@correo.prueba>", "Libro", "¿Me devolvés el libro?", 5),
     nuevo("2b0003", "Rita (prueba) <rita@correo.prueba>", "Gracias", "Gracias por todo", 6));
   respuestasClaude = [decision("responder", "Amiga pregunta por el sábado", "Hola, Ana. Ya le avisé a Jose y él te responde pronto."), decision("preguntar", "Es algo personal: mejor decidilo vos")];
@@ -551,6 +563,14 @@ await prueba("el agente atiende máximo dos correos por ronda y en el personal f
   assert.doesNotMatch(JSON.stringify(llamadasClaude[antes].system), /DATOS DE MERAKI/);
   assert.equal(g.enviados.length, enviados + 1);
   assert.match(cuerpoDe(g.enviados.at(-1).crudo), /Ya le avisé a Jose[\s\S]*— Zeus, asistente de Jose$/);
+  // nombres y asuntos con tildes van codificados en las cabeceras (RFC 2047), en pedazos cortos
+  const cabsAna = cabsDe(g.enviados.at(-1).crudo);
+  const para = /^To: =\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?= <ana@correo\.prueba>$/m.exec(cabsAna);
+  assert.ok(para, "el nombre con tilde va codificado: " + cabsAna.split("\r\n")[0]);
+  assert.equal(Buffer.from(para[1], "base64").toString("utf8"), "Ana Peña (prueba)");
+  const asunto = /^Subject: ((?:.*)(?:\r\n .*)*)/m.exec(cabsAna)[1];
+  assert.equal([...asunto.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map(m => Buffer.from(m[1], "base64").toString("utf8")).join(""), "Re: ¿Nos vemos el sábado para la reunión de la familia en Apopa? Avisame porfa");
+  assert.ok(cabsAna.split("\r\n").every(l => l.length <= 78), "ninguna línea de cabecera pasa de 78 letras");
   assert.deepEqual(bitacora().slice(-2).map(x => [x.id, x.accion]), [["2b0001", "respondio"], ["2b0002", "pregunta"]]);
   respuestasClaude = [decision("ignorar", "Solo agradece")];
   await agente();
@@ -583,6 +603,10 @@ await prueba("si Jose ya contestó en ese hilo, el agente no se mete", async () 
   g.buzon.meraki.push(nuevo("1a0007", "Proveedor (prueba) <ventas@proveedor.prueba>", "Pedido", "¿Te mando el pedido?", 10, { hilo: "h-prov" }),
     correoG({ id: "1a0008", de: "Jose <meraki.prueba@gmail.com>", asunto: "Re: Pedido", texto: "Sí, mandalo", t: AHORA + 11 * MIN, etiquetas: ["SENT"], hilo: "h-prov" }));
   const llam = llamadasClaude.length, n = bitacora().length;
+  await agente();
+  assert.equal(llamadasClaude.length, llam); assert.equal(bitacora().length, n);
+  // y lo que Jose se manda desde su otra cuenta tampoco se contesta
+  g.buzon.meraki.push(nuevo("1a0012", "Jose <jose.prueba@gmail.com>", "Nota", "Recordá comprar cera", 11.5));
   await agente();
   assert.equal(llamadasClaude.length, llam); assert.equal(bitacora().length, n);
 });
@@ -622,6 +646,15 @@ await prueba("la app pide lo que hizo el agente para avisar en el teléfono", as
   assert.equal(todo.find(e => e.accion === "respondio").texto.slice(0, 14), "¡Hola, Luis! E");
   assert.deepEqual((await zeus("/zeus/correo/actividad", { desde: Date.now() })).j.entradas, []);
   assert.equal((await zeus("/zeus/correo/actividad", { desde: 0 }, "x".repeat(40))).status, 403);
+});
+await prueba("en el chat Zeus sabe lo que el agente contestó solo y lo que le dejó a Jose", async () => {
+  respuestasClaude = [texto("Hoy le contesté a Luis y te dejé el del banco.")];
+  await zeus("/zeus/chat", { texto: "¿qué correos contestaste solo?" });
+  const sis = ultimaLlamada().system;
+  assert.match(sis, /Lo que hizo el agente de correos/);
+  assert.match(sis, /le contestó a Luis \(prueba\) · Precio del corte/);
+  assert.match(sis, /María López · Su préstamo/);
+  assert.ok((sis.match(/^- (meraki|personal) · /gm) || []).length <= 8, "solo lo más reciente, para no gastar de más");
 });
 await prueba("el resumen de la mañana cuenta lo que hizo el agente y los correos sin leer", async () => {
   respuestasClaude = [texto("Buenos días, Jose. Zeus le contestó a Luis y te dejó dos correos.")];
