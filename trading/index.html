@@ -105,10 +105,45 @@ canvas{width:100%;height:170px;display:block}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
 .inline{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
 @media (prefers-reduced-motion: no-preference){.verdict,.alert{transition:background .2s,border-color .2s}}
+/* ===================== estilo «Bento de vidrio» (Ajustes › Estilo de la app) =====================
+   La calculadora con sus resultados en cuadritos y todo con tarjetas de vidrio; «Clásico» queda como era. */
+.out .kv{display:contents}
+.fondo-bento{display:none}
+body.bento{--vidrio:linear-gradient(150deg,rgba(255,255,255,.66),rgba(255,255,255,.36));--vidrio2:rgba(255,255,255,.5);--borde:rgba(255,255,255,.75);--brillo:rgba(255,255,255,.95);--sombra:0 14px 34px -16px rgba(70,55,20,.35);--g1:rgba(184,134,11,.30);--g2:rgba(31,138,76,.20);--g3:rgba(184,134,11,.16);--g4:rgba(90,110,140,.18)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) body.bento{--vidrio:radial-gradient(120% 70% at 0% 0%,rgba(255,255,255,.08),transparent 55%),linear-gradient(150deg,rgba(236,235,230,.12),rgba(236,235,230,.035));--vidrio2:rgba(236,235,230,.06);--borde:rgba(236,235,230,.12);--brillo:rgba(236,235,230,.25);--sombra:0 16px 36px -14px rgba(0,0,0,.65);--g1:rgba(224,180,76,.34);--g2:rgba(63,194,122,.22);--g3:rgba(224,180,76,.18);--g4:rgba(80,110,160,.30)}}
+:root[data-theme="dark"] body.bento{--vidrio:radial-gradient(120% 70% at 0% 0%,rgba(255,255,255,.08),transparent 55%),linear-gradient(150deg,rgba(236,235,230,.12),rgba(236,235,230,.035));--vidrio2:rgba(236,235,230,.06);--borde:rgba(236,235,230,.12);--brillo:rgba(236,235,230,.25);--sombra:0 16px 36px -14px rgba(0,0,0,.65);--g1:rgba(224,180,76,.34);--g2:rgba(63,194,122,.22);--g3:rgba(224,180,76,.18);--g4:rgba(80,110,160,.30)}
+body.bento .fondo-bento{display:block;position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(50% 28% at 92% 6%,var(--g1),transparent 72%),
+  radial-gradient(56% 32% at 0% 38%,var(--g2),transparent 72%),
+  radial-gradient(52% 28% at 100% 70%,var(--g3),transparent 72%),
+  radial-gradient(64% 34% at 10% 100%,var(--g4),transparent 72%),var(--bg)}
+body.bento,body.bento main{background:transparent}
+html:has(body.bento){background:var(--bg)}
+body.bento .card,body.bento .stat{background:var(--vidrio);border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:22px;box-shadow:var(--sombra);
+  -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+body.bento header{background:color-mix(in srgb,var(--bg) 62%,transparent);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);border-bottom-color:var(--borde)}
+body.bento::before{background:color-mix(in srgb,var(--bg) 62%,transparent)}
+/* los resultados de la calculadora en cuadritos: el monto grande arriba, lo demás de dos en dos */
+body.bento #calcOut{grid-template-columns:1fr 1fr;gap:10px}
+body.bento #calcOut .kv{display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:78px;padding:12px 14px;border-radius:18px;background:var(--vidrio2);border:1px solid var(--borde)}
+body.bento #calcOut .kv:first-child{grid-column:span 2;min-height:90px}
+body.bento #calcOut .kv dt{font-size:12px}
+body.bento #calcOut .kv dd{text-align:left;font-size:17px;font-weight:600}
+body.bento #calcOut .kv dd.big{font-size:28px}
+body.bento .stat{padding:14px 16px;min-height:86px;display:flex;flex-direction:column;justify-content:space-between}
+body.bento .seg,body.bento input,body.bento select,body.bento textarea,body.bento .bar{background:var(--vidrio2);border-color:var(--borde)}
+body.bento .btn{border-radius:14px;background:var(--vidrio2);border-color:var(--borde)}
+body.bento .btn.primary{background:var(--accent);border-color:var(--accent)}
+body.bento .verdict,body.bento .light,body.bento .alert{border-radius:18px}
+/* la barra de abajo: una pastilla de vidrio que flota */
+body.bento nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-bottom:0;border:1px solid var(--borde);border-top-color:var(--brillo);border-radius:24px;
+  background:color-mix(in srgb,var(--surface) 55%,transparent);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:var(--sombra)}
+body.bento nav button{position:relative;isolation:isolate}
+body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;border-radius:16px;background:color-mix(in srgb,var(--accent) 16%,transparent);z-index:-1}
 </style>
 </head>
 <body>
-
+<div class="fondo-bento" aria-hidden="true"></div>
 <header><div class="wrap">
   <div class="brand">Bitácora <span>Trader</span></div>
   <div class="today num" id="todayBox"></div>
@@ -230,6 +265,11 @@ canvas{width:100%;height:170px;display:block}
     <p class="muted" style="margin:0">Recomendado para empezar: riesgo 1%, máximo 3 pérdidas o 3% al día, apalancamiento 5x como mucho.</p>
     <div class="row"><button class="btn primary" id="saveSettings">Guardar reglas</button></div>
   </div>
+  <h2>Estilo de la app</h2>
+  <div class="card stack">
+    <div class="seg" id="estiloSeg"><button type="button" data-e="bento">Bento de vidrio</button><button type="button" data-e="clasico">Clásico</button></div>
+    <p class="muted" style="margin:0">Bento de vidrio: la calculadora con sus resultados en cuadritos y todo con tarjetas de vidrio. Clásico: como era antes.</p>
+  </div>
   <h2>Datos</h2>
   <div class="card stack">
     <p class="muted" style="margin:0">Tus operaciones se guardan solo en este teléfono.</p>
@@ -322,7 +362,7 @@ function calc(){
   if(isFinite(rr)&&rr>0)out+='<dt>Riesgo : beneficio</dt><dd>1 : '+fmt(rr,1)+'</dd>';
   if(mkt==="fut")out+='<dt>Liquidación aprox.</dt><dd class="neg">'+fmt(liq,liq<10?4:2)+'</dd>';
   out+='<dt>Distancia al stop</dt><dd>'+fmt(dist*100,2)+' %</dd>';
-  $("calcOut").innerHTML=out;
+  $("calcOut").innerHTML=out.replace(/<dt>(.*?)<\/dt>(<dd[^>]*>.*?<\/dd>)/g,'<div class="kv"><dt>$1</dt>$2</div>');
   $("calcAlerts").innerHTML=al.map(a=>'<div class="alert '+a[0]+'">'+a[1]+'</div>').join("");
   last={margin,lev,rr,risk,bad:al.some(a=>a[0]==="bad"),e,st,liqOk:mkt!=="fut"||!al.some(a=>a[1].includes("liquidan"))};
 }
@@ -494,6 +534,12 @@ function renderWeek(){const ws=weekStart();const W=S.trades.filter(t=>!t.ej&&t.d
   $("weekTxt").value=txt;
   $("copyWeek").onclick=()=>{navigator.clipboard?.writeText(txt).then(()=>$("copyMsg").textContent="Copiado. Pegalo en WhatsApp.").catch(()=>{$("weekTxt").classList.remove("hide");$("weekTxt").select();$("copyMsg").textContent="Seleccioná el texto y copialo.";})
     ??($("weekTxt").classList.remove("hide"),$("weekTxt").select());};}
+
+/* ---- estilo de la app: «bento» (de vidrio, el de siempre desde ahora) o «clasico» ---- */
+function estiloApp(){try{return localStorage.getItem("trader_estilo")==="clasico"?"clasico":"bento"}catch(e){return"bento"}}
+function aplicarEstilo(){const e=estiloApp();document.body.classList.toggle("bento",e==="bento");$("estiloSeg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.e===e));}
+$("estiloSeg").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{try{localStorage.setItem("trader_estilo",b.dataset.e)}catch(e){}aplicarEstilo();}));
+aplicarEstilo();
 
 /* ---- init ---- */
 function padNav(){const n=document.querySelector("nav");if(n)document.body.style.paddingBottom=(n.offsetHeight+40)+"px";}
