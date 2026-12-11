@@ -28,6 +28,7 @@ final class Piel {
     Drawable tarjeta(int radio, boolean resaltada) {
         if (e.neon) return new MarcoHud(p, d, MarcoHud.TARJETA, resaltada, e.inclina);
         if (e.cabina) return new PanelCabina(p, d, PanelCabina.TARJETA, resaltada);
+        if (e.bento) return new VidrioBento(p, d, VidrioBento.TARJETA, resaltada, radio + 4);
         return vidrio(radio, resaltada);
     }
 
@@ -35,6 +36,7 @@ final class Piel {
     Drawable fila() {
         if (e.neon) return new MarcoHud(p, d, MarcoHud.FILA, false, e.inclina);
         if (e.cabina) return new PanelCabina(p, d, PanelCabina.FILA, false);
+        if (e.bento) return new VidrioBento(p, d, VidrioBento.FILA, false, 20);
         return vidrio(18, false);
     }
 
@@ -42,6 +44,7 @@ final class Piel {
     Drawable boton(boolean lleno) {
         if (e.neon) return new MarcoHud(p, d, lleno ? MarcoHud.BOTON_LLENO : MarcoHud.BOTON, false, e.inclina);
         if (e.cabina) return new PanelCabina(p, d, lleno ? PanelCabina.BOTON_LLENO : PanelCabina.BOTON, false);
+        if (e.bento) return new VidrioBento(p, d, lleno ? VidrioBento.BOTON_LLENO : VidrioBento.BOTON, false, 100);
         GradientDrawable g;
         if (lleno) g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{p.brillo, p.acento});
         else {
@@ -56,6 +59,7 @@ final class Piel {
     Drawable riel() {
         if (e.neon) return new MarcoHud(p, d, MarcoHud.RIEL, false, e.inclina);
         if (e.cabina) return new PanelCabina(p, d, PanelCabina.RIEL, false);
+        if (e.bento) return new VidrioBento(p, d, VidrioBento.RIEL, false, 30);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Paleta.conAlfa(p.fondo, 0xB3), Paleta.conAlfa(p.fondo, 0xD9)});
         g.setCornerRadius(dp(30));
         g.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
@@ -66,6 +70,7 @@ final class Piel {
     Drawable barra() {
         if (e.neon) return new MarcoHud(p, d, MarcoHud.BARRA, false, e.inclina);
         if (e.cabina) return new PanelCabina(p, d, PanelCabina.BARRA, false);
+        if (e.bento) return new VidrioBento(p, d, VidrioBento.BARRA, false, 28);
         GradientDrawable g = new GradientDrawable();
         g.setColor(Paleta.conAlfa(p.fondo, 0xE6));
         g.setCornerRadius(dp(28));
@@ -77,6 +82,7 @@ final class Piel {
     Drawable escogido() {
         if (e.neon) return new MarcoHud(p, d, MarcoHud.ESCOGIDO, false, e.inclina);
         if (e.cabina) return new PanelCabina(p, d, PanelCabina.ESCOGIDO, false);
+        if (e.bento) return new VidrioBento(p, d, VidrioBento.ESCOGIDO, true, 24);
         GradientDrawable g = new GradientDrawable();
         g.setColor(Paleta.conAlfa(p.texto, 0xF2));
         g.setCornerRadius(dp(24));
@@ -84,7 +90,7 @@ final class Piel {
     }
 
     /** Color del ícono y del nombre del botón escogido del menú. */
-    int colorEscogido() { return e.neon || e.cabina ? p.brillo : p.fondo; }
+    int colorEscogido() { return e.neon || e.cabina || e.bento ? p.brillo : p.fondo; }
 
     /** La etiqueta de cada sección en la cabina (en los otros estilos no lleva fondo). */
     Drawable etiqueta() { return e.cabina ? new PanelCabina(p, d, PanelCabina.ETIQUETA, false) : null; }
@@ -103,10 +109,28 @@ final class Piel {
         return g;
     }
 
-    /** Fondo de nubes de color (gradient mesh) del estilo Vidrio; no se mueve al bajar. */
+    /** Fondo de nubes de color (gradient mesh) del estilo Vidrio; no se mueve al bajar. En Bento de vidrio, las luces de las esquinas. */
     Drawable nubes() {
+        if (e.bento) return luces();
         float[][] n = {{0.05f, 0.05f, 280}, {1f, 0.28f, 300}, {0.15f, 0.62f, 320}, {0.9f, 0.86f, 280}, {0.45f, 1.02f, 300}};
         int[] colores = {Paleta.conAlfa(p.nube1, 0x6E), Paleta.conAlfa(p.nube2, 0x88), Paleta.conAlfa(p.nube3, 0xA0), Paleta.conAlfa(p.nube1, 0x48), Paleta.conAlfa(p.nube2, 0x60)};
+        Drawable[] capas = new Drawable[n.length + 1];
+        capas[0] = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{p.fondo, p.fondo2});
+        for (int i = 0; i < n.length; i++) {
+            GradientDrawable g = new GradientDrawable();
+            g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+            g.setColors(new int[]{colores[i], Paleta.conAlfa(colores[i], 0)});
+            g.setGradientCenter(n[i][0], n[i][1]);
+            g.setGradientRadius(dp(n[i][2]));
+            capas[i + 1] = g;
+        }
+        return new LayerDrawable(capas);
+    }
+
+    /** Bento de vidrio: el fondo oscuro con luces de color suaves en las esquinas, como el fondo de las otras apps de Meraki. */
+    private Drawable luces() {
+        float[][] n = {{0.96f, 0.03f, 300}, {0f, 0.4f, 330}, {1f, 0.74f, 300}, {0.1f, 1f, 340}};
+        int[] colores = {Paleta.conAlfa(p.nube1, 0x5E), Paleta.conAlfa(p.nube2, 0x4C), Paleta.conAlfa(p.nube3, 0x52), Paleta.conAlfa(p.nube1, 0x36)};
         Drawable[] capas = new Drawable[n.length + 1];
         capas[0] = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{p.fondo, p.fondo2});
         for (int i = 0; i < n.length; i++) {

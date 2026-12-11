@@ -326,7 +326,13 @@ public class LogicaPrueba {
         igual("cabina", Estilo.porId("cabina").id, "Cabina de nave");
         igual("holo", Estilo.porId("holo").id, "Holograma 3D");
         igual("vidrio", Estilo.porId("vidrio").id, "el vidrio de antes sigue");
-        igual(4, Estilo.TODOS.length, "cuatro estilos para escoger");
+        igual(5, Estilo.TODOS.length, "cinco estilos para escoger");
+        igual("bento", Estilo.porId("bento").id, "Bento de vidrio, como las otras apps");
+        igual("Bento de vidrio", Estilo.porId("bento").nombre, "con su nombre");
+        igual(true, Estilo.porId("bento").vidrio && Estilo.porId("bento").bento, "el bento es de la familia del vidrio (fondo de luces, sin neón)");
+        igual(true, Estilo.porId("vidrio").vidrio && !Estilo.porId("vidrio").bento, "el vidrio de antes no cambia");
+        igual(false, Estilo.porId("hud").vidrio || Estilo.porId("cabina").vidrio || Estilo.porId("holo").vidrio, "los otros no son de vidrio");
+        igual(false, Estilo.porId("bento").neon || Estilo.porId("bento").cabina || Estilo.porId("bento").inclina || Estilo.porId("bento").arranque, "el bento no lleva neón, cabina, inclinación ni arranque");
         java.util.Set<String> eids = new java.util.HashSet<>();
         for (Estilo e : Estilo.TODOS) eids.add(e.id);
         igual(Estilo.TODOS.length, eids.size(), "cada estilo tiene su propio nombre");

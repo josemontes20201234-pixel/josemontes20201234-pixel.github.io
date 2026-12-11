@@ -122,7 +122,7 @@ public class CapturasTest {
 
     @Test
     public void estilos() throws Exception {
-        for (String e : new String[]{"hud", "cabina", "holo", "vidrio"}) {
+        for (String e : new String[]{"hud", "cabina", "holo", "bento", "vidrio"}) {
             Activity a = abrir(e, true, null);
             foto(a, e + "_arriba", 0);
             foto(a, e + "_medio", 640);
@@ -143,7 +143,7 @@ public class CapturasTest {
     /** La llamada con Zeus: pantalla completa con el núcleo grande, en cada estilo. */
     @Test
     public void llamada() throws Exception {
-        for (String e : new String[]{"hud", "cabina", "holo", "vidrio"}) {
+        for (String e : new String[]{"hud", "cabina", "holo", "bento", "vidrio"}) {
             Activity a = abrir(e, true, null);
             conDictado();
             java.util.ArrayList<View> l = new java.util.ArrayList<>();
@@ -157,7 +157,7 @@ public class CapturasTest {
     /** El widget de la pantalla de inicio, en cada estilo, dibujado con su RemoteViews de verdad. */
     @Test
     public void widget() throws Exception {
-        for (String e : new String[]{"hud", "cabina", "holo", "vidrio"}) {
+        for (String e : new String[]{"hud", "cabina", "holo", "bento", "vidrio"}) {
             Activity a = abrir(e, true, null);
             android.widget.RemoteViews rv = ZeusWidget.armar(a, 320, 120);
             android.widget.FrameLayout caja = new android.widget.FrameLayout(a);
@@ -177,7 +177,7 @@ public class CapturasTest {
     /** Con animaciones: la entrada «INICIANDO ZEUS», el encendido de la cabina y los fondos vivos corren sin romper nada. */
     @Test
     public void conAnimaciones() throws Exception {
-        for (String e : new String[]{"hud", "cabina", "holo", "vidrio"}) foto(abrir(e, true, null, true), e + "_animado", 0);
+        for (String e : new String[]{"hud", "cabina", "holo", "bento", "vidrio"}) foto(abrir(e, true, null, true), e + "_animado", 0);
         foto(abrir("hud", false, null, true), "selector_animado", 0);
     }
 }

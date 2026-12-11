@@ -462,6 +462,7 @@ public class MainActivity extends Activity {
             LinearLayout fe = filaDeCajitas();
             fe.addView(tarjetaEstilo(Estilo.TODOS[i], false), peso(1f, true));
             if (i + 1 < Estilo.TODOS.length) fe.addView(tarjetaEstilo(Estilo.TODOS[i + 1], false), peso(1f, false));
+            else fe.addView(new View(this), peso(1f, false)); // el último solo, a media pantalla como los demás
             col.addView(fe, margen(8));
         }
         col.addView(subtitulo("COLORES DE ZEUS"), margen(22));
@@ -489,7 +490,7 @@ public class MainActivity extends Activity {
         // ---------- todo junto: fondo (nubes o el del estilo), contenido, velo, barra para escribir y menú lateral
         raiz = new FrameLayout(this);
         FondoVivo fondo = null;
-        if (E == Estilo.VIDRIO) raiz.setBackground(piel.nubes());
+        if (E.vidrio) raiz.setBackground(piel.nubes());
         else {
             raiz.setBackgroundColor(FONDO);
             fondo = new FondoVivo(this, E, P, animar);
@@ -862,7 +863,7 @@ public class MainActivity extends Activity {
         capaLlamada = new FrameLayout(this);
         capaLlamada.setClickable(true); // lo de abajo no se toca durante la llamada
         capaLlamada.setElevation(dp(40)); // encima de todo, también de la barra de vidrio (que tiene sombra)
-        if (E == Estilo.VIDRIO) capaLlamada.setBackground(piel.nubes());
+        if (E.vidrio) capaLlamada.setBackground(piel.nubes());
         else {
             capaLlamada.setBackgroundColor(FONDO);
             fondoLlamada = new FondoVivo(this, E, P, animar);
@@ -1894,7 +1895,7 @@ public class MainActivity extends Activity {
         barra.setOrientation(LinearLayout.HORIZONTAL);
         barra.setGravity(Gravity.CENTER_VERTICAL);
         barra.setBackground(piel.barra());
-        if (E == Estilo.VIDRIO) barra.setElevation(dp(8));
+        if (E.vidrio) barra.setElevation(dp(8));
         barra.setPadding(dp(18), dp(4), dp(6), dp(4));
         campo = new EditText(this);
         campo.setHint("Escribile a Zeus…");
@@ -1997,7 +1998,7 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         FrameLayout vista = new FrameLayout(this);
-        if (e == Estilo.VIDRIO) vista.setBackground(pe.nubes());
+        if (e.vidrio) vista.setBackground(pe.nubes());
         else {
             FondoVivo f = new FondoVivo(this, e, P, animar && grande);
             (grande ? vivosSelector : vivos).add(f);
@@ -2323,7 +2324,7 @@ public class MainActivity extends Activity {
         b.setBackground(piel.tocable(piel.boton(lleno)));
         b.setMinHeight(dp(52));
         b.setStateListAnimator(null);
-        if (lleno && E == Estilo.VIDRIO) {
+        if (lleno && E.vidrio) {
             b.setElevation(dp(8));
             if (Build.VERSION.SDK_INT >= 28) { b.setOutlineAmbientShadowColor(ACENTO); b.setOutlineSpotShadowColor(ACENTO); }
         }

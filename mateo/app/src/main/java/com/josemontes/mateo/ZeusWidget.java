@@ -118,11 +118,11 @@ public class ZeusWidget extends AppWidgetProvider {
         return PendingIntent.getActivity(c, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    /** El panel del estilo escogido; en Vidrio, con una base oscura para que se lea sobre cualquier fondo de pantalla. */
+    /** El panel del estilo escogido; en Vidrio y Bento de vidrio, con una base oscura para que se lea sobre cualquier fondo de pantalla. */
     private static Bitmap fondo(Context c, Estilo e, Paleta pal, int w, int h, float d) {
         Bitmap b = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
         Canvas k = new Canvas(b);
-        if (e == Estilo.VIDRIO) {
+        if (e.vidrio) {
             Paint base = new Paint(Paint.ANTI_ALIAS_FLAG);
             base.setColor(Paleta.conAlfa(pal.fondo, 0xD9));
             k.drawRoundRect(new RectF(0, 0, w, h), 22 * d, 22 * d, base);
