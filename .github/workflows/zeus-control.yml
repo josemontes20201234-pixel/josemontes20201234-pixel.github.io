@@ -13,11 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [e8d9860, bae26dc, e8d9860-otra]
+        version: [v106, parte1, v106-otra]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ startsWith(matrix.version, 'e8d9860') && 'e8d9860' || matrix.version }}
+          ref: ${{ startsWith(matrix.version, 'v106') && 'e8d9860493ed92fcf048eeb4f3f0b59adfe5d00e' || 'bae26dc6338f340d00501f1b693ba8aeaf005641' }}
       - uses: actions/checkout@v4
         with:
           ref: zeus-control
