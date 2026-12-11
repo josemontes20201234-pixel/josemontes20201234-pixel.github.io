@@ -2,7 +2,7 @@
 name: Zeus vista (temporal)
 on:
   push:
-    branches: [zeus-futuro]
+    branches: [zeus-parte3]
     paths: ['mateo/**', '.github/workflows/zeus-vista.yml']
 permissions:
   contents: read

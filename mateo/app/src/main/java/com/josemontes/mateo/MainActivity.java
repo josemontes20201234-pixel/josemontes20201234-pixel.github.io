@@ -107,7 +107,9 @@ public class MainActivity extends Activity {
         d = getResources().getDisplayMetrics().density;
         P = Paleta.porId(Red.prefs(this).getString("paleta", "lima"));
         E = Estilo.porId(Red.prefs(this).getString("estilo", Estilo.HUD.id));
-        piel = new Piel(this, E, P);
+        // «prueba_*»: solo para aislar fallas en el emulador de pruebas (nunca se ponen en el teléfono de Jose)
+        boolean sinFondoVivo = Red.prefs(this).getBoolean("prueba_sin_fondo", false);
+        piel = new Piel(this, Red.prefs(this).getBoolean("prueba_sin_marcos", false) ? Estilo.VIDRIO : E, P);
         animar = ValueAnimator.areAnimatorsEnabled();
         boolean deAviso = getIntent() != null && getIntent().getStringExtra("leer") != null;
         FONDO = P.fondo; ACENTO = P.acento; BRILLO = P.brillo; TEXTO = P.texto;
@@ -365,7 +367,7 @@ public class MainActivity extends Activity {
         // ---------- todo junto: fondo (nubes o el del estilo), contenido, velo, barra para escribir y menú lateral
         raiz = new FrameLayout(this);
         FondoVivo fondo = null;
-        if (E == Estilo.VIDRIO) raiz.setBackground(piel.nubes());
+        if (E == Estilo.VIDRIO || sinFondoVivo) raiz.setBackground(piel.nubes());
         else {
             raiz.setBackgroundColor(FONDO);
             fondo = new FondoVivo(this, E, P, animar);
