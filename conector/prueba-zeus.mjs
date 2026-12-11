@@ -25,6 +25,11 @@ const COLS = {
     crm("v_h1", { id: "h1", t: AHORA - 2 * 3600000, items: [{ n: "Corte moderno", m: 4 }, { n: "Gaseosa", m: 0.7 }], total: 4.7, pago: "efectivo" }),
     crm("v_h2", { id: "h2", t: AHORA - 3600000, items: [{ n: "Corte clásico", m: 3.5 }], total: 3.5, pago: "fiado", nombre: "Luis" }),
     crm("v_hb", { id: "hb", t: AHORA - 1800000, items: [{ n: "Corte clásico", m: 3.5 }], total: 3.5, pago: "efectivo", borrado: true }),
+    crm("v_m1", { id: "m1", t: Date.parse("2026-12-08T16:00:00Z"), items: [{ n: "Combo el patrón", m: 5 }, { n: "Servicio full detalle", m: 6 }], total: 11, pago: "tarjeta" }),
+    crm("g_r", { id: "r", t: Date.parse("2026-12-01T14:00:00Z"), cat: "renta", monto: 75, desc: "Renta" }),
+    crm("g_h", { id: "h", t: AHORA - 3600000, cat: "insumos", monto: 2.25, desc: "Navajas" }),
+    crm("g_hb", { id: "hb", t: AHORA - 1800000, cat: "otro", monto: 10, borrado: true }),
+    crm("g_nov", { id: "nov", t: Date.parse("2026-12-01T02:00:00Z"), cat: "bebidas", monto: 40 }), // 30 de noviembre, 8 p. m. en El Salvador
     crm("f_1", { id: "f1", t: AHORA - 3 * DIA, nombre: "Luis", monto: 5, desc: "Corte clásico", abonos: [] }),
     crm("i_gaseosa", { id: "gaseosa", n: "Gaseosa", p: 0.7, stock: 2, min: 6 }),
     crm("i_cafe", { id: "cafe", n: "Café", p: 0.3, stock: 20, min: 5 }),
@@ -81,8 +86,9 @@ await prueba("cumpleaños de hoy", async () => {
 });
 await prueba("agenda_zeus devuelve JSON con las 5 partes", async () => {
   const a = JSON.parse(await herramienta("agenda_zeus"));
-  assert.deepEqual(Object.keys(a).sort(), ["bajo", "citas", "cumple", "fiados", "hoy", "toca"]);
-  assert.deepEqual(a.hoy, { vendido: 4.7, cobros: 2 }); // lo cobrado hoy (el fiado no entra a la caja; lo borrado no cuenta)
+  assert.deepEqual(Object.keys(a).sort(), ["bajo", "citas", "cumple", "fiados", "hoy", "mes", "toca"]);
+  assert.deepEqual(a.hoy, { vendido: 4.7, cobros: 2, gastado: 2.25 }); // lo cobrado hoy (el fiado no entra a la caja; lo borrado no cuenta)
+  assert.deepEqual(a.mes, { vendido: 15.7, gastado: 77.25 }); // del 1 de diciembre (hora de El Salvador) hasta ahora
   assert.deepEqual(a.citas.map(c => c.nombre), ["Juan", "Pedro", "Nocturno", "Sofía"]);
   assert.equal(a.citas[0].t, Date.parse("2026-12-10T14:00:00Z"));
   assert.deepEqual(a.cumple, [{ nombre: "Ana López", tel: "6061-0000" }]);

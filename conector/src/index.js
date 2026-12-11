@@ -150,7 +150,7 @@ const HERR = [
   { name: "clientes_que_toca_corte", description: "Clientes de la Tarjeta Meraki y del CRM a los que ya les toca volver (pasaron su frecuencia, por defecto 3 semanas), con su teléfono.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "citas_de_hoy", description: "Citas apartadas en la agenda de Meraki (página de citas y Leo) para hoy o mañana: hora, cliente, servicio y teléfono.", inputSchema: { type: "object", properties: { dia: { type: "string", enum: ["hoy", "manana"] } } }, annotations: { readOnlyHint: true } },
   { name: "cumpleanos", description: "Clientes de la Tarjeta Meraki que cumplen años hoy (o en los próximos días), con su teléfono.", inputSchema: { type: "object", properties: { dias: { type: "number", description: "0 = solo hoy; 7 = esta semana" } } }, annotations: { readOnlyHint: true } },
-  { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo y total de fiados.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
+  { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
 async function llamar(env, n, a) {
@@ -232,10 +232,13 @@ async function llamar(env, n, a) {
     const [D, tm] = await Promise.all([cargar(env), clientesTM(env)]);
     const citas = await citasDel(env, [ymdSV(Date.now()), ymdSV(Date.now() + DIA)]);
     const fiados = r2(D.fiados.filter(f => !f.borrado && saldo(f) > 0.001).reduce((s, f) => s + saldo(f), 0));
-    const deHoy = vivas(D).filter(v => v.t >= hoy0());
+    const deHoy = vivas(D).filter(v => v.t >= hoy0()), delMes = vivas(D).filter(v => v.t >= inicioMes());
+    const gasto = desde => r2(gVivos(D).filter(g => g.t >= desde).reduce((s, g) => s + (Number(g.monto) || 0), 0));
     return JSON.stringify({
       citas, cumple: cumplesEn(tm, 0).map(c => ({ nombre: c.nombre, tel: c.tel })),
-      hoy: { vendido: r2(deHoy.reduce((s, v) => s + dinero(v), 0)), cobros: deHoy.length },
+      hoy: { vendido: r2(deHoy.reduce((s, v) => s + dinero(v), 0)), cobros: deHoy.length, gastado: gasto(hoy0()) },
+      // para la meta del mes (ganancia = vendido − gastado) y el cierre del día
+      mes: { vendido: r2(delMes.reduce((s, v) => s + dinero(v), 0)), gastado: gasto(inicioMes()) },
       toca: tocaCorte(D, tm).map(o => ({ nombre: o.n, tel: o.tel || "", dias: o.dv })),
       bajo: D.inv.filter(x => !x.borrado && (Number(x.stock) || 0) <= (Number(x.min) || 0)).map(x => ({ n: x.n, stock: Number(x.stock) || 0 })),
       fiados,
