@@ -695,6 +695,91 @@ await prueba("de Gmail solo se usó leer, ver hilos y mandar respuestas (nada de
   assert.ok(usadas.has("POST /messages/send") && usadas.has("GET /threads/{id}"));
 });
 
+// ---------- Zeus 2: el cerebro, la personalidad, la llamada y el tope del mes los escoge Jose en Ajustes
+const ultima = () => llamadasClaude[llamadasClaude.length - 1];
+await prueba("el cerebro potente usa Opus 5.5: siempre piensa (sin between_tools), con esfuerzo y su propio precio", async () => {
+  kv.delete(MES);
+  respuestasClaude = [texto("Listo.", { input_tokens: 1000, output_tokens: 50 })];
+  const { j } = await zeus("/zeus/chat", { texto: "hola", cerebro: "potente" });
+  assert.equal(j.texto, "Listo.");
+  const c = ultima();
+  assert.equal(c.model, "claude-opus-5-5");
+  assert.equal(c.thinking, undefined, "Opus 5.5 rechaza between_tools: no se manda");
+  assert.deepEqual(c.output_config, { effort: "medium" });
+  assert.ok(c.max_tokens >= 3000, "el pensamiento cuenta en max_tokens");
+  assert.equal(Number(kv.get(MES)), 0.005, "1000 × $4/M + 50 × $20/M");
+});
+await prueba("el cerebro máximo usa Fable 5.2 y en la llamada piensa poco para contestar rápido", async () => {
+  kv.delete(MES);
+  respuestasClaude = [{ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "...", signature: "x" }, { type: "text", text: "Aquí estoy." }], usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 5000 } }];
+  const { j } = await zeus("/zeus/chat", { texto: "¿me oís?", cerebro: "maximo", llamada: true });
+  assert.equal(j.texto, "Aquí estoy.", "el pensamiento no se lee en voz alta");
+  const c = ultima();
+  assert.equal(c.model, "claude-fable-5-2");
+  assert.deepEqual(c.output_config, { effort: "low" });
+  assert.equal(c.thinking, undefined);
+  assert.equal(Number(kv.get(MES)), 0.013, "1000 × $8/M + 100 × $40/M + 5000 × $0.20/M");
+});
+await prueba("sin cerebro o con uno desconocido, Zeus usa el rápido (Sonnet 5.5, sin pensar antes)", async () => {
+  for (const cerebro of [undefined, "otro"]) {
+    respuestasClaude = [texto("Hola.")];
+    await zeus("/zeus/chat", { texto: "hola", ...(cerebro ? { cerebro } : {}) });
+    assert.equal(ultima().model, "claude-sonnet-5-5");
+    assert.deepEqual(ultima().thinking, { type: "between_tools" });
+    assert.equal(ultima().output_config, undefined);
+  }
+});
+await prueba("las tres personalidades: JARVIS salvadoreño, JARVIS formal y como ahora", async () => {
+  respuestasClaude = [texto("Hola."), texto("Hola."), texto("Hola."), texto("Hola.")];
+  await zeus("/zeus/chat", { texto: "hola", personalidad: "jarvis" });
+  let s = ultima().system;
+  assert.match(s, /JARVIS/); assert.match(s, /de vos/); assert.doesNotMatch(s, /de usted/);
+  await zeus("/zeus/chat", { texto: "hola", personalidad: "formal" });
+  s = ultima().system;
+  assert.match(s, /JARVIS/); assert.match(s, /de usted/); assert.match(s, /señor/);
+  await zeus("/zeus/chat", { texto: "hola", personalidad: "amigo" });
+  s = ultima().system;
+  assert.doesNotMatch(s, /JARVIS/); assert.match(s, /como amigo/);
+  await zeus("/zeus/chat", { texto: "hola" });
+  assert.match(ultima().system, /como amigo/, "sin personalidad, la de siempre");
+  assert.match(ultima().system, /Claude/, "si Jose pregunta, sabe decir que por dentro es Claude");
+});
+await prueba("en la llamada Zeus platica de ida y vuelta, y fuera de ella no", async () => {
+  respuestasClaude = [texto("Te oigo."), texto("Hola.")];
+  await zeus("/zeus/chat", { texto: "¿me oís?", llamada: true });
+  assert.match(ultima().system, /llamada de voz/);
+  await zeus("/zeus/chat", { texto: "hola" });
+  assert.doesNotMatch(ultima().system, /llamada de voz/);
+});
+await prueba("el resumen de la mañana habla con la personalidad que escogió Jose", async () => {
+  respuestasClaude = [texto("Buenos días, señor.")];
+  await zeus("/zeus/resumen", { tipo: "manana", personalidad: "formal" });
+  assert.match(ultima().system, /de usted/);
+});
+await prueba("el tope del mes se cambia desde la app, solo a $3, $5, $10, $20 o $30", async () => {
+  let r = await zeus("/zeus/ajustes", {});
+  assert.equal(r.j.tope, 3, "sin escoger, el de wrangler");
+  r = await zeus("/zeus/ajustes", { tope: 30 });
+  assert.equal(r.j.tope, 30);
+  assert.equal(kv.get("zeus:tope"), "30");
+  for (const malo of [100, 0, -5, "abc", 7]) {
+    r = await zeus("/zeus/ajustes", { tope: malo });
+    assert.equal(r.status, 400, "no se acepta " + malo);
+  }
+  assert.equal(kv.get("zeus:tope"), "30", "un valor malo no cambia nada");
+  assert.equal((await zeus("/zeus/agenda")).j.limite, 30, "la app ve el tope nuevo");
+  kv.set(MES, "5");
+  respuestasClaude = [texto("Sigo.")];
+  const c = await zeus("/zeus/chat", { texto: "hola" });
+  assert.equal(c.j.agotado, undefined, "con $5 gastados y tope de $30, Zeus sigue");
+  assert.equal(c.j.limite, 30);
+  assert.equal((await zeus("/zeus/ajustes", { tope: 30 }, "x".repeat(40))).status, 403, "sin la clave del teléfono no se cambia");
+  await zeus("/zeus/ajustes", { tope: 3 });
+  r = await zeus("/zeus/chat", { texto: "hola" });
+  assert.equal(r.j.agotado, true, "al bajarlo a $3 con $5 gastados, para");
+  kv.delete("zeus:tope"); kv.delete(MES);
+});
+
 // ---------- WhatsApp Business: Zeus prepara la respuesta y el teléfono la manda solo con el «sí» de Jose
 const WA_CARLOS = { clave: "50370000001@s.whatsapp.net", chat: "Carlos (prueba)", de: "Carlos (prueba)", texto: "¿Hay espacio a las 3?", t: Date.parse("2026-12-10T14:50:00Z"), grupo: false };
 await prueba("con los WhatsApp recientes, Zeus prepara la respuesta pero NO la manda sin el sí", async () => {

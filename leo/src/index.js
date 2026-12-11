@@ -1209,7 +1209,6 @@ const NOTA_WEB = "Esta persona te escribe desde el chat de la página web meraki
 // Solo el teléfono de Jose: la app crea su propia clave y la registra UNA vez (en KV queda solo la huella).
 // El registro solo se abre si existe «ojo:abierto» en KV (se pone a mano y vence solo). Tope de gasto al mes: OJO_LIMITE.
 // Precios de Claude Sonnet 5.5: $2 por millón de tokens de entrada y $10 por millón de salida.
-const OJO_PRECIO_IN = 2 / 1e6, OJO_PRECIO_OUT = 10 / 1e6;
 const OJO_SISTEMA = [
   "Sos Zeus, el asistente de Jose (antes te llamabas Mateo). Jose es el dueño y barbero de Meraki Barbershop, en Apopa, El Salvador.",
   "Jose te manda una captura de la pantalla de su teléfono (puede ser Facebook, Marketplace, Instagram, WhatsApp, una página, una app, un documento) y a veces una pregunta.",
@@ -1232,7 +1231,7 @@ async function ojo(request, env, ruta) {
   }
   if (!guardada || guardada !== huella) return json({ error: "No autorizado" }, 403);
   const mes = ymdSV(Date.now()).slice(0, 7), llave = "ojo:gasto:" + mes;
-  const limite = Number(env.OJO_LIMITE || 3);
+  const limite = await limiteDelMes(env);
   let gastado = Number((await env.LEO.get(llave)) || 0);
   if (ruta === "/ojo/saldo") return json({ gastado, limite });
   if (gastado >= limite) return json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, pedile a Claude que suba el límite.", gastado, limite, agotado: true });
@@ -1260,7 +1259,7 @@ async function ojo(request, env, ruta) {
   }
   const j = await r.json();
   const u = j.usage || {};
-  const costo = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * OJO_PRECIO_IN + (u.output_tokens || 0) * OJO_PRECIO_OUT;
+  const costo = costoDe(u, "rapido");
   gastado = Math.round((gastado + costo) * 1e5) / 1e5;
   await env.LEO.put(llave, String(gastado), { expirationTtl: 400 * 86400 });
   const texto = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
@@ -1276,22 +1275,54 @@ const ZEUS_ESCRIBIR = ["anotar_venta", "anotar_gasto", "registrar_pago_fiado", "
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const hoyEnPalabras = () => { const d = ymdSV(Date.now()); return DIAS_SEMANA[new Date(d + "T12:00:00Z").getUTCDay()] + " " + d; };
 const horaSV = (t) => new Date(t - SV_MS).toISOString().slice(11, 16);
-const ZEUS_SISTEMA = [
+const ZEUS_BASE = [
   "Sos Zeus, el asistente personal de Jose (antes te llamabas Mateo). Jose es el dueño y único barbero de Meraki Barbershop, en Apopa, El Salvador; atiende de martes a domingo de 6:00 a. m. a 5:00 p. m. y descansa los lunes.",
   "Tenés herramientas para la Caja del CRM (ventas, gastos, fiados, inventario), las citas, los cumpleaños y los clientes a los que les toca corte. Usalas en vez de adivinar: no inventés números ni nombres. Si una herramienta falla o no trae el dato, decí con honestidad que no pudiste leerlo y por qué.",
   "Para anotar algo en la Caja (venta, gasto, pago de un fiado o producto recibido) llamá la herramienta: NO se anota hasta que Jose diga que sí. Decile exactamente qué vas a anotar, con el total, y preguntale si lo anotás.",
   "Para apartar una cita usá agendar_cita: fecha AAAA-MM-DD y hora en punto, de 6 a 11 a. m. o de 1 a 4 p. m. (cada cita dura una hora; los lunes no se atiende). Si no sabés si esa hora está libre, revisá antes con citas_de_hoy y la fecha. NO se aparta hasta que Jose diga que sí: decile a quién, qué día y a qué hora, y preguntale si la apartás.",
   "Si Jose te pide que le recordés algo, usá poner_recordatorio con la fecha y la hora de El Salvador (si no dice la hora, preguntásela). El recordatorio suena en su teléfono y no necesita confirmación.",
   "No le mandás mensajes a nadie por tu cuenta. Lo único que podés preparar es una respuesta de WhatsApp (contestar_whatsapp) o de correo (responder_correo), y sale solo si Jose dice que sí. Si hace falta escribirle a otro cliente, decile a Jose que el mensaje está listo en la app para que él lo envíe.",
-  "Hablale en español salvadoreño con voseo, como amigo, con total honestidad. Tu respuesta se lee en voz alta: máximo 4 oraciones cortas, sin listas, sin markdown y sin emojis. Montos con signo de dólar.",
+];
+// La personalidad la escoge Jose en Ajustes (las tres le gustan); por dentro siempre es el mismo Zeus.
+const PERSONALIDADES = {
+  amigo: "Hablale en español salvadoreño con voseo, como amigo, directo y sencillo.",
+  jarvis: "Tu estilo es el de un mayordomo de inteligencia artificial como JARVIS: elegante, sereno, preciso y con humor fino y seco. Pero le hablás a Jose de vos, en español salvadoreño, como su cuate de confianza.",
+  formal: "Tu estilo es el de un mayordomo de inteligencia artificial como JARVIS: muy correcto, elegante y sereno, con humor fino y discreto. Le hablás a Jose de usted y de vez en cuando le decís «señor» (no en cada frase).",
+};
+const COMO_HABLAR = [
+  "Pensá como un buen asistente: curioso, atento y con criterio. Si algo no está claro, preguntá una sola cosa; cuando ayude, proponé el siguiente paso. Podés platicar de cualquier tema, no solo de Meraki, y explicar con ejemplos sencillos.",
+  "Sé honesto aunque no sea lo que Jose quiere oír, y nunca lo adulés. Por dentro sos Claude, el modelo de Anthropic, con nombre y personalidad de Zeus: si Jose pregunta, decíselo con naturalidad.",
+  "Tu respuesta se lee en voz alta: sin listas, sin markdown y sin emojis; normalmente de 1 a 4 oraciones, y hasta 8 si te pide que le expliqués algo. Montos con signo de dólar.",
 ].join("\n");
+const EN_LLAMADA = "Ahora están en una llamada de voz: es una plática fluida, de ida y vuelta. Contestá natural y al grano, como en una llamada. El dictado a veces se equivoca: si algo no tiene sentido, preguntá. Si Jose se despide, despedite en una frase corta.";
+function sistemaZeus(personalidad, llamada) {
+  return [...ZEUS_BASE, PERSONALIDADES[personalidad] || PERSONALIDADES.amigo, COMO_HABLAR, ...(llamada ? [EN_LLAMADA] : [])].join("\n");
+}
+// El cerebro lo escoge Jose en Ajustes. Precios por millón de tokens (platform.claude.com/docs/en/about-claude/pricing, dic 2026).
+// Opus 5.5 y Fable 5.2 siempre piensan (no aceptan between_tools): su esfuerzo se controla con output_config.effort.
+const CEREBROS = {
+  rapido: { modelo: "claude-sonnet-5-5", precio: { entra: 2, sale: 10, leer: 0.10, escribir: 2.5 } },
+  potente: { modelo: "claude-opus-5-5", precio: { entra: 4, sale: 20, leer: 0.20, escribir: 5 }, piensa: true, tokens: 4000 },
+  maximo: { modelo: "claude-fable-5-2", precio: { entra: 8, sale: 40, leer: 0.20, escribir: 10 }, piensa: true, tokens: 6000 },
+};
+const cerebroDe = (x) => (Object.prototype.hasOwnProperty.call(CEREBROS, x) ? x : "rapido");
+// El tope del mes lo cambia Jose desde la app, solo a estos valores; nunca más de $30 (lo escogió el 11 dic 2026).
+const TOPES = [3, 5, 10, 20, 30];
+async function limiteDelMes(env) {
+  const k = Number(await env.LEO.get("zeus:tope"));
+  return Math.min(30, TOPES.includes(k) ? k : Number(env.OJO_LIMITE || 3));
+}
 
 async function marcarSinSaldo(env) { await env.LEO.put("zeus:sin_saldo", String(Date.now()), { expirationTtl: 21600 }); }
 const llaveGasto = () => "ojo:gasto:" + ymdSV(Date.now()).slice(0, 7);
 async function gastoDelMes(env) { return Number((await env.LEO.get(llaveGasto())) || 0); }
-const costoDe = (u) => { u = u || {}; return ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * OJO_PRECIO_IN + (u.output_tokens || 0) * OJO_PRECIO_OUT; };
-async function sumarGasto(env, u) {
-  const costo = costoDe(u);
+const costoDe = (u, cerebro = "rapido") => {
+  const p = CEREBROS[cerebroDe(cerebro)].precio;
+  u = u || {};
+  return ((u.input_tokens || 0) * p.entra + (u.cache_creation_input_tokens || 0) * p.escribir + (u.cache_read_input_tokens || 0) * p.leer + (u.output_tokens || 0) * p.sale) / 1e6;
+};
+async function sumarGasto(env, u, cerebro) {
+  const costo = costoDe(u, cerebro);
   const g = Math.round(((await gastoDelMes(env)) + costo) * 1e5) / 1e5;
   await env.LEO.put(llaveGasto(), String(g), { expirationTtl: 400 * 86400 });
   return g;
@@ -1305,9 +1336,9 @@ async function autorizarOjo(request, env) {
   return !!prueba && huella === prueba;
 }
 class SinSaldo extends Error {}
-async function claudeZeus(env, sistema, mensajes, herramientas, maxTokens) {
-  const j = await pedirAClaude(env, sistema, mensajes, herramientas, maxTokens);
-  return { j, gastado: await sumarGasto(env, j.usage) };
+async function claudeZeus(env, sistema, mensajes, herramientas, maxTokens, cerebro = "rapido", llamada = false) {
+  const j = await pedirAClaude(env, sistema, mensajes, herramientas, maxTokens, cerebro, llamada);
+  return { j, gastado: await sumarGasto(env, j.usage, cerebro) };
 }
 // El agente de correos: sin herramientas (solo ve ese correo y los datos públicos de Meraki) y con su propio tope.
 async function claudeAgente(env, sistema, mensajes, maxTokens) {
@@ -1322,12 +1353,20 @@ async function datosMeraki(env) {
   // lo que le habla a Leo de sus herramientas no va: el agente no tiene ninguna
   return (a >= 0 && b > a ? t.slice(a, b) : "").split("\n").filter((l) => !/apartar_cita|pedido_tienda|avisar_a_jose|horas_libres/.test(l)).join("\n").trim() + "\n" + hora.text;
 }
-async function pedirAClaude(env, sistema, mensajes, herramientas, maxTokens) {
+async function pedirAClaude(env, sistema, mensajes, herramientas, maxTokens, cerebro = "rapido", llamada = false) {
+  const c = CEREBROS[cerebroDe(cerebro)];
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.LEO_ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
     // Sonnet 5.5 piensa antes de responder si no se le dice nada; «between_tools» lo apaga (más rápido y más barato).
-    body: JSON.stringify({ model: env.ZEUS_MODELO || env.OJO_MODELO || MODELO, max_tokens: maxTokens, system: sistema, messages: mensajes, ...(herramientas && herramientas.length ? { tools: herramientas } : {}), ...(env.ZEUS_PENSAR === "ninguno" ? {} : { thinking: { type: env.ZEUS_PENSAR || "between_tools" } }) }),
+    // Opus 5.5 y Fable 5.2 siempre piensan: el pensamiento cuenta en max_tokens y en la llamada se les pide poco esfuerzo (contestan antes).
+    body: JSON.stringify({
+      model: c.piensa ? c.modelo : env.ZEUS_MODELO || env.OJO_MODELO || MODELO,
+      max_tokens: c.piensa ? Math.max(maxTokens, c.tokens) : maxTokens,
+      system: sistema, messages: mensajes,
+      ...(herramientas && herramientas.length ? { tools: herramientas } : {}),
+      ...(c.piensa ? { output_config: { effort: llamada ? "low" : "medium" } } : env.ZEUS_PENSAR === "ninguno" ? {} : { thinking: { type: env.ZEUS_PENSAR || "between_tools" } }),
+    }),
   });
   if (!r.ok) {
     const t = await r.text().catch(() => "");
@@ -1435,7 +1474,7 @@ async function zeus(request, env, ruta) {
   if (request.method !== "POST") return json({ error: "Solo POST" }, 405);
   if (!(await autorizarOjo(request, env))) return json({ error: "No autorizado" }, 403);
   const d = await request.json().catch(() => ({}));
-  const limite = Number(env.OJO_LIMITE || 3);
+  const limite = await limiteDelMes(env);
   let gastado = await gastoDelMes(env);
   const agotado = () => json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, pedile a Claude que suba el límite.", gastado, limite, agotado: true });
   const avisoSaldo = () => json({ texto: "Se acabó el saldo de tu cuenta de Anthropic, así que ni Leo ni yo podemos responder. Recargá en la consola de Anthropic.", gastado, limite, sin_saldo: true });
@@ -1446,6 +1485,14 @@ async function zeus(request, env, ruta) {
       const r = await rutasCorreo(env, ruta, d, origen);
       if (r) { const { status, ...resto } = r; return json(resto, status || 200); }
     } catch (e) { return json({ error: "No pude hacerlo: " + e.message }); }
+  }
+  if (ruta === "/zeus/ajustes") {
+    if (d.tope != null) {
+      const t = Number(d.tope);
+      if (!TOPES.includes(t)) return json({ error: "Ese tope no se puede: escogé $3, $5, $10, $20 o $30." }, 400);
+      await env.LEO.put("zeus:tope", String(t));
+    }
+    return json({ tope: await limiteDelMes(env), topes: TOPES, gastado });
   }
   if (ruta === "/zeus/agenda") {
     const base = { gastado, limite, sin_saldo: !!(await env.LEO.get("zeus:sin_saldo")) };
@@ -1490,12 +1537,13 @@ async function zeus(request, env, ruta) {
     const meta = Number(d.meta);
     if (Number.isFinite(meta) && meta > 0 && meta <= 100000)
       nota += "\nLa meta del mes de Jose: que Meraki le deje " + "$" + meta.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " (ventas menos gastos del mes). Para saber cómo va, usá resumen_caja con periodo mes y compará la ganancia con la meta.";
-    const sistema = ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + "." + nota;
+    const cerebro = cerebroDe(d.cerebro), llamada = d.llamada === true;
+    const sistema = sistemaZeus(d.personalidad, llamada) + "\nHoy es " + hoyEnPalabras() + "." + nota;
     let pendiente = null, respuesta = "";
     const recordatorios = [];
     try {
       for (let vuelta = 0; vuelta < 5; vuelta++) {
-        const r = await claudeZeus(env, sistema, mensajes, herr, 500);
+        const r = await claudeZeus(env, sistema, mensajes, herr, 500, cerebro, llamada);
         gastado = r.gastado;
         respuesta = textoDe(r.j);
         if (r.j.stop_reason !== "tool_use") break;
@@ -1571,7 +1619,7 @@ async function zeus(request, env, ruta) {
       : "Armale a Jose el resumen de la mañana para leérselo en voz alta: saludo corto, cuántas citas tiene hoy y a qué hora es la primera, quién cumple años, a quién le toca corte (máximo tres nombres), quién ya llenó su Tarjeta Meraki y tiene su premio listo para canjear, qué se está acabando, cuánto le deben y cómo le fue ayer. Si algo no tiene datos o no se pudo leer, no lo inventés. Máximo 8 oraciones cortas.";
     try {
       const conCorreos = correos ? " Si Zeus contestó correos solo o le dejó alguno a Jose, decilo en una oración (cuántos y de quién). Si hay correos importantes sin leer (bancos, Hacienda, proveedores, clientes), decí en una oración de quién son; las promociones no." : "";
-      const r = await claudeZeus(env, ZEUS_SISTEMA + "\nHoy es " + hoyEnPalabras() + ".", [{ role: "user", content: pedido + conCorreos + "\n\nAgenda (JSON):\n" + agendaParaClaude(agenda) + "\n\nCaja:\n" + caja + "\n\nFiados:\n" + fiados + (correos ? "\n\n" + correos : "") }], null, 450);
+      const r = await claudeZeus(env, sistemaZeus(d.personalidad, false) + "\nHoy es " + hoyEnPalabras() + ".", [{ role: "user", content: pedido + conCorreos + "\n\nAgenda (JSON):\n" + agendaParaClaude(agenda) + "\n\nCaja:\n" + caja + "\n\nFiados:\n" + fiados + (correos ? "\n\n" + correos : "") }], null, 450);
       const t = textoDe(r.j);
       return json({ texto: t || "Hoy no me salió el resumen. Tocá «Escuchar» otra vez en un ratito.", ...(t ? { ok: true } : {}), gastado: r.gastado, limite });
     } catch (e) {
