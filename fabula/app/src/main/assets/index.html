@@ -178,6 +178,41 @@ body.hoja #hoja{transform:none}
 #toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%) translateY(20px);background:#f1ebdd;color:#29233f;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14.5px;opacity:0;pointer-events:none;transition:.2s;max-width:88vw;text-align:center;z-index:30}
 #toast.on{opacity:1;transform:translateX(-50%)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ===================== estilo «Bento de vidrio» (Ajustes › Estilo de la app) =====================
+   El inicio con los primeros personajes en mosaico y todo con tarjetas de vidrio; «Clásico» queda como era. */
+body.bento{
+  --vidrio:radial-gradient(120% 70% at 0% 0%,rgba(255,255,255,.08),transparent 55%),linear-gradient(150deg,rgba(236,235,245,.12),rgba(236,235,245,.04) 52%,rgba(236,235,245,.025));
+  --vidrio2:rgba(236,235,245,.07);--borde-v:rgba(236,235,245,.14);--brillo:rgba(236,235,245,.28);
+  background:
+    radial-gradient(50% 26% at 92% 4%,rgba(244,179,63,.32),transparent 72%),
+    radial-gradient(56% 30% at 0% 34%,rgba(124,92,255,.40),transparent 72%),
+    radial-gradient(52% 28% at 100% 70%,rgba(80,140,255,.26),transparent 72%),
+    radial-gradient(64% 32% at 10% 100%,rgba(244,179,63,.18),transparent 72%),var(--noche)}
+body.bento .barra{background:rgba(23,26,52,.55);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+body.bento .buscar input,body.bento .chip-cat,body.bento .seg,body.bento select,body.bento textarea{background:var(--vidrio2);border-color:var(--borde-v)}
+body.bento .chip-cat.on{background:var(--luz);border-color:var(--luz)}
+body.bento .tarjeta,body.bento .tarjeta-chat,body.bento .panel,body.bento .fila{background:var(--vidrio);border-color:var(--borde-v);border-top-color:var(--brillo);border-radius:22px;
+  box-shadow:0 16px 34px -16px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
+body.bento .panel,body.bento .tarjeta-chat{-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+body.bento .tarjeta.nueva,body.bento .crear-ancho{background:transparent;box-shadow:none}
+/* el mosaico de arriba: uno grande y cuatro chiquitos */
+.bento-h{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:10px}
+.bento-h .tarjeta{min-height:0;aspect-ratio:1;width:auto}
+.bento-h .tarjeta.grande{grid-column:span 2;grid-row:span 2}
+.bento-h .tarjeta.con-foto .cubre{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
+.bento-h .tarjeta.con-foto .tx{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 9px;background:linear-gradient(rgba(23,26,52,0),rgba(15,17,40,.88))}
+.bento-h .tarjeta.con-foto .tx b{font-size:13.5px}
+.bento-h .tarjeta.con-foto .tx span{display:none}
+.bento-h .tarjeta.grande.con-foto .tx{padding:40px 14px 13px}
+.bento-h .tarjeta.grande.con-foto .tx b{font-size:20px}
+.bento-h .tarjeta.grande.con-foto .tx span{display:-webkit-box;-webkit-line-clamp:2;font-size:13px}
+.bento-h .tarjeta:not(.con-foto){padding:10px;gap:4px}
+.bento-h .tarjeta:not(.con-foto) span{display:none}
+/* la barra de abajo: una pastilla de vidrio que flota */
+body.bento #tabs{margin:0 12px calc(10px + env(safe-area-inset-bottom));padding:6px 4px;border:1px solid var(--borde-v);border-top-color:var(--brillo);border-radius:26px;
+  background:rgba(19,21,43,.55);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:0 18px 40px -14px rgba(0,0,0,.7)}
+body.bento #tabs button{position:relative;isolation:isolate}
+body.bento #tabs button.on::before{content:"";position:absolute;inset:0 6px;border-radius:18px;background:rgba(244,179,63,.14);z-index:-1}
 </style>
 </head>
 <body>
@@ -262,6 +297,10 @@ const NOMBRE_PROV = { gemini: "Gemini", claude: "Claude" };
 
 /* =========================================================== estado */
 let D = cargar();
+/* Estilo de la app: «bento» (de vidrio, el de siempre desde ahora) o «clasico» */
+function aspecto() { return D.aj.aspecto === "clasico" ? "clasico" : "bento"; }
+function aplicarAspecto() { document.body.classList.toggle("bento", aspecto() === "bento"); }
+aplicarAspecto();
 function cargar() {
   let d = {};
   try { d = JSON.parse(localStorage.getItem("fabula") || "{}"); } catch (e) {}
@@ -578,6 +617,8 @@ function seccion(titulo, cat, contenido, total) {
     + (cat ? '<button class="ver" data-cat="' + esc(cat) + '">' + (total > 1 ? "Ver los " + total : "Ver") + "</button>" : "") + "</div>" + contenido + "</section>";
 }
 const filaH = (ps) => '<div class="fila-h">' + ps.map((p) => tarjetaP(p, true)).join("") + "</div>";
+/* Bento de vidrio: los primeros cinco de una categoría en mosaico (uno grande y cuatro chiquitos) */
+const bentoH = (ps) => '<div class="bento-h">' + ps.map((p, i) => tarjetaP(p, false).replace('class="tarjeta', 'class="tarjeta' + (i === 0 ? " grande" : ""))).join("") + "</div>";
 function filtrados() {
   let lista = personajes();
   if (catalogo.cat === "favs") lista = lista.filter((p) => D.favs.includes(p.id));
@@ -644,9 +685,13 @@ function pintarCatalogo() {
     const favs = personajes().filter((p) => D.favs.includes(p.id));
     if (favs.length) html += seccion("★ Tus favoritos", "favs", filaH(favs.slice(0, 12)), favs.length);
     if (D.propios.length) html += seccion("Tuyos", "tuyos", filaH(D.propios.slice(0, 12)), D.propios.length);
+    let primera = true;
     CATS.forEach((cat) => {
       const ps = deCategoria(cat.id);
-      if (ps.length) html += seccion(cat.emoji + " " + cat.nombre, cat.id, filaH(ps.slice(0, 10)), ps.length);
+      if (!ps.length) return;
+      const mosaico = primera && aspecto() === "bento" && ps.length >= 5;
+      html += seccion(cat.emoji + " " + cat.nombre, cat.id, mosaico ? bentoH(ps.slice(0, 5)) : filaH(ps.slice(0, 10)), ps.length);
+      primera = false;
     });
     c.innerHTML = html + '<button class="crear-ancho" id="bNuevo">+ Crear tu propio personaje</button>';
     return;
@@ -1195,6 +1240,8 @@ function vAjustes() {
   v.innerHTML ='<label class="et" style="margin-top:4px">IA principal</label><div class="seg"><button data-prov="gemini" class="' + (D.aj.prov === "gemini" ? "on" : "") + '">Gemini</button><button data-prov="claude" class="' + (D.aj.prov === "claude" ? "on" : "") + '">Claude</button></div>'
     + '<p class="intro" style="margin-top:8px">Cada personaje o historia puede usar otra desde su menú ⋮.</p>'
     + tarjetaProv("gemini") + tarjetaProv("claude")
+    + '<div class="panel"><h3>Estilo de la app</h3><p>Bento de vidrio: el inicio con los personajes en mosaico y todo con tarjetas de vidrio. Clásico: como era antes.</p>'
+    + '<div class="seg" style="margin-top:10px"><button data-aspecto="bento" class="' + (aspecto() === "bento" ? "on" : "") + '">Bento de vidrio</button><button data-aspecto="clasico" class="' + (aspecto() === "clasico" ? "on" : "") + '">Clásico</button></div></div>'
     + '<div class="panel"><h3>Cómo platican</h3><p>Como Emochi: con lo que hace el personaje entre asteriscos, *así*. Como WhatsApp: solo mensajes cortos, en burbujas.</p>'
     + '<div class="seg" style="margin-top:10px"><button data-estilo="emochi" class="' + (D.aj.estilo !== "whatsapp" ? "on" : "") + '">Como Emochi</button><button data-estilo="whatsapp" class="' + (D.aj.estilo === "whatsapp" ? "on" : "") + '">Como WhatsApp</button></div></div>'
     + '<div class="panel"><h3>Voz</h3><div class="interruptor"><span>Leer en voz alta las respuestas en los chats nuevos</span><input type="checkbox" id="aVoz"' + (D.aj.vozAuto ? " checked" : "") + "></div>"
@@ -1205,6 +1252,7 @@ function vAjustes() {
   v.onclick = async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.aspecto) { const y = $("#vista").scrollTop; D.aj.aspecto = b.dataset.aspecto; guardar(); aplicarAspecto(); vAjustes(); $("#vista").scrollTop = y; return; }
     if (b.dataset.prov) { D.aj.prov = b.dataset.prov; guardar(); vAjustes(); aviso("La IA principal ahora es " + NOMBRE_PROV[D.aj.prov]); }
     if (b.dataset.estilo) { const y = $("#vista").scrollTop; D.aj.estilo = b.dataset.estilo; guardar(); vAjustes(); $("#vista").scrollTop = y; aviso(D.aj.estilo === "whatsapp" ? "Ahora platican como en WhatsApp 💬" : "Ahora platican como en Emochi ✨"); }
     if (b.dataset.link) { if (APP) Android.abrir(ENLACES[b.dataset.link]); else window.open(ENLACES[b.dataset.link]); }
