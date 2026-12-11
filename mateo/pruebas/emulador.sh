@@ -5,7 +5,8 @@
 set -x
 FALLO=0
 # Ningún comando de adb puede quedarse esperando para siempre (si el emulador se cae, «adb logcat» espera el dispositivo sin fin)
-adb() { timeout 120 command adb "$@"; }
+ADB_BIN=$(type -P adb)
+adb() { timeout 120 "$ADB_BIN" "$@"; }
 revisar() { # $1 = nombre del caso
   sleep 1
   # el emulador de GitHub a veces se cae solo (pasa hasta con versiones viejas): eso no es una falla de la app
