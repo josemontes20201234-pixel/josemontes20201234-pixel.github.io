@@ -267,6 +267,59 @@ public class LogicaPrueba {
         igual(sv("2026-12-11T00:00:00"), Logica.inicioDiaSV(sv("2026-12-11T17:45:10")), "el día de El Salvador empieza a medianoche de allá");
         igual(sv("2026-12-10T00:00:00"), Logica.inicioDiaSV(sv("2026-12-10T23:59:59")), "a las 11:59 p. m. todavía es el mismo día");
 
+        // La llamada con Zeus: lo que decís en pedazos se junta sin repetirse
+        igual("hola", Logica.unirDichos("", "hola"), "primer pedazo");
+        igual("hola cómo estás", Logica.unirDichos("hola", "cómo estás"), "dos pedazos");
+        igual("hola cómo estás", Logica.unirDichos("hola", "hola cómo estás"), "el dictado a veces repite lo de antes");
+        igual("hola cómo estás", Logica.unirDichos("hola cómo estás", "cómo estás"), "o repite el final");
+        igual("hola", Logica.unirDichos("hola", "   "), "un pedazo vacío no cambia nada");
+        igual("hola", Logica.unirDichos(null, " hola "), "sin nada antes");
+        // colgar con la voz, sin confundirse con lo que Jose platica
+        for (String si : new String[]{"Colgá", "cuelga", "adiós", "Adiós, Zeus", "chao zeus", "Terminá la llamada", "fin de la llamada", "hasta luego Zeus", "eso es todo, Zeus", "colgar llamada"})
+            igual(true, Logica.esColgar(si), "cuelga con: " + si);
+        for (String no : new String[]{"adiós a los precios viejos", "decile adiós a Carlos", "¿cuánto llevo?", "colgá el cuadro nuevo", "", null})
+            igual(false, Logica.esColgar(no), "no cuelga con: " + no);
+        // si no decís nada un buen rato: primero pregunta si seguís ahí y después cuelga
+        igual(Logica.LLAMADA_SEGUIR, Logica.silencio(1), "un silencio corto: sigue escuchando");
+        igual(Logica.LLAMADA_SEGUIR, Logica.silencio(7), "todavía espera");
+        igual(Logica.LLAMADA_PREGUNTAR, Logica.silencio(8), "como un minuto callado: pregunta si seguís ahí");
+        igual(Logica.LLAMADA_SEGUIR, Logica.silencio(9), "después de preguntar, espera otro rato");
+        igual(Logica.LLAMADA_COLGAR, Logica.silencio(12), "sin respuesta, cuelga para no gastar batería");
+        igual("Te escucho…", Logica.textoLlamada(1), "escuchando");
+        igual("Pensando…", Logica.textoLlamada(2), "pensando");
+        igual("Hablando… (tocá el núcleo para interrumpirlo)", Logica.textoLlamada(3), "hablando");
+        igual("A sus órdenes, señor.", Logica.saludoLlamada("formal"), "saludo formal");
+        igual(true, Logica.saludoLlamada("jarvis").length() > 0 && Logica.saludoLlamada("amigo").length() > 0 && Logica.saludoLlamada("raro").length() > 0, "siempre saluda");
+        igual("Hasta luego, señor.", Logica.despedidaLlamada("formal"), "despedida formal");
+        igual("¡Va, Jose! Aquí estoy cuando me necesités.", Logica.despedidaLlamada("amigo"), "despedida de amigo");
+        igual("Cuando me necesités, aquí estoy, Jose.", Logica.despedidaLlamada("raro"), "despedida JARVIS por defecto");
+        igual("00:00", Logica.duracionLlamada(0), "la llamada recién empieza");
+        igual("00:59", Logica.duracionLlamada(59_999), "los segundos no se redondean para arriba");
+        igual("12:05", Logica.duracionLlamada(725_000), "minutos y segundos");
+        igual("1:02:03", Logica.duracionLlamada(3_723_000), "con horas");
+        igual("00:00", Logica.duracionLlamada(-5_000), "un reloj atrasado no da tiempo negativo");
+
+        // Ajustes: cerebro, personalidad, tope y voz
+        igual("rapido", Logica.cerebroValido(null), "sin cerebro escogido, el rápido");
+        igual("rapido", Logica.cerebroValido("raro"), "un cerebro raro cae en el rápido");
+        igual("maximo", Logica.cerebroValido("maximo"), "el máximo se respeta");
+        igual(3, Logica.CEREBROS.length, "tres cerebros");
+        igual("Máximo", Logica.nombreCerebro("maximo"), "nombre del máximo");
+        igual(true, Logica.detalleCerebro("maximo").contains("4 veces"), "el máximo dice cuánto más gasta");
+        igual(true, Logica.detalleCerebro("potente").contains("doble"), "el potente dice que gasta el doble");
+        igual("jarvis", Logica.personalidadValida(null), "sin personalidad escogida: JARVIS salvadoreño");
+        igual("formal", Logica.personalidadValida("formal"), "la formal se respeta");
+        igual("jarvis", Logica.personalidadValida("raro"), "una rara cae en JARVIS salvadoreño");
+        igual("JARVIS formal", Logica.nombrePersonalidad("formal"), "nombre de la formal");
+        igual("Como ahora", Logica.nombrePersonalidad("amigo"), "nombre de la de siempre");
+        igual(5, Logica.TOPES.length, "cinco topes para escoger");
+        igual(30, Logica.TOPES[Logica.TOPES.length - 1], "el más alto es $30");
+        igual("Tope del mes: $30 · llevás $1.25", Logica.textoTope(30, 1.25), "texto del tope");
+        igual("es-US · voz D · sin internet", Logica.nombreVoz("es-us-x-esd-local"), "voz de Google sin internet");
+        igual("es-MX · voz A · con internet", Logica.nombreVoz("es-mx-x-esa-network"), "voz de Google con internet");
+        igual("SMTl05", Logica.nombreVoz("SMTl05"), "una voz con otro nombre se deja como viene");
+        igual(true, Logica.habilidades().contains("Caja") && Logica.habilidades().contains("correo") && Logica.habilidades().contains("WhatsApp"), "la lista de lo que sabe hacer");
+
         // Estilos de Zeus: se escogen fácil y un nombre raro cae en el HUD holográfico
         igual("hud", Estilo.porId(null).id, "sin nada guardado, HUD holográfico");
         igual("hud", Estilo.porId("raro").id, "un nombre raro vuelve al HUD");

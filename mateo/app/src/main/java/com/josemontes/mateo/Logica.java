@@ -70,6 +70,130 @@ final class Logica {
         return b.toString();
     }
 
+    // ---------- la llamada con Zeus (escucha sin cortarse hasta que Jose cuelga)
+
+    /** Junta lo que Jose dice en pedazos (el dictado se corta en cada pausa) sin repetir lo que ya estaba. */
+    static String unirDichos(String antes, String nuevo) {
+        String a = antes == null ? "" : antes.trim(), n = nuevo == null ? "" : nuevo.trim();
+        if (n.isEmpty()) return a;
+        if (a.isEmpty()) return n;
+        String al = a.toLowerCase(java.util.Locale.ROOT), nl = n.toLowerCase(java.util.Locale.ROOT);
+        if (nl.startsWith(al)) return n;      // el dictado repitió lo de antes y siguió
+        if (al.endsWith(nl)) return a;        // o repitió solo el final
+        return a + " " + n;
+    }
+
+    private static String normal(String t) {
+        String s = java.text.Normalizer.normalize(t == null ? "" : t, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return s.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9ñ ]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    /** Colgar con la voz: solo frases de despedida completas, para no colgar a media plática. */
+    static boolean esColgar(String t) {
+        String s = normal(t);
+        return s.matches("(colga|cuelga|colgar|termina|terminar|fin de)( la)? llamada")
+                || s.matches("(colga|cuelga|colgar)")
+                || s.matches("(adios|chao|hasta luego|nos vemos|eso es todo|eso seria todo)( zeus)?");
+    }
+
+    static final int LLAMADA_SEGUIR = 0, LLAMADA_PREGUNTAR = 1, LLAMADA_COLGAR = 2;
+
+    /** Cada escucha vacía dura unos 5 a 8 segundos: a las 8 pregunta si seguís ahí; a las 12, cuelga. */
+    static int silencio(int vaciosSeguidos) {
+        if (vaciosSeguidos >= 12) return LLAMADA_COLGAR;
+        if (vaciosSeguidos == 8) return LLAMADA_PREGUNTAR;
+        return LLAMADA_SEGUIR;
+    }
+
+    /** Lo que dice la pantalla de la llamada (1 escucha, 2 piensa, 3 habla, como el núcleo). */
+    static String textoLlamada(int estado) {
+        return estado == 2 ? "Pensando…" : estado == 3 ? "Hablando… (tocá el núcleo para interrumpirlo)" : "Te escucho…";
+    }
+
+    static String saludoLlamada(String personalidad) {
+        String p = personalidadValida(personalidad);
+        return "formal".equals(p) ? "A sus órdenes, señor." : "amigo".equals(p) ? "¿Qué onda, Jose? Te escucho." : "Aquí estoy, Jose. Decime.";
+    }
+
+    static String despedidaLlamada(String personalidad) {
+        String p = personalidadValida(personalidad);
+        return "formal".equals(p) ? "Hasta luego, señor." : "amigo".equals(p) ? "¡Va, Jose! Aquí estoy cuando me necesités." : "Cuando me necesités, aquí estoy, Jose.";
+    }
+
+    /** El reloj de la llamada: 00:42, 12:05 o 1:02:03. */
+    static String duracionLlamada(long ms) {
+        long s = Math.max(0, ms) / 1000, h = s / 3600, m = (s / 60) % 60;
+        return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s % 60) : String.format(java.util.Locale.US, "%02d:%02d", m, s % 60);
+    }
+
+    // ---------- Ajustes: cerebro, personalidad, tope del mes y voz
+
+    static final String[] CEREBROS = {"rapido", "potente", "maximo"};
+
+    static String cerebroValido(String c) {
+        for (String x : CEREBROS) if (x.equals(c)) return x;
+        return "rapido";
+    }
+
+    static String nombreCerebro(String c) {
+        String x = cerebroValido(c);
+        return "maximo".equals(x) ? "Máximo" : "potente".equals(x) ? "Potente" : "Rápido";
+    }
+
+    static String detalleCerebro(String c) {
+        String x = cerebroValido(c);
+        if ("maximo".equals(x)) return "Fable: el más listo. Gasta 4 veces más y en la llamada hace pausas para pensar.";
+        if ("potente".equals(x)) return "Opus: más listo en lo difícil. Gasta el doble y piensa un poquito antes de contestar.";
+        return "Sonnet: contesta al toque. El de siempre.";
+    }
+
+    static final String[] PERSONALIDADES = {"jarvis", "formal", "amigo"};
+
+    static String personalidadValida(String p) {
+        for (String x : PERSONALIDADES) if (x.equals(p)) return x;
+        return "jarvis";
+    }
+
+    static String nombrePersonalidad(String p) {
+        String x = personalidadValida(p);
+        return "formal".equals(x) ? "JARVIS formal" : "amigo".equals(x) ? "Como ahora" : "JARVIS salvadoreño";
+    }
+
+    static String detallePersonalidad(String p) {
+        String x = personalidadValida(p);
+        if ("formal".equals(x)) return "Muy correcto y elegante; te habla de usted y te dice «señor».";
+        if ("amigo".equals(x)) return "Amigo salvadoreño, directo y sencillo.";
+        return "Elegante y sereno, con humor fino, pero de vos y de cuate.";
+    }
+
+    static final int[] TOPES = {3, 5, 10, 20, 30};
+
+    static String textoTope(double tope, double gastado) {
+        return "Tope del mes: " + plataCorta(tope) + " · llevás " + plata(gastado);
+    }
+
+    /** Las voces de Google se llaman como «es-us-x-esd-local»: se muestran como «es-US · voz D · sin internet». */
+    static String nombreVoz(String tecnico) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^([a-z]{2})-([a-z]{2})-x-[a-z]{2}([a-z])-(local|network)$").matcher(tecnico == null ? "" : tecnico);
+        if (!m.matches()) return tecnico == null ? "" : tecnico;
+        return m.group(1) + "-" + m.group(2).toUpperCase(java.util.Locale.ROOT) + " · voz " + m.group(3).toUpperCase(java.util.Locale.ROOT) + " · " + ("local".equals(m.group(4)) ? "sin internet" : "con internet");
+    }
+
+    /** Ajustes › Lo que sabe hacer Zeus. */
+    static String habilidades() {
+        return "• Llamada: tocá el micrófono y platicá; Zeus escucha, contesta y vuelve a escuchar hasta que colgás (o decís «adiós, Zeus»).\n"
+                + "• Caja: anota ventas, gastos, fiados y productos (con tu «sí») y te dice cuánto llevás, quién te debe y qué se acaba.\n"
+                + "• Citas: las de hoy, apartar por voz (con tu «sí») y el aviso 30 minutos antes, con botón para recordarle al cliente.\n"
+                + "• Clientes: a quién le toca corte, quién cumple años y quién tiene su premio de la Tarjeta Meraki.\n"
+                + "• Recordatorios por voz: «recordame mañana a las 3 que…».\n"
+                + "• Resumen de la mañana, resumen del lunes y cierre del día con tu meta.\n"
+                + "• Correos: los busca y te los lee, prepara respuestas que salen con tu «sí», y el agente contesta solo lo sencillo.\n"
+                + "• WhatsApp Business: te lee los mensajes que llegan y manda la respuesta con tu «sí».\n"
+                + "• La burbuja: en cualquier app te dice lo que ve en tu pantalla.\n"
+                + "• Manos libres: decís «Zeus» y lo que necesités, sin tocar el teléfono.\n"
+                + "• Avisos: presupuesto, saldo de Anthropic, inventario bajo y lo que hizo el agente de correos.";
+    }
+
     // ---------- los correos (Gmail con la app de Google de Jose) y el agente que contesta solo
 
     /** Ajustes › Correos. Cada correo es null si no está conectado, "" si está conectado sin saber cuál. */

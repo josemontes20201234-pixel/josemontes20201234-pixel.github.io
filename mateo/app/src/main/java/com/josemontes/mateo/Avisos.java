@@ -111,7 +111,7 @@ final class Avisos {
     static void presupuesto(Context c, int porcentaje, double gastado, double limite) {
         String titulo = porcentaje >= 100 ? "Zeus llegó a su tope del mes" : "Zeus ya usó el " + porcentaje + " % del mes";
         String t = porcentaje >= 100
-                ? "Se usaron los " + Red.dinero(limite) + " de este mes. Zeus no puede responder hasta el próximo mes; si querés, pedile a Claude que suba el tope."
+                ? "Se usaron los " + Red.dinero(limite) + " de este mes. Zeus no puede responder hasta el próximo mes; si querés, subí el tope en Ajustes › Tope del mes."
                 : "Lleva " + Red.dinero(gastado) + " de " + Red.dinero(limite) + ". Te quedan " + Red.dinero(Math.max(0, limite - gastado)) + " para este mes.";
         mostrar(c, ID_PRESUPUESTO, base(c, PRESUPUESTO, titulo, t).setContentIntent(abrirZeus(c, 203, null)));
     }

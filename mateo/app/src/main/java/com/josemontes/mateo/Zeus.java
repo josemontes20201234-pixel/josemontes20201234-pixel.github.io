@@ -17,10 +17,34 @@ final class Zeus {
 
     /** «meta»: la meta del mes de Jose (ventas − gastos), para que Zeus sepa de cuánto es si le pregunta cómo va. */
     /** «wa»: si Zeus tiene acceso a los WhatsApp y los mensajes recientes (solo de este teléfono; el servidor no los guarda). */
-    static JSONObject chat(Context c, String texto, JSONArray historial, double meta, JSONObject wa) {
+    /** «llamada»: si es una llamada de voz (respuestas de plática, más cortas y rápidas). */
+    static JSONObject chat(Context c, String texto, JSONArray historial, double meta, JSONObject wa, boolean llamada) {
         JSONObject b = new JSONObject();
-        try { b.put("texto", texto); if (historial != null) b.put("historial", historial); if (meta > 0) b.put("meta", meta); if (wa != null) b.put("wa", wa); } catch (Exception ignored) {}
+        try {
+            b.put("texto", texto);
+            if (historial != null) b.put("historial", historial);
+            if (meta > 0) b.put("meta", meta);
+            if (wa != null) b.put("wa", wa);
+            b.put("cerebro", cerebro(c));
+            b.put("personalidad", personalidad(c));
+            if (llamada) b.put("llamada", true);
+        } catch (Exception ignored) {}
         return revisar(c, Red.post(c, "/zeus/chat", b));
+    }
+
+    /** El cerebro que escogió Jose en Ajustes: rapido (Sonnet), potente (Opus) o maximo (Fable). */
+    static String cerebro(Context c) { return Logica.cerebroValido(Red.prefs(c).getString("cerebro", "")); }
+
+    /** Cómo le habla Zeus: jarvis, formal o amigo. */
+    static String personalidad(Context c) { return Logica.personalidadValida(Red.prefs(c).getString("personalidad", "")); }
+
+    /** El tope del mes de Zeus: tope 0 solo lo consulta; 3, 5, 10, 20 o 30 lo cambia. */
+    static JSONObject ajustes(Context c, int tope) {
+        JSONObject b = new JSONObject();
+        try { if (tope > 0) b.put("tope", tope); } catch (Exception ignored) {}
+        JSONObject r = Red.post(c, "/zeus/ajustes", b);
+        if (r != null && r.has("tope")) Red.prefs(c).edit().putFloat("limite", (float) r.optDouble("tope", 3)).apply();
+        return r == null ? new JSONObject() : r;
     }
 
     /** Los correos de Gmail (con la app de Google de Jose): «estado», «google/llave», «conectar», «quitar» o «agente». */
@@ -43,7 +67,7 @@ final class Zeus {
 
     static JSONObject resumen(Context c, String tipo) {
         JSONObject b = new JSONObject();
-        try { b.put("tipo", tipo); } catch (Exception ignored) {}
+        try { b.put("tipo", tipo); b.put("personalidad", personalidad(c)); } catch (Exception ignored) {}
         return revisar(c, Red.post(c, "/zeus/resumen", b));
     }
 

@@ -63,6 +63,40 @@ public class CapturasTest {
         return null;
     }
 
+    private static View buscarTexto(View v, String t) {
+        if (v instanceof android.widget.TextView && t.contentEquals(((android.widget.TextView) v).getText())) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View x = buscarTexto(((ViewGroup) v).getChildAt(i), t);
+            if (x != null) return x;
+        }
+        return null;
+    }
+
+    /** Foto con la pantalla bajada hasta el subtítulo «ancla» (CORREOS, VOZ DE ZEUS…), aunque se agreguen cosas arriba. */
+    private void fotoEn(Activity a, String nombre, String ancla) {
+        View raiz = a.getWindow().getDecorView();
+        float d = a.getResources().getDisplayMetrics().density;
+        int w = Math.round(384 * d), h = Math.round(832 * d);
+        raiz.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        raiz.layout(0, 0, w, h);
+        ScrollView s = buscarScroll(raiz);
+        View v = buscarTexto(s, ancla);
+        if (v == null) throw new AssertionError("No encontré «" + ancla + "» en la pantalla");
+        int y = 0;
+        for (View x = v; x != null && x != s; x = (View) x.getParent()) y += x.getTop();
+        foto(a, nombre, Math.max(0, Math.round(y / d) - 24));
+    }
+
+    /** Le hace creer a la app que el teléfono puede escuchar (un servicio de dictado de mentiras) y le da el micrófono. */
+    private static void conDictado() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        android.content.ComponentName dictado = new android.content.ComponentName("com.prueba.dictado", "com.prueba.dictado.Servicio");
+        org.robolectric.shadows.ShadowPackageManager pm = org.robolectric.Shadows.shadowOf(app.getPackageManager());
+        pm.addServiceIfNotPresent(dictado);
+        pm.addIntentFilterForService(dictado, new android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE));
+    }
+
     private void foto(Activity a, String nombre, int bajarDp) {
         View raiz = a.getWindow().getDecorView();
         float d = a.getResources().getDisplayMetrics().density;
@@ -95,11 +129,29 @@ public class CapturasTest {
             foto(a, e + "_ajustes", 1500);
         }
         Activity h = abrir("hud", true, null);
-        foto(h, "hud_correos", 1950);
-        foto(h, "hud_whatsapp", 2420);
+        fotoEn(h, "hud_cerebro", "CEREBRO DE ZEUS");
+        fotoEn(h, "hud_voz", "VOZ DE ZEUS");
+        fotoEn(h, "hud_tope", "TOPE DEL MES");
+        fotoEn(h, "hud_correos", "CORREOS");
+        fotoEn(h, "hud_whatsapp", "WHATSAPP");
+        fotoEn(abrir("vidrio", true, null), "vidrio_cerebro", "CEREBRO DE ZEUS");
         foto(abrir(null, false, null), "selector", 0);
         foto(abrir("cabina", true, "neon"), "cabina_neon", 0);
         foto(abrir("hud", true, "dorado"), "hud_dorado", 0);
+    }
+
+    /** La llamada con Zeus: pantalla completa con el núcleo grande, en cada estilo. */
+    @Test
+    public void llamada() throws Exception {
+        for (String e : new String[]{"hud", "cabina", "holo", "vidrio"}) {
+            Activity a = abrir(e, true, null);
+            conDictado();
+            java.util.ArrayList<View> l = new java.util.ArrayList<>();
+            a.getWindow().getDecorView().findViewsWithText(l, "Llamar a Zeus", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            l.get(0).performClick();
+            ShadowLooper.idleMainLooper(2500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            foto(a, e + "_llamada", 0);
+        }
     }
 
     /** El widget de la pantalla de inicio, en cada estilo, dibujado con su RemoteViews de verdad. */

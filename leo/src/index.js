@@ -1234,7 +1234,7 @@ async function ojo(request, env, ruta) {
   const limite = await limiteDelMes(env);
   let gastado = Number((await env.LEO.get(llave)) || 0);
   if (ruta === "/ojo/saldo") return json({ gastado, limite });
-  if (gastado >= limite) return json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, pedile a Claude que suba el límite.", gastado, limite, agotado: true });
+  if (gastado >= limite) return json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, subí el tope en Zeus › Ajustes › Tope del mes (hasta $30).", gastado, limite, agotado: true });
   let d; try { d = await request.json(); } catch { return json({ error: "Pedido inválido" }, 400); }
   const img = String(d.imagen || ""), pregunta = String(d.pregunta || "").slice(0, 800);
   if (!img || img.length > 4e6) return json({ error: "Falta la captura" }, 400);
@@ -1476,7 +1476,7 @@ async function zeus(request, env, ruta) {
   const d = await request.json().catch(() => ({}));
   const limite = await limiteDelMes(env);
   let gastado = await gastoDelMes(env);
-  const agotado = () => json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, pedile a Claude que suba el límite.", gastado, limite, agotado: true });
+  const agotado = () => json({ texto: "Ya se usaron los " + limite + " dólares de este mes. Si querés más, subí el tope en Zeus › Ajustes › Tope del mes (hasta $30).", gastado, limite, agotado: true });
   const avisoSaldo = () => json({ texto: "Se acabó el saldo de tu cuenta de Anthropic, así que ni Leo ni yo podemos responder. Recargá en la consola de Anthropic.", gastado, limite, sin_saldo: true });
 
   const origen = new URL(request.url).origin;

@@ -28,6 +28,8 @@ import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -45,6 +47,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -61,7 +64,7 @@ import java.util.Locale;
  * Abajo queda siempre la barra para escribirle o hablarle.
  */
 public class MainActivity extends Activity {
-    static final int PEDIR_PANTALLA = 41, ESCUCHAR = 51, PERMISOS_BURBUJA = 7, PERMISOS_ZEUS = 8, PERMISO_MICRO = 9, PERMISO_MANOS = 10;
+    static final int PEDIR_PANTALLA = 41, ESCUCHAR = 51, PERMISOS_BURBUJA = 7, PERMISOS_ZEUS = 8, PERMISO_MICRO = 9, PERMISO_MANOS = 10, PERMISO_LLAMADA = 11;
     private static final int ROJO = 0xFFFF5A5A, AMBAR = 0xFFFFB020;
 
     // colores de la paleta escogida en Ajustes › Colores, y el estilo (forma de las cajitas, fondo y efectos)
@@ -97,6 +100,19 @@ public class MainActivity extends Activity {
     private Button llaveBoton, correoMerakiBoton, correoPersonalBoton, agenteMerakiBoton, agentePersonalBoton, waLeerBoton;
     private boolean enPantalla; // Zeus a la vista: solo así escucha manos libres
     private ManosLibres manos;
+    // la llamada con Zeus: pantalla completa con el núcleo grande, hasta que Jose cuelga
+    private Llamada llamada;
+    private FrameLayout capaLlamada;
+    private Nucleo nucleoLlamada;
+    private FondoVivo fondoLlamada;
+    private TextView llamadaEstado, llamadaTiempo, llamadaVos, llamadaZeus, llamadaPendienteTxt;
+    private LinearLayout llamadaPendiente;
+    private Button llamadaSi;
+    private long llamadaInicio, llamadaNum, vigiaDesde;
+    private boolean colgarAlTerminar;
+    // Ajustes de Zeus: cerebro, forma de hablar, voz y tope del mes
+    private LinearLayout cerebroOpciones, personalidadOpciones, topeOpciones;
+    private TextView vozTxt, topeTxt;
     private ImageView manosBoton;
     private Button siBoton;
     private final JSONArray historial = new JSONArray();
@@ -141,8 +157,20 @@ public class MainActivity extends Activity {
                 respuesta.setText(motivo);
             }
         });
-        voz.alHablar(() -> runOnUiThread(() -> estadoNucleo(Nucleo.HABLANDO)),
-                () -> runOnUiThread(() -> { if (nucleo.estado() == Nucleo.HABLANDO) estadoNucleo(Nucleo.REPOSO); }));
+        llamada = new Llamada(this, new Llamada.Oyente() {
+            @Override public void escuchando() { estadoNucleo(Nucleo.ESCUCHANDO); }
+            @Override public void nivel(float n) { nucleo.nivel(n); if (nucleoLlamada != null) nucleoLlamada.nivel(n); }
+            @Override public void oyendo(String t) { if (llamadaVos != null) llamadaVos.setText("Vos: «" + t + "…»"); }
+            @Override public void dijo(String t) { dijoEnLlamada(t); }
+            @Override public void silencio(int accion) {
+                if (accion == Logica.LLAMADA_PREGUNTAR) decirEnLlamada("¿Seguís ahí?");
+                else despedirse("Como ya no te oigo, cuelgo. " + Logica.despedidaLlamada(Zeus.personalidad(MainActivity.this)));
+            }
+            @Override public void problema(String motivo) { colgar(); contestar(motivo, true); }
+        });
+        voz.alHablar(() -> runOnUiThread(() -> { if (enLlamada()) llamada.pausar(); estadoNucleo(Nucleo.HABLANDO); }),
+                () -> runOnUiThread(this::terminoDeHablar));
+        limite = Red.prefs(this).getFloat("limite", 3f);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -198,7 +226,7 @@ public class MainActivity extends Activity {
         cajaNucleo.setBackground(piel.tarjeta(26, true));
         tarjetas.add(cajaNucleo);
         nucleo = new Nucleo(this, P);
-        nucleo.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escuchar(); });
+        nucleo.setOnClickListener(v -> tocarMicrofono());
         FrameLayout.LayoutParams lpN = new FrameLayout.LayoutParams(-1, -1);
         lpN.setMargins(dp(6), dp(6), dp(6), dp(22));
         cajaNucleo.addView(nucleo, lpN);
@@ -231,7 +259,7 @@ public class MainActivity extends Activity {
         pregunta = texto("", 13, TENUE);
         pregunta.setVisibility(View.GONE);
         charla.addView(pregunta);
-        respuesta = texto("Tocá el núcleo para hablarle, o escribile abajo.", 16, SUAVE);
+        respuesta = texto("Tocá el núcleo para llamar a Zeus, o escribile abajo.", 16, SUAVE);
         respuesta.setOnClickListener(v -> { if (pregunta.getVisibility() == View.VISIBLE) voz.decir(respuesta.getText().toString()); });
         charla.addView(respuesta, margen(2));
         pendienteCaja = new LinearLayout(this);
@@ -352,6 +380,45 @@ public class MainActivity extends Activity {
         cambiarMetaB.setOnClickListener(v -> cambiarMeta());
         col.addView(cambiarMetaB, margen(10));
 
+        // Zeus: con qué cerebro piensa, cómo te habla, con qué voz, su tope del mes y lo que sabe hacer
+        col.addView(subtitulo("CEREBRO DE ZEUS"), margen(22));
+        cerebroOpciones = new LinearLayout(this);
+        cerebroOpciones.setOrientation(LinearLayout.VERTICAL);
+        col.addView(cerebroOpciones);
+        col.addView(subtitulo("CÓMO TE HABLA"), margen(22));
+        personalidadOpciones = new LinearLayout(this);
+        personalidadOpciones.setOrientation(LinearLayout.VERTICAL);
+        col.addView(personalidadOpciones);
+        col.addView(subtitulo("VOZ DE ZEUS"), margen(22));
+        vozTxt = texto("", 15, TEXTO);
+        col.addView(vozTxt, margen(8));
+        Button escogerVoz = boton("Escoger la voz", false);
+        escogerVoz.setOnClickListener(v -> escogerVoz());
+        col.addView(escogerVoz, margen(10));
+        col.addView(deslizador("Tono (a la izquierda, más grave)", "voz_tono", Voz.TONO, 0.5f, 1.5f), margen(14));
+        col.addView(deslizador("Velocidad", "voz_velocidad", Voz.VELOCIDAD, 0.6f, 1.6f), margen(8));
+        LinearLayout filaVoz = new LinearLayout(this);
+        filaVoz.setOrientation(LinearLayout.HORIZONTAL);
+        Button probarVoz = boton("Probar", true), masVoces = boton("Bajar más voces", false);
+        probarVoz.setOnClickListener(v -> { voz.aplicarAjustes(); voz.decir(Logica.saludoLlamada(Zeus.personalidad(this))); });
+        masVoces.setOnClickListener(v -> bajarVoces());
+        filaVoz.addView(probarVoz, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams lpMas = new LinearLayout.LayoutParams(0, -2, 1.4f);
+        lpMas.leftMargin = dp(10);
+        filaVoz.addView(masVoces, lpMas);
+        col.addView(filaVoz, margen(10));
+        col.addView(subtitulo("TOPE DEL MES"), margen(22));
+        topeTxt = texto("", 15, TEXTO);
+        col.addView(topeTxt, margen(8));
+        topeOpciones = new LinearLayout(this);
+        topeOpciones.setOrientation(LinearLayout.HORIZONTAL);
+        col.addView(topeOpciones, margen(10));
+        col.addView(subtitulo("LO QUE SABE HACER ZEUS"), margen(22));
+        Button sabe = boton("Ver la lista", false);
+        sabe.setOnClickListener(v -> verHabilidades());
+        col.addView(sabe, margen(10));
+        pintarAjustesZeus();
+
         // los correos de Gmail (con la app de Google de Jose): sus datos se pegan aquí y nunca se guardan en el teléfono
         col.addView(subtitulo("CORREOS"), margen(22));
         correoTxt = texto("", 15, TEXTO);
@@ -415,7 +482,7 @@ public class MainActivity extends Activity {
         Button apagar = boton("Apagar la burbuja", false);
         apagar.setOnClickListener(v -> { stopService(new Intent(this, Ojo.class)); pintar(); });
         col.addView(apagar, margen(10));
-        TextView nota = texto("Las respuestas de WhatsApp y de correo que le pedís a Zeus salen solo cuando le decís que sí. Si encendés el agente de correos, contesta solo lo sencillo y te avisa; lo de plata, bancos, Hacienda y lo delicado siempre te lo deja a vos. Para anotar en la Caja siempre te pregunta primero. Tiene un tope de $3 al mes y te avisa cuando va usando cada cuarto.", 13, TENUE);
+        TextView nota = texto("Las respuestas de WhatsApp y de correo que le pedís a Zeus salen solo cuando le decís que sí. Si encendés el agente de correos, contesta solo lo sencillo y te avisa; lo de plata, bancos, Hacienda y lo delicado siempre te lo deja a vos. Para anotar en la Caja siempre te pregunta primero. Tiene el tope del mes que escogés en Ajustes y te avisa cuando va usando cada cuarto.", 13, TENUE);
         nota.setPadding(0, dp(24), 0, 0);
         col.addView(nota);
 
@@ -488,7 +555,7 @@ public class MainActivity extends Activity {
     private void manejar(Intent i) {
         if (i != null && "escuchar".equals(i.getStringExtra("accion"))) { // desde el widget: te escucha apenas abre
             i.removeExtra("accion");
-            raiz.postDelayed(this::escuchar, 500);
+            raiz.postDelayed(this::llamar, 500);
             return;
         }
         String leer = i == null ? null : i.getStringExtra("leer");
@@ -538,6 +605,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (capaLlamada != null) colgar(); // con la app escondida (o la pantalla apagada) la llamada se cuelga
         enPantalla = false; // con la app escondida el micrófono descansa, aunque Zeus termine de hablar después
         Notis.oyente = null; // y los WhatsApp no se leen en voz alta
         porLeer.clear();
@@ -555,7 +623,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (selector != null) quitarSelector(true);
+        if (capaLlamada != null) colgar();
+        else if (selector != null) quitarSelector(true);
         else if (rielAbierto) abrirRiel(false);
         else super.onBackPressed();
     }
@@ -563,6 +632,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (oido != null) oido.destroy();
+        llamada.colgar();
         manos.apagar();
         voz.cerrar();
         super.onDestroy();
@@ -684,6 +754,7 @@ public class MainActivity extends Activity {
 
     // ---------- hablar o escribirle a Zeus
     private void estadoNucleo(int e) {
+        if (enLlamada()) { estadoEnLlamada(e); return; }
         nucleo.estado(e);
         boolean libres = manos != null && manos.encendido();
         nucleoTxt.setText(e == Nucleo.ESCUCHANDO ? "ESCUCHANDO…" : e == Nucleo.PENSANDO ? "PENSANDO…" : e == Nucleo.HABLANDO ? "HABLANDO…" : libres ? "DECÍ «ZEUS»" : "SISTEMA LISTO");
@@ -744,6 +815,382 @@ public class MainActivity extends Activity {
             t.startTone(ToneGenerator.TONE_PROP_ACK, 150);
             raiz.postDelayed(t::release, 400);
         } catch (RuntimeException ignored) {}
+    }
+
+    // ---------- la llamada con Zeus: escucha, contesta y vuelve a escuchar hasta que Jose cuelga
+    private boolean enLlamada() { return llamada != null && llamada.activa(); }
+
+    /** El núcleo o el micrófono: llaman a Zeus (si estaba escuchando una sola vez, ese toque es «ya terminé»). */
+    private void tocarMicrofono() {
+        int e = nucleo.estado();
+        if (e == Nucleo.ESCUCHANDO) escuchar();
+        else if (e != Nucleo.PENSANDO) llamar();
+    }
+
+    /** La llamada: pantalla completa con el núcleo grande; las partículas se quedan hasta que colgás. */
+    private void llamar() {
+        if (enLlamada() || capaLlamada != null) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISO_LLAMADA);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { escuchar(); return; } // sin dictado dentro de la app: la ventana de Google, una pregunta a la vez
+        voz.callar();
+        if (oido != null && nucleo.estado() == Nucleo.ESCUCHANDO) oido.cancel();
+        raiz.removeCallbacks(oirRespuesta);
+        if (manos.encendido()) manos.pausar();
+        InputMethodManager imm = getSystemService(InputMethodManager.class);
+        if (imm != null) imm.hideSoftInputFromWindow(campo.getWindowToken(), 0);
+        campo.clearFocus();
+        if (rielAbierto) abrirRiel(false);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        mostrarLlamada();
+        llamadaInicio = System.currentTimeMillis();
+        llamadaNum++;
+        colgarAlTerminar = false;
+        llamada.empezar();
+        nucleo.estado(Nucleo.REPOSO);
+        nucleoLlamada.estado(Nucleo.REPOSO);
+        llamadaEstado.setText("Conectando…");
+        pintarReloj();
+        nucleo.pausar(); // la portada queda tapada: no se dibuja
+        for (FondoVivo f : vivos) f.pausar();
+        decirEnLlamada(Logica.saludoLlamada(Zeus.personalidad(this)));
+    }
+
+    private void mostrarLlamada() {
+        capaLlamada = new FrameLayout(this);
+        capaLlamada.setClickable(true); // lo de abajo no se toca durante la llamada
+        if (E == Estilo.VIDRIO) capaLlamada.setBackground(piel.nubes());
+        else {
+            capaLlamada.setBackgroundColor(FONDO);
+            fondoLlamada = new FondoVivo(this, E, P, animar);
+            capaLlamada.addView(fondoLlamada, new FrameLayout.LayoutParams(-1, -1));
+        }
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(22), dp(26), dp(22), dp(22));
+        TextView titulo = texto("LLAMADA CON ZEUS", 12, TENUE);
+        titulo.setTypeface(techoSemi);
+        titulo.setLetterSpacing(0.22f);
+        col.addView(titulo);
+        llamadaTiempo = texto("00:00", 16, BRILLO);
+        llamadaTiempo.setTypeface(techoSemi);
+        col.addView(llamadaTiempo, margen(2));
+        int lado = Math.min(getResources().getDisplayMetrics().widthPixels - dp(44), dp(320));
+        nucleoLlamada = new Nucleo(this, P);
+        nucleoLlamada.setContentDescription("Núcleo de Zeus: tocalo para interrumpirlo, o para mandar lo que dijiste");
+        nucleoLlamada.setOnClickListener(v -> tocarNucleoLlamada());
+        LinearLayout.LayoutParams lpN = new LinearLayout.LayoutParams(lado, lado);
+        lpN.topMargin = dp(14);
+        col.addView(nucleoLlamada, lpN);
+        llamadaEstado = texto("", 14, BRILLO);
+        llamadaEstado.setTypeface(techoSemi);
+        llamadaEstado.setGravity(Gravity.CENTER);
+        col.addView(llamadaEstado, margen(8));
+        ScrollView sv = new ScrollView(this);
+        LinearLayout charla = new LinearLayout(this);
+        charla.setOrientation(LinearLayout.VERTICAL);
+        llamadaVos = texto("", 14, TENUE);
+        llamadaZeus = texto("", 17, TEXTO);
+        charla.addView(llamadaVos);
+        charla.addView(llamadaZeus, margen(6));
+        sv.addView(charla);
+        LinearLayout.LayoutParams lpS = new LinearLayout.LayoutParams(-1, 0, 1f);
+        lpS.topMargin = dp(14);
+        col.addView(sv, lpS);
+        llamadaPendiente = new LinearLayout(this);
+        llamadaPendiente.setOrientation(LinearLayout.VERTICAL);
+        llamadaPendiente.setBackground(piel.tarjeta(22, false));
+        llamadaPendiente.setPadding(dp(16), dp(12), dp(16), dp(14));
+        llamadaPendienteTxt = texto("", 15, TEXTO);
+        llamadaPendiente.addView(llamadaPendienteTxt);
+        LinearLayout siNo = new LinearLayout(this);
+        siNo.setOrientation(LinearLayout.HORIZONTAL);
+        llamadaSi = boton("Sí", true);
+        llamadaSi.setOnClickListener(v -> confirmar(true));
+        Button no = boton("No", false);
+        no.setOnClickListener(v -> confirmar(false));
+        siNo.addView(llamadaSi, new LinearLayout.LayoutParams(0, -2, 2));
+        LinearLayout.LayoutParams lpNo = new LinearLayout.LayoutParams(0, -2, 1);
+        lpNo.leftMargin = dp(10);
+        siNo.addView(no, lpNo);
+        llamadaPendiente.addView(siNo, margen(10));
+        col.addView(llamadaPendiente, margen(10));
+        LinearLayout colgarB = new LinearLayout(this);
+        colgarB.setOrientation(LinearLayout.HORIZONTAL);
+        colgarB.setGravity(Gravity.CENTER);
+        colgarB.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), redondo(ROJO, 28), null));
+        ImageView tel = new ImageView(this);
+        tel.setImageResource(R.drawable.ic_colgar);
+        tel.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        colgarB.addView(tel, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        TextView colgarTxt = texto("Colgar", 17, 0xFFFFFFFF);
+        colgarTxt.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams lpCt = new LinearLayout.LayoutParams(-2, -2);
+        lpCt.leftMargin = dp(10);
+        colgarB.addView(colgarTxt, lpCt);
+        colgarB.setClickable(true);
+        colgarB.setFocusable(true);
+        colgarB.setContentDescription("Colgar");
+        colgarB.setOnClickListener(v -> colgar());
+        LinearLayout.LayoutParams lpC = new LinearLayout.LayoutParams(-1, dp(56));
+        lpC.topMargin = dp(14);
+        col.addView(colgarB, lpC);
+        capaLlamada.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        raiz.addView(capaLlamada, new FrameLayout.LayoutParams(-1, -1));
+        pintarPendienteLlamada();
+    }
+
+    /** El núcleo grande: si Zeus habla, lo interrumpís; si te está escuchando, ya terminaste de hablar. */
+    private void tocarNucleoLlamada() {
+        int e = nucleoLlamada.estado();
+        if (e == Nucleo.HABLANDO) voz.callar(); // al callarse vuelve a escuchar
+        else if (e == Nucleo.ESCUCHANDO) llamada.mandarYa();
+        else if (e == Nucleo.REPOSO) llamada.aEscuchar(0);
+    }
+
+    /** En la llamada el núcleo grande muestra lo que pasa; cuando Zeus queda libre, vuelve a escuchar (nunca se queda dormido). */
+    private void estadoEnLlamada(int e) {
+        nucleo.estado(e);
+        if (nucleoLlamada == null) return;
+        nucleoLlamada.estado(e);
+        llamadaEstado.setText(Logica.textoLlamada(e));
+        if (manos.encendido()) manos.pausar();
+        if (e == Nucleo.REPOSO) vigilar(800);
+    }
+
+    private void vigilar(long ms) {
+        vigiaDesde = android.os.SystemClock.uptimeMillis();
+        raiz.removeCallbacks(vigiaLlamada);
+        raiz.postDelayed(vigiaLlamada, ms);
+    }
+
+    /** Cuida que la llamada nunca se quede sorda: cuando Zeus deja de hablar o de pensar, vuelve a escuchar (o cuelga si se despidió). */
+    private final Runnable vigiaLlamada = new Runnable() {
+        @Override public void run() {
+            if (!enLlamada()) return;
+            if (voz.hablando()) {
+                if (android.os.SystemClock.uptimeMillis() - vigiaDesde < 120_000) { raiz.postDelayed(this, 400); return; }
+                voz.callar(); // nadie habla dos minutos seguidos: la voz del teléfono se trabó
+            }
+            if (colgarAlTerminar) { colgar(); return; }
+            if (nucleo.estado() == Nucleo.PENSANDO || llamada.atenta()) return;
+            llamada.aEscuchar(0);
+        }
+    };
+
+    private final Runnable colgarYa = this::colgar;
+
+    /** Zeus terminó de hablar (o lo interrumpiste): en la llamada vuelve a escuchar al ratito. */
+    private void terminoDeHablar() {
+        if (enLlamada()) { vigilar(250); return; }
+        if (nucleo.estado() == Nucleo.HABLANDO) estadoNucleo(Nucleo.REPOSO);
+    }
+
+    private void dijoEnLlamada(String t) {
+        if (llamadaVos != null) llamadaVos.setText("Vos: «" + t + "»");
+        if (Logica.esColgar(t)) despedirse(Logica.despedidaLlamada(Zeus.personalidad(this)));
+        else oir(t);
+    }
+
+    /** Zeus dice algo en la llamada; cuando termina, vuelve a escuchar. */
+    private void decirEnLlamada(String t) {
+        llamada.pausar();
+        if (llamadaZeus != null) llamadaZeus.setText(t);
+        voz.decir(t);
+        vigilar(1500); // por si la voz del teléfono no avisa (o todavía no está lista): igual vuelve a escuchar
+    }
+
+    private void despedirse(String t) {
+        colgarAlTerminar = true;
+        decirEnLlamada(t);
+        raiz.removeCallbacks(colgarYa);
+        raiz.postDelayed(colgarYa, 8000); // por si la voz no avisa que terminó
+    }
+
+    /** Cuelga: se quita la pantalla de la llamada, el micrófono descansa y la portada vuelve a como estaba. */
+    private void colgar() {
+        raiz.removeCallbacks(vigiaLlamada);
+        raiz.removeCallbacks(colgarYa);
+        boolean despedida = colgarAlTerminar;
+        colgarAlTerminar = false;
+        llamada.colgar();
+        if (capaLlamada == null) return;
+        if (!despedida) voz.callar(); // colgaste mientras hablaba: se calla
+        if (nucleoLlamada != null) nucleoLlamada.pausar();
+        if (fondoLlamada != null) fondoLlamada.pausar();
+        raiz.removeView(capaLlamada);
+        capaLlamada = null;
+        nucleoLlamada = null;
+        fondoLlamada = null;
+        llamadaEstado = llamadaTiempo = llamadaVos = llamadaZeus = llamadaPendienteTxt = null;
+        llamadaPendiente = null;
+        llamadaSi = null;
+        if (enPantalla) { nucleo.seguir(); for (FondoVivo f : vivos) f.seguir(); }
+        if (!manos.encendido()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        estadoNucleo(Nucleo.REPOSO);
+    }
+
+    /** La respuesta de Zeus: en la portada, en la llamada (si hay una) y en voz alta. */
+    private void contestar(String t, boolean hablar) {
+        respuesta.setTextColor(TEXTO);
+        respuesta.setText(t);
+        if (llamadaZeus != null) llamadaZeus.setText(t);
+        if (hablar) voz.decir(t);
+    }
+
+    /** Si la respuesta que llega es de esta misma llamada: si colgaste mientras Zeus pensaba, ya no te la dice. */
+    private boolean sigueLaLlamada(boolean deLlamada, long num) { return !deLlamada || (enLlamada() && num == llamadaNum); }
+
+    private void pintarPendienteLlamada() {
+        if (llamadaPendiente == null) return;
+        boolean hay = pendienteId != null;
+        llamadaPendiente.setVisibility(hay ? View.VISIBLE : View.GONE);
+        if (hay) { llamadaPendienteTxt.setText(pendienteTxt.getText()); llamadaSi.setText(Logica.botonSi(pendienteTipo)); }
+    }
+
+    // ---------- Ajustes de Zeus: cerebro, forma de hablar, voz y tope del mes
+    private void pintarAjustesZeus() {
+        String c = Zeus.cerebro(this), p = Zeus.personalidad(this);
+        cerebroOpciones.removeAllViews();
+        for (String x : Logica.CEREBROS)
+            cerebroOpciones.addView(opcion(Logica.nombreCerebro(x), Logica.detalleCerebro(x), x.equals(c), () -> {
+                Red.prefs(this).edit().putString("cerebro", x).apply();
+                pintarAjustesZeus();
+            }), margen(8));
+        personalidadOpciones.removeAllViews();
+        for (String x : Logica.PERSONALIDADES)
+            personalidadOpciones.addView(opcion(Logica.nombrePersonalidad(x), Logica.detallePersonalidad(x), x.equals(p), () -> {
+                Red.prefs(this).edit().putString("personalidad", x).apply();
+                pintarAjustesZeus();
+                voz.decir(Logica.saludoLlamada(x)); // para que oigás cómo te va a hablar
+            }), margen(8));
+        pintarVoz();
+        pintarTope();
+    }
+
+    /** Una opción de Ajustes (cerebro o forma de hablar): nombre y detalle; la escogida va llena y con ✓. */
+    private View opcion(String nombre, String detalle, boolean escogida, Runnable alTocar) {
+        LinearLayout o = new LinearLayout(this);
+        o.setOrientation(LinearLayout.VERTICAL);
+        o.setBackground(piel.tocable(piel.boton(escogida)));
+        o.setPadding(dp(20), dp(12), dp(20), dp(13));
+        TextView n = texto((escogida ? "✓  " : "") + nombre, 16, escogida ? FONDO : TEXTO);
+        n.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        o.addView(n);
+        o.addView(texto(detalle, 13, escogida ? FONDO : SUAVE), margen(2));
+        o.setClickable(true);
+        o.setFocusable(true);
+        o.setContentDescription(nombre + (escogida ? ", escogido. " : ". ") + detalle);
+        o.setOnClickListener(v -> alTocar.run());
+        return o;
+    }
+
+    private void pintarVoz() {
+        String n = Red.prefs(this).getString("voz", "");
+        vozTxt.setText("Voz: " + (n.isEmpty() ? "la normal del teléfono" : Logica.nombreVoz(n))
+                + "\nPara una voz grave y serena, tipo JARVIS: escogé una voz de hombre y bajá un poco el tono. Las que dicen «sin internet» contestan más rápido.");
+    }
+
+    private void escogerVoz() {
+        List<Voice> vs = voz.vocesEnEspanol();
+        if (vs.isEmpty()) { vozTxt.setText("Todavía no encuentro voces en español en el teléfono. Tocá «Bajar más voces», o esperá un ratito a que cargue la voz."); return; }
+        String actual = Red.prefs(this).getString("voz", "");
+        String[] nombres = new String[vs.size() + 1];
+        nombres[0] = "La normal del teléfono";
+        int escogida = 0;
+        for (int i = 0; i < vs.size(); i++) {
+            nombres[i + 1] = Logica.nombreVoz(vs.get(i).getName());
+            if (vs.get(i).getName().equals(actual)) escogida = i + 1;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Voz de Zeus")
+                .setSingleChoiceItems(nombres, escogida, (dl, w) -> {
+                    Red.prefs(this).edit().putString("voz", w == 0 ? "" : vs.get(w - 1).getName()).apply();
+                    voz.aplicarAjustes();
+                    voz.decir("Así sueno yo, Jose.");
+                    pintarVoz();
+                })
+                .setPositiveButton("Listo", null)
+                .show();
+    }
+
+    /** Un deslizador de Ajustes › Voz: se guarda al soltarlo y Zeus dice algo para que oigás cómo quedó. */
+    private View deslizador(String nombre, String clave, float normal, float min, float max) {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        TextView t = texto("", 14, SUAVE);
+        SeekBar s = new SeekBar(this);
+        s.setMax(100);
+        s.setProgress(Math.round((Red.prefs(this).getFloat(clave, normal) - min) / (max - min) * 100f));
+        s.setProgressTintList(ColorStateList.valueOf(ACENTO));
+        s.setThumbTintList(ColorStateList.valueOf(BRILLO));
+        s.setProgressBackgroundTintList(ColorStateList.valueOf(TENUE));
+        s.setContentDescription(nombre);
+        Runnable pintarT = () -> t.setText(nombre + ": " + Math.round((min + (max - min) * s.getProgress() / 100f) * 100) + " %");
+        pintarT.run();
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int v, boolean deUsuario) { pintarT.run(); }
+            @Override public void onStartTrackingTouch(SeekBar b) { }
+            @Override public void onStopTrackingTouch(SeekBar b) {
+                Red.prefs(MainActivity.this).edit().putFloat(clave, min + (max - min) * b.getProgress() / 100f).apply();
+                voz.aplicarAjustes();
+                voz.decir("Así sueno yo, Jose.");
+            }
+        });
+        f.addView(t);
+        f.addView(s, margen(2));
+        return f;
+    }
+
+    /** Abre la pantalla del teléfono para instalar más voces (las de Google), con los ajustes de voz de respaldo. */
+    private void bajarVoces() {
+        try { startActivity(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)); }
+        catch (ActivityNotFoundException e) {
+            try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
+            catch (ActivityNotFoundException x) { vozTxt.setText("No pude abrir los ajustes de voz. Buscá «Texto a voz» en los Ajustes del teléfono."); }
+        }
+    }
+
+    private void pintarTope() {
+        topeTxt.setText(Logica.textoTope(limite, Math.max(0, gastado)) + "\nAl llegar al tope, Zeus deja de contestar hasta el otro mes. Te avisa al usar cada cuarto.");
+        topeOpciones.removeAllViews();
+        for (int i = 0; i < Logica.TOPES.length; i++) {
+            int t = Logica.TOPES[i];
+            Button b = boton("$" + t, Math.abs(limite - t) < 0.01);
+            b.setTextSize(15);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setPadding(0, 0, 0, 0);
+            b.setContentDescription("Tope de " + t + " dólares al mes");
+            b.setOnClickListener(v -> cambiarTope(t));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i > 0) lp.leftMargin = dp(6);
+            topeOpciones.addView(b, lp);
+        }
+    }
+
+    private void cambiarTope(int t) {
+        if (Math.abs(limite - t) < 0.01) return;
+        topeTxt.setText("Cambiando el tope a $" + t + "…");
+        new Thread(() -> {
+            JSONObject r = Zeus.ajustes(this, t);
+            runOnUiThread(() -> {
+                if (!r.has("tope")) { pintarTope(); topeTxt.setText(error(r)); return; }
+                try { pintarGasto(new JSONObject().put("gastado", r.optDouble("gastado", Math.max(0, gastado))).put("limite", r.optDouble("tope", t))); }
+                catch (Exception ignored) {}
+            });
+        }).start();
+    }
+
+    private void verHabilidades() {
+        new AlertDialog.Builder(this)
+                .setTitle("Lo que sabe hacer Zeus")
+                .setMessage(Logica.habilidades())
+                .setPositiveButton("Listo", null)
+                .show();
     }
 
     /** Escucha dentro de Zeus (sin la ventana de Google): el núcleo late con tu voz y vas viendo lo que decís. */
@@ -847,14 +1294,15 @@ public class MainActivity extends Activity {
         try { copia = new JSONArray(historial.toString()); } catch (Exception e) { copia = new JSONArray(); }
         JSONArray h = copia;
         JSONObject wa = WhatsApp.paraZeus(this, System.currentTimeMillis());
+        boolean deLlamada = enLlamada();
+        long num = llamadaNum;
         new Thread(() -> {
-            JSONObject r = Zeus.chat(this, texto, h, meta(), wa);
+            JSONObject r = Zeus.chat(this, texto, h, meta(), wa, deLlamada);
             runOnUiThread(() -> {
                 estadoNucleo(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
                 if (t.isEmpty()) t = error(r);
-                respuesta.setText(t);
-                voz.decir(t);
+                contestar(t, sigueLaLlamada(deLlamada, num));
                 recordar("jose", texto);
                 recordar("zeus", t);
                 JSONObject p = r.optJSONObject("pendiente");
@@ -898,12 +1346,14 @@ public class MainActivity extends Activity {
         pendienteTxt.setText(resumenTxt + "\n" + Logica.preguntaPendiente(tipo));
         siBoton.setText(Logica.botonSi(tipo));
         pendienteCaja.setVisibility(View.VISIBLE);
+        pintarPendienteLlamada();
     }
 
     private void ocultarPendiente() {
         pendienteId = null;
         pendienteWa = null;
         pendienteCaja.setVisibility(View.GONE);
+        pintarPendienteLlamada();
     }
 
     private void confirmar(boolean si) {
@@ -912,16 +1362,17 @@ public class MainActivity extends Activity {
         if ("whatsapp".equals(pendienteTipo)) { mandarWhatsApp(si); return; }
         String tipo = pendienteTipo;
         ocultarPendiente();
-        respuesta.setText(Logica.textoConfirmando(tipo, si));
+        contestar(Logica.textoConfirmando(tipo, si), false);
         estadoNucleo(Nucleo.PENSANDO);
+        boolean deLlamada = enLlamada();
+        long num = llamadaNum;
         new Thread(() -> {
             JSONObject r = Zeus.confirmar(this, id, si);
             runOnUiThread(() -> {
                 estadoNucleo(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
                 if (t.isEmpty()) t = error(r);
-                respuesta.setText(t);
-                voz.decir(t);
+                contestar(t, sigueLaLlamada(deLlamada, num));
                 recordar("zeus", t);
                 if (si && !"correo".equals(tipo)) actualizar(true);
             });
@@ -1127,6 +1578,7 @@ public class MainActivity extends Activity {
         ((LinearLayout.LayoutParams) barraResto.getLayoutParams()).weight = 100 - pct;
         barraLlena.requestLayout();
         pintarSistema();
+        if (topeTxt != null) pintarTope();
     }
 
     private void pintarHora() {
@@ -1193,6 +1645,7 @@ public class MainActivity extends Activity {
         relojTxt.setText(r[0]);
         segTxt.setText(":" + r[1]);
         fechaTxt.setText(Logica.fechaCorta(ahora) + (r[2].isEmpty() ? "" : " · " + r[2]));
+        if (llamadaTiempo != null) llamadaTiempo.setText(Logica.duracionLlamada(ahora - llamadaInicio));
     }
 
     /** El cuadro de SISTEMA y la lucecita de la cabecera. */
@@ -1273,6 +1726,8 @@ public class MainActivity extends Activity {
         if (code == PERMISOS_BURBUJA) encender(); // sigue con el permiso de pantalla
         else if (code == PERMISO_MICRO && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) escuchar();
         else if (code == PERMISO_MANOS && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) alternarManos();
+        else if (code == PERMISO_LLAMADA && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) llamar();
+        else if (code == PERMISO_LLAMADA) respuesta.setText("Sin permiso para el micrófono no te puedo escuchar. Activalo en Ajustes › Apps › Zeus › Permisos.");
         else if (code == PERMISO_MANOS) respuesta.setText("Sin permiso para el micrófono no puedo estar atento a que digás «Zeus».");
         else if (code == PERMISO_MICRO) respuesta.setText("Sin permiso para el micrófono no te puedo escuchar. Activalo en Ajustes › Apps › Zeus › Permisos.");
     }
@@ -1460,7 +1915,7 @@ public class MainActivity extends Activity {
         mic.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         mic.setPadding(dp(10), dp(10), dp(10), dp(10));
         mic.setBackground(new RippleDrawable(ColorStateList.valueOf(Paleta.conAlfa(BRILLO, 0x40)), null, redondo(0xFFFFFFFF, 22)));
-        mic.setContentDescription("Hablarle a Zeus");
+        mic.setContentDescription("Llamar a Zeus");
         manosBoton = new ImageView(this);
         manosBoton.setImageResource(R.drawable.ic_manos);
         manosBoton.setImageTintList(ColorStateList.valueOf(SUAVE));
@@ -1470,7 +1925,7 @@ public class MainActivity extends Activity {
         manosBoton.setContentDescription("Encender manos libres");
         manosBoton.setOnClickListener(v -> alternarManos());
         barra.addView(manosBoton, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        mic.setOnClickListener(v -> { if (nucleo.estado() != Nucleo.PENSANDO) escuchar(); });
+        mic.setOnClickListener(v -> tocarMicrofono());
         barra.addView(mic, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView mandar = texto("↑", 20, FONDO);
         mandar.setTypeface(techoSemi);
@@ -1663,13 +2118,13 @@ public class MainActivity extends Activity {
     private void llegaronWhatsApp(List<JSONObject> nuevos) {
         if (!enPantalla || !Red.prefs(this).getBoolean("wa_leer", true)) return;
         for (JSONObject m : nuevos) porLeer.add(Logica.waVoz(m.optString("chat"), m.optString("de"), m.optString("texto"), m.optBoolean("grupo")));
-        if (nucleo.estado() == Nucleo.REPOSO) leerWhatsApp();
+        if (nucleo.estado() == Nucleo.REPOSO && !enLlamada()) leerWhatsApp();
     }
 
     private final Runnable leerWhatsAppLuego = this::leerWhatsApp;
 
     private void leerWhatsApp() {
-        if (porLeer.isEmpty() || !enPantalla || nucleo.estado() != Nucleo.REPOSO) return;
+        if (porLeer.isEmpty() || !enPantalla || nucleo.estado() != Nucleo.REPOSO || enLlamada()) return;
         String t = Logica.waAnuncio(porLeer);
         porLeer.clear();
         pregunta.setVisibility(View.GONE);
@@ -1689,9 +2144,7 @@ public class MainActivity extends Activity {
             String r = WhatsApp.contestar(this, clave, tx);
             t = r == null ? "Listo, se lo mandé a " + chat + "." : WhatsApp.SIN_NOTIFICACION.equals(r) ? WhatsApp.abrirParaMandar(this, clave, chat, tx) : r;
         }
-        respuesta.setTextColor(TEXTO);
-        respuesta.setText(t);
-        voz.decir(t);
+        contestar(t, true);
         recordar("zeus", t);
     }
 
