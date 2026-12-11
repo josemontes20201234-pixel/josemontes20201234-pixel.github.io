@@ -170,6 +170,102 @@ final class Logica {
         return s.matches("(no|mejor no|cancela|cancelalo|cancelar|olvidalo|nada)( .*)?");
     }
 
+    // ---------- meta del mes y cierre del día
+
+    /** La meta: que Meraki le deje a Jose $800 al mes (ganancia = ventas − gastos). Se cambia en Ajustes. */
+    static final double META_POR_DEFECTO = 800;
+
+    /** «$1,234.50» y «-$5.00». */
+    static String plata(double x) {
+        double r = Math.round(x * 100) / 100.0;
+        return (r < 0 ? "-$" : "$") + String.format(java.util.Locale.US, "%,.2f", Math.abs(r));
+    }
+
+    /** Sin centavos si es redondo: «$800», «$1,000»; si no, «$812.50». */
+    static String plataCorta(double x) {
+        if (Math.abs(x - Math.rint(x)) < 0.005) return (x < 0 ? "-$" : "$") + String.format(java.util.Locale.US, "%,d", Math.abs((long) Math.rint(x)));
+        return plata(x);
+    }
+
+    /** Días de trabajo (martes a domingo) que quedan en el mes de El Salvador; hoy cuenta si todavía no es la hora del cierre. */
+    static int diasDeTrabajoQuedan(long ahora, int cierreMin) {
+        long hoy = Math.floorDiv(ahora - SV, DIA);
+        java.time.LocalDate f = java.time.LocalDate.ofEpochDay(hoy);
+        long fin = hoy + (f.lengthOfMonth() - f.getDayOfMonth());
+        long minuto = Math.floorMod(ahora - SV, DIA) / MIN;
+        int n = 0;
+        for (long dd = minuto < cierreMin ? hoy : hoy + 1; dd <= fin; dd++) if (Math.floorMod(dd + 4, 7L) != 1) n++; // 1 = lunes
+        return n;
+    }
+
+    /** Cuánto falta por día para la meta, redondeado hacia arriba al centavo; 0 si ya se cumplió; sin días, todo lo que falta. */
+    static double faltaPorDia(double meta, double llevado, int dias) {
+        if (llevado >= meta - 1e-9) return 0.0;
+        double falta = meta - llevado;
+        if (dias <= 0) return Math.round(falta * 100) / 100.0;
+        return Math.ceil(falta / dias * 100 - 1e-9) / 100.0;
+    }
+
+    /** La línea de la cajita META DEL MES: «de $800 · faltan $25.69/día» o «¡Meta cumplida! +$12.50». */
+    static String lineaMeta(double meta, double llevado, int dias) {
+        if (llevado >= meta - 1e-9) {
+            double extra = llevado - meta;
+            return extra >= 0.005 ? "¡Meta cumplida! +" + plata(extra) : "¡Meta cumplida!";
+        }
+        return "de " + plataCorta(meta) + " · faltan " + plata(faltaPorDia(meta, llevado, dias)) + (dias > 0 ? "/día" : "");
+    }
+
+    /** Un monto escrito por Jose («$1,000», «850.50») o -1 si no sirve (palabras, cero o algo exagerado). */
+    static double leerMonto(String t) {
+        if (t == null) return -1;
+        String s = t.trim().replace("$", "").replace(",", "").trim();
+        if (!s.matches("\\d{1,6}(\\.\\d{1,2})?")) return -1;
+        double v = Double.parseDouble(s);
+        return v > 0 && v <= 100_000 ? v : -1;
+    }
+
+    /** El cierre del día para leerlo en voz alta: lo vendido, lo gastado, lo que quedó y cómo va la meta del mes. */
+    static String msgCierre(double vendido, int cobros, double gastado, double meta, double llevadoMes, int diasQuedan) {
+        StringBuilder s = new StringBuilder();
+        boolean ventas = vendido > 0.005;
+        if (ventas) s.append("Hoy vendiste ").append(plata(vendido)).append(" en ").append(cobros).append(cobros == 1 ? " cobro" : " cobros");
+        else if (cobros > 0) s.append("Hoy no entró dinero a la Caja"); // solo fiados
+        else s.append("Hoy no se anotó ninguna venta en la Caja");
+        if (gastado > 0.005) {
+            s.append(" y gastaste ").append(plata(gastado));
+            if (ventas) { double neto = vendido - gastado; s.append(neto >= -0.005 ? ": te quedaron " : ": quedaste en ").append(plata(neto)); }
+            s.append(".");
+        } else s.append(ventas ? " y no anotaste gastos." : ".");
+        if (meta > 0) {
+            if (llevadoMes >= meta - 1e-9) s.append(" ¡Ya cumpliste tu meta del mes de ").append(plataCorta(meta)).append("! Llevás ").append(plata(llevadoMes)).append(".");
+            else {
+                boolean rojo = llevadoMes < -0.005;
+                if (rojo) s.append(" Este mes los gastos van ").append(plata(-llevadoMes)).append(" arriba de las ventas");
+                else s.append(" Este mes llevás ").append(plata(llevadoMes)).append(" de tu meta de ").append(plataCorta(meta));
+                if (diasQuedan > 0) s.append(rojo ? "; para tu meta de " + plataCorta(meta) + " te faltan " : "; te faltan ").append(plata(faltaPorDia(meta, llevadoMes, diasQuedan))).append(" por día");
+                s.append(".");
+            }
+        }
+        return s.toString();
+    }
+
+    /** La próxima hora del cierre del día (martes a domingo, a hh:mm de El Salvador), después de «ahora». */
+    static long proximoCierre(long ahora, int hh, int mm) {
+        long inicioHoy = Math.floorDiv(ahora - SV, DIA) * DIA + SV;
+        for (int k = 0; k <= 8; k++) {
+            long inicio = inicioHoy + k * DIA;
+            if (esLunesSV(inicio)) continue;
+            long t = inicio + hh * HORA + mm * MIN;
+            if (t > ahora) return t;
+        }
+        return inicioHoy + 2 * DIA + hh * HORA + mm * MIN;
+    }
+
+    /** «5:00 p. m.», «6:05 a. m.», «12:00 a. m.». */
+    static String horaTxt(int h, int m) {
+        return (h % 12 == 0 ? 12 : h % 12) + ":" + String.format(java.util.Locale.US, "%02d", m) + (h < 12 ? " a. m." : " p. m.");
+    }
+
     /** Citas a las que todavía les toca su aviso de 30 minutos antes, sin repetir y en orden. */
     static List<Long> citasAProgramar(List<Long> tiempos, long ahora) {
         TreeSet<Long> s = new TreeSet<>();

@@ -113,6 +113,61 @@ public class LogicaPrueba {
         for (Paleta pa : Paleta.TODAS) ids.add(pa.id);
         igual(Paleta.TODAS.length, ids.size(), "cada paleta tiene su propio nombre");
 
+        // Meta del mes: lo que Meraki le deja a Jose (ventas − gastos), repartido en los días de trabajo que quedan
+        int cierre = 17 * 60;
+        igual(19, Logica.diasDeTrabajoQuedan(sv("2026-12-10T09:00:00"), cierre), "jueves 10 en la mañana: hoy y 18 días más (sin los 3 lunes)");
+        igual(18, Logica.diasDeTrabajoQuedan(sv("2026-12-10T21:10:00"), cierre), "después del cierre, hoy ya no cuenta");
+        igual(3, Logica.diasDeTrabajoQuedan(sv("2026-12-28T09:00:00"), cierre), "un lunes no cuenta: quedan 29, 30 y 31");
+        igual(1, Logica.diasDeTrabajoQuedan(sv("2026-12-31T09:00:00"), cierre), "último día del mes antes del cierre");
+        igual(0, Logica.diasDeTrabajoQuedan(sv("2026-12-31T18:00:00"), cierre), "último día después del cierre");
+        igual(24, Logica.diasDeTrabajoQuedan(sv("2027-02-01T05:00:00"), cierre), "febrero de 2027: 28 días menos 4 lunes (el 1 es lunes)");
+        igual(25.69, Logica.faltaPorDia(800, 312, 19), "(800 − 312) / 19, redondeado hacia arriba al centavo");
+        igual(0.0, Logica.faltaPorDia(800, 850, 10), "meta cumplida: no falta nada");
+        igual(40.0, Logica.faltaPorDia(800, 760, 0), "sin días: falta todo lo que queda");
+        igual("de $800 · faltan $25.69/día", Logica.lineaMeta(800, 312, 19), "línea de la cajita de la meta");
+        igual("¡Meta cumplida! +$12.50", Logica.lineaMeta(800, 812.5, 4), "meta cumplida y lo que pasó");
+        igual("¡Meta cumplida!", Logica.lineaMeta(800, 800, 4), "justo en la meta");
+        igual("de $800 · faltan $40.00", Logica.lineaMeta(800, 760, 0), "ya no quedan días");
+        igual("de $812.50 · faltan $1.00/día", Logica.lineaMeta(812.5, 811.5, 1), "meta con centavos");
+        igual(1000.0, Logica.leerMonto("$1,000"), "monto con signo y coma");
+        igual(850.5, Logica.leerMonto(" 850.50 "), "monto con centavos");
+        igual(-1.0, Logica.leerMonto("mil"), "palabras no");
+        igual(-1.0, Logica.leerMonto("0"), "cero no sirve de meta");
+        igual(-1.0, Logica.leerMonto(null), "nada");
+
+        // Cierre del día (para leerlo en voz alta)
+        igual("Hoy vendiste $45.50 en 9 cobros y gastaste $12.00: te quedaron $33.50. Este mes llevás $312.00 de tu meta de $800; te faltan $25.69 por día.",
+                Logica.msgCierre(45.5, 9, 12, 800, 312, 19), "cierre normal con meta");
+        igual("Hoy vendiste $20.00 en 1 cobro y no anotaste gastos. ¡Ya cumpliste tu meta del mes de $800! Llevás $850.00.",
+                Logica.msgCierre(20, 1, 0, 800, 850, 5), "cierre con la meta ya cumplida");
+        igual("Hoy no se anotó ninguna venta en la Caja y gastaste $5.00. Este mes los gastos van $60.00 arriba de las ventas; para tu meta de $800 te faltan $47.78 por día.",
+                Logica.msgCierre(0, 0, 5, 800, -60, 18), "día sin ventas y mes en rojo");
+        igual("Hoy vendiste $10.00 en 2 cobros y gastaste $15.00: quedaste en -$5.00.",
+                Logica.msgCierre(10, 2, 15, 0, 0, 0), "sin meta y con más gastos que ventas");
+        igual("Hoy vendiste $700.00 en 40 cobros y no anotaste gastos. Este mes llevás $700.00 de tu meta de $800.",
+                Logica.msgCierre(700, 40, 0, 800, 700, 0), "último día sin cumplir la meta");
+        igual(sv("2026-12-10T17:00:00"), Logica.proximoCierre(sv("2026-12-10T09:00:00"), 17, 0), "jueves en la mañana: hoy a las 5");
+        igual(sv("2026-12-11T17:00:00"), Logica.proximoCierre(sv("2026-12-10T17:00:00"), 17, 0), "justo a las 5: el de mañana");
+        igual(sv("2026-12-15T17:00:00"), Logica.proximoCierre(sv("2026-12-13T18:00:00"), 17, 0), "domingo en la noche: el martes (el lunes no)");
+        igual(sv("2026-12-15T17:30:00"), Logica.proximoCierre(sv("2026-12-14T09:00:00"), 17, 30), "lunes: hasta el martes, a la hora escogida");
+        igual("5:00 p. m.", Logica.horaTxt(17, 0), "hora bonita en la tarde");
+        igual("6:05 a. m.", Logica.horaTxt(6, 5), "hora bonita en la mañana");
+        igual("12:30 p. m.", Logica.horaTxt(12, 30), "mediodía");
+        igual("12:00 a. m.", Logica.horaTxt(0, 0), "medianoche");
+
+        // Estilos de Zeus: se escogen fácil y un nombre raro cae en el HUD holográfico
+        igual("hud", Estilo.porId(null).id, "sin nada guardado, HUD holográfico");
+        igual("hud", Estilo.porId("raro").id, "un nombre raro vuelve al HUD");
+        igual("cabina", Estilo.porId("cabina").id, "Cabina de nave");
+        igual("holo", Estilo.porId("holo").id, "Holograma 3D");
+        igual("vidrio", Estilo.porId("vidrio").id, "el vidrio de antes sigue");
+        igual(4, Estilo.TODOS.length, "cuatro estilos para escoger");
+        java.util.Set<String> eids = new java.util.HashSet<>();
+        for (Estilo e : Estilo.TODOS) eids.add(e.id);
+        igual(Estilo.TODOS.length, eids.size(), "cada estilo tiene su propio nombre");
+        igual(true, Estilo.porId("holo").inclina && !Estilo.porId("hud").inclina && !Estilo.porId("cabina").inclina, "solo el holograma se inclina");
+        igual(true, Estilo.porId("hud").arranque && Estilo.porId("holo").arranque && !Estilo.porId("cabina").arranque && !Estilo.porId("vidrio").arranque, "el arranque «INICIANDO ZEUS» es del HUD y el holograma");
+
         System.out.println("✓ " + pasan + " pruebas pasaron");
     }
 }

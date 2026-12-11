@@ -21,7 +21,7 @@ jobs:
       - name: Pruebas de la lógica
         run: |
           d=$(mktemp -d)
-          javac -encoding UTF-8 -d "$d" mateo/app/src/main/java/com/josemontes/mateo/Logica.java mateo/app/src/main/java/com/josemontes/mateo/Paleta.java mateo/pruebas/LogicaPrueba.java
+          javac -encoding UTF-8 -d "$d" mateo/app/src/main/java/com/josemontes/mateo/Logica.java mateo/app/src/main/java/com/josemontes/mateo/Paleta.java mateo/app/src/main/java/com/josemontes/mateo/Estilo.java mateo/pruebas/LogicaPrueba.java
           java -cp "$d" com.josemontes.mateo.LogicaPrueba
       - name: Compilar APK
         env:
