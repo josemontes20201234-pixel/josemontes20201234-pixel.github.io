@@ -1,0 +1,33 @@
+name: tmp capturas zeus
+on:
+  push:
+    branches: [tmp-zeus-bento]
+permissions:
+  contents: read
+jobs:
+  capturas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Pruebas de la lógica
+        run: |
+          d=$(mktemp -d)
+          javac -encoding UTF-8 -d "$d" mateo/app/src/main/java/com/josemontes/mateo/Logica.java mateo/app/src/main/java/com/josemontes/mateo/Paleta.java mateo/app/src/main/java/com/josemontes/mateo/Estilo.java mateo/pruebas/LogicaPrueba.java
+          java -cp "$d" com.josemontes.mateo.LogicaPrueba | tail -3
+      - name: Pruebas con Robolectric (capturas)
+        env:
+          ENFOQUE_KEY_PASSWORD: ${{ secrets.ENFOQUE_KEY_PASSWORD }}
+        run: gradle -p mateo testDebugUnitTest --no-daemon > /dev/null 2>&1 || (echo "FALLÓ"; exit 1)
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados
+          path: mateo/app/build/test-results/testDebugUnitTest/*.xml
