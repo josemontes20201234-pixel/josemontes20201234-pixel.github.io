@@ -107,15 +107,16 @@ bloque = "\n" + json.dumps(datos, ensure_ascii=False, indent=2) + "\n"
 html = html[:m.start(2)] + bloque + html[m.end(2):]
 
 # ---------- lista de servicios en el HTML ----------
-items = "".join(
-    '\n          <li class="servicio"><div class="servicio__fila"><h3 class="servicio__nombre">' + s[0]
-    + '</h3><span class="servicio__puntos" aria-hidden="true"></span><span class="servicio__precio">' + precio(s[1])
-    + '</span></div><p class="servicio__desc">' + s[2] + '</p></li>'
-    for s in vigentes)
-html, n = re.subn(r'(<ul class="servicios" id="servicios-lista">)(.*?)(\n\s*</ul>)',
-                  lambda x: x.group(1) + items + x.group(3), html, count=1, flags=re.S)
-if not n:
-    raise SystemExit("No encontré la lista de servicios en index.html")
+# Diseño nuevo (dic 2026): cada tarjeta es <li data-servicio="N"> con su <h3 data-nombre> y su <span data-precio>.
+# Solo se cambian el nombre y el precio de cada tarjeta; el resto del diseño queda igual.
+cambiadas = 0
+for i, s in enumerate(vigentes):
+    patron = r'(<li data-servicio="' + str(i) + r'"[^>]*>.*?<h3 data-nombre[^>]*>)(.*?)(</h3>.*?<span data-precio[^>]*>)(.*?)(</span>)'
+    html, k = re.subn(patron, lambda x: x.group(1) + s[0] + x.group(3) + precio(s[1]) + x.group(5),
+                      html, count=1, flags=re.S)
+    cambiadas += k
+if not cambiadas:
+    raise SystemExit("No encontré las tarjetas de servicios (data-servicio) en index.html")
 open(INDEX, "w", encoding="utf-8").write(html)
 
 # ---------- llms.txt ----------
