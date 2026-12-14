@@ -358,6 +358,26 @@ public class LogicaPrueba {
         igual("2 mensajes en 12 h", Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, true, true, 0, 0, true, 2)[7][2], "WhatsApp con mensajes");
         igual("Nadie te espera · 0 trabajando", Logica.resumenOficina(Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, false, false, 0, 0, false, 0)), "oficina tranquila");
 
+        // Los escritorios de la plata y de Zeus mismo
+        String[][] cj = Logica.escritoriosCaja(true, 12, 800, 300, 10, 18.5, 4, true, false, "5:00 p. m.", false, true);
+        igual("Te deben|espera|$12.00 por cobrar", String.join("|", cj[0]), "le deben: te espera");
+        igual("Meta del mes|trabaja|38 % · faltan $50.00/día", String.join("|", cj[1]), "meta en camino");
+        igual("Caja de hoy|trabaja|$18.50 en 4 cobros", String.join("|", cj[2]), "caja de hoy con cobros");
+        igual("Resumen y cierre|trabaja|Falta el cierre, 5:00 p. m.", String.join("|", cj[3]), "llegó el resumen, falta el cierre");
+        igual("Posts del día|espera|Tocá y te propone uno", String.join("|", cj[4]), "post del día sin pedir");
+        igual("La burbuja|trabaja|Mirando tu pantalla", String.join("|", cj[5]), "burbuja encendida");
+        String[][] cj2 = Logica.escritoriosCaja(true, 0, 800, 812.5, 0, 0, 0, true, true, "", true, false);
+        igual("listo|Nadie te debe", cj2[0][1] + "|" + cj2[0][2], "nadie debe");
+        igual("listo|¡Meta cumplida!", cj2[1][1] + "|" + cj2[1][2], "meta cumplida");
+        igual("libre|Sin cobros todavía", cj2[2][1] + "|" + cj2[2][2], "sin cobros");
+        igual("listo|Los dos llegaron", cj2[3][1] + "|" + cj2[3][2], "resumen y cierre listos");
+        igual("listo|Ya te propuso uno", cj2[4][1] + "|" + cj2[4][2], "post ya pedido hoy");
+        igual("libre|Apagada", cj2[5][1] + "|" + cj2[5][2], "burbuja apagada");
+        igual("libre|Sin datos todavía", Logica.escritoriosCaja(false, 5, 800, 0, 10, 0, 0, false, false, "", false, false)[0][1] + "|" + Logica.escritoriosCaja(false, 5, 800, 0, 10, 0, 0, false, false, "", false, false)[0][2], "sin agenda no se inventa nada");
+        igual("libre|Resumen pendiente", cj2.length == 6 ? Logica.escritoriosCaja(false, 0, 800, 0, 0, 0, 0, false, false, "", false, false)[3][1] + "|" + Logica.escritoriosCaja(false, 0, 800, 0, 0, 0, 0, false, false, "", false, false)[3][2] : "", "sin resumen");
+        igual(14, Logica.juntar(of, cj).length, "catorce escritorios en total");
+        igual("Te deben", Logica.juntar(of, cj)[8][0], "los de la plata van después");
+
         System.out.println("✓ " + pasan + " pruebas pasaron");
     }
 }

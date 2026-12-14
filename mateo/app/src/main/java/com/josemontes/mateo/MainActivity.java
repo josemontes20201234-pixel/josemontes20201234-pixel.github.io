@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
     // la oficina: cada ayudante de Zeus en su escritorio, visto desde arriba
     private Oficina oficina;
     private TextView oficinaTxt;
-    private View secHoyV, secSistemaV, subCorreos, subWhatsApp;
+    private View secHoyV, secSistemaV, subCorreos, subWhatsApp, filaCajaV, filaMetaV, filaDebenV, secBurbujaV;
     private Button llaveBoton, correoMerakiBoton, correoPersonalBoton, agenteMerakiBoton, agentePersonalBoton, waLeerBoton;
     private boolean enPantalla; // Zeus a la vista: solo así escucha manos libres
     private ManosLibres manos;
@@ -253,6 +253,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lpA = new LinearLayout.LayoutParams(-1, alto);
         lpA.topMargin = dp(14);
         col.addView(filaA, lpA);
+        filaCajaV = filaA;
 
         // ---------- la conversación con Zeus
         LinearLayout charla = new LinearLayout(this);
@@ -301,6 +302,7 @@ public class MainActivity extends Activity {
         cm.setContentDescription("Meta del mes. Dejá apretado para cambiarla.");
         cm.setOnLongClickListener(v -> { cambiarMeta(); return true; });
         LinearLayout filaM = filaDeCajitas();
+        filaMetaV = filaM;
         filaM.addView(cm, peso(1.6f, true));
         filaM.addView(accion("¿Cómo voy en el mes?", () -> oir("¿Cómo voy con mi meta del mes?")), peso(1f, false));
         col.addView(filaM, margen(10));
@@ -308,6 +310,7 @@ public class MainActivity extends Activity {
         // ---------- más cajitas: lo que te deben, el resumen, las acciones rápidas y el gasto de Zeus
         debenTxt = texto("—", 22, TEXTO); debenSub = texto("", 11, TENUE);
         LinearLayout filaC = filaDeCajitas();
+        filaDebenV = filaC;
         filaC.addView(dato("TE DEBEN", debenTxt, debenSub), peso(1f, true));
         filaC.addView(cajitaResumen(), peso(1.6f, false));
         col.addView(filaC, margen(10));
@@ -339,7 +342,7 @@ public class MainActivity extends Activity {
         oficina = new Oficina(this, P, animar, techoSemi);
         oficina.alTocar(this::tocarEscritorio);
         col.addView(oficina, margen(10));
-        col.addView(texto("Verde tecleando: trabajando. Naranja con «?»: te espera. Gris con ✓: listo. Silla vacía: no hay nada. Tocá un escritorio para ir a lo suyo.", 12, TENUE), margen(8));
+        col.addView(texto("Verde tecleando: trabajando. Naranja con «?»: te espera. Gris con ✓: listo. Silla vacía: no hay nada. Tocá un escritorio para ir a lo suyo; el de Posts del día le pide a Zeus que te proponga uno.", 12, TENUE), margen(8));
 
         // ---------- lo de hoy, con mensajes listos
         View secHoy = seccion("HOY");
@@ -492,6 +495,7 @@ public class MainActivity extends Activity {
 
         // ---------- la burbuja
         View secBurbuja = seccion("LA BURBUJA");
+        secBurbujaV = secBurbuja;
         col.addView(secBurbuja);
         col.addView(texto("Tocá la burbuja en cualquier app y Zeus te dice lo que ve en tu pantalla. Dejala apretada para preguntarle con tu voz.", 15, SUAVE));
         encender = boton("Encender la burbuja", true);
@@ -1630,6 +1634,14 @@ public class MainActivity extends Activity {
                 largo(a, "toca"), largo(a, "cumple"), largo(a, "bajo"), largo(a, "premios"),
                 agente, sabido, pr.getInt("oficina_respondidos", 0), pr.getInt("oficina_dejados", 0),
                 WhatsApp.tieneAcceso(this), WhatsApp.recientes(this, ahora).length());
+        JSONObject mes = a.optJSONObject("mes"), h = a.optJSONObject("hoy");
+        double llevado = mes == null ? 0 : mes.optDouble("vendido", 0) - mes.optDouble("gastado", 0);
+        String hoySV = Zeus.diaSV();
+        e = Logica.juntar(e, Logica.escritoriosCaja(hayAgenda, a.optDouble("fiados", 0), meta(), llevado,
+                Logica.diasDeTrabajoQuedan(ahora, Alarmas.horaCierre(this) * 60 + Alarmas.minCierre(this)),
+                h == null ? 0 : h.optDouble("vendido", 0), h == null ? 0 : h.optInt("cobros", 0),
+                Zeus.resumenDeHoy(this) != null, hoySV.equals(pr.getString("cierre_dia", "")),
+                Logica.horaTxt(Alarmas.horaCierre(this), Alarmas.minCierre(this)), hoySV.equals(pr.getString("post_dia", "")), Ojo.encendido));
         oficina.poner(e, gastado < 0 ? "Gasto del mes: —" : Red.dinero(gastado) + " de " + Red.dinero(limite) + " este mes");
         long cuando = pr.getLong("agenda_hora", 0);
         oficinaTxt.setText(Logica.resumenOficina(e) + (hayAgenda && cuando > 0 ? " · datos de la Caja de las " + Logica.horaSV(cuando) : " · todavía no traje la agenda de la Caja"));
@@ -1639,7 +1651,15 @@ public class MainActivity extends Activity {
 
     /** Tocar un escritorio lleva a su sección: lo de hoy, los correos, WhatsApp o (el de Zeus) el sistema. */
     private void tocarEscritorio(int i) {
-        View destino = i < 0 ? secSistemaV : i == 6 ? subCorreos : i == 7 ? subWhatsApp : secHoyV;
+        if (i == 12) { // Posts del día: Zeus propone uno (usa un poquito del tope del mes, como cualquier pregunta)
+            Red.prefs(this).edit().putString("post_dia", Zeus.diaSV()).apply();
+            scroll.smoothScrollTo(0, 0);
+            oir("Proponeme el post de hoy para las redes de Meraki Barbershop: corto, con su texto listo para copiar.");
+            pintarOficina();
+            return;
+        }
+        View destino = i < 0 ? secSistemaV : i == 6 ? subCorreos : i == 7 ? subWhatsApp : i == 8 || i == 11 ? filaDebenV : i == 9 ? filaMetaV
+                : i == 10 ? filaCajaV : i == 13 ? secBurbujaV : secHoyV;
         if (destino == null) return;
         int y = 0;
         for (View v = destino; v != null && v != scroll; v = v.getParent() instanceof View ? (View) v.getParent() : null) y += v.getTop();
@@ -1755,6 +1775,7 @@ public class MainActivity extends Activity {
         encender.setEnabled(ok && !Ojo.encendido);
         encender.setAlpha(encender.isEnabled() ? 1f : 0.5f);
         pintarSistema();
+        pintarOficina();
     }
 
     private void vincular() {

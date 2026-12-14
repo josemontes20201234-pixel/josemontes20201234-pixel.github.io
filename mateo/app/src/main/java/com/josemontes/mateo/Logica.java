@@ -579,7 +579,8 @@ final class Logica {
 
     static final String TRABAJA = "trabaja", ESPERA = "espera", LISTO = "listo", LIBRE = "libre";
     /** Los escritorios, en orden: {nombre, estado, detalle}. Solo usa lo que Zeus ya tiene guardado; nada inventado. */
-    static final String[] NOMBRES_OFICINA = {"Citas", "Recordatorios", "Por volver", "Cumpleaños", "Inventario", "Tarjeta Meraki", "Correos", "WhatsApp"};
+    static final String[] NOMBRES_OFICINA = {"Citas", "Recordatorios", "Por volver", "Cumpleaños", "Inventario", "Tarjeta Meraki", "Correos", "WhatsApp",
+            "Te deben", "Meta del mes", "Caja de hoy", "Resumen y cierre", "Posts del día", "La burbuja"};
 
     /**
      * citasHoy y proxima: las de hoy y la hora de la siguiente («» si ya pasaron). recordatorios y proximoRec: los que faltan y cuándo suena el primero.
@@ -611,6 +612,39 @@ final class Logica {
                 : waMensajes > 0 ? fila(7, TRABAJA, cuantas(waMensajes, "1 mensaje en 12 h", waMensajes + " mensajes en 12 h"))
                 : fila(7, TRABAJA, "Escuchando");
         return e;
+    }
+
+    /**
+     * Los escritorios de la plata y de Zeus mismo (van después de los de escritorios()).
+     * hayAgenda: si ya se trajo la agenda de la Caja. llevadoMes: ventas − gastos del mes. diasQuedan: días de trabajo que faltan.
+     * resumenHoy / cierreHoy: si ya llegaron hoy; horaCierre: «5:00 p. m.». postHoy: si hoy ya le pidió el post. burbuja: si está encendida.
+     */
+    static String[][] escritoriosCaja(boolean hayAgenda, double fiados, double meta, double llevadoMes, int diasQuedan, double vendidoHoy, int cobrosHoy,
+                                      boolean resumenHoy, boolean cierreHoy, String horaCierre, boolean postHoy, boolean burbuja) {
+        String[][] e = new String[6][];
+        e[0] = !hayAgenda ? fila(8, LIBRE, "Sin datos todavía")
+                : fiados > 0.004 ? fila(8, ESPERA, plata(fiados) + " por cobrar")
+                : fila(8, LISTO, "Nadie te debe");
+        e[1] = !hayAgenda ? fila(9, LIBRE, "Sin datos todavía")
+                : llevadoMes >= meta - 1e-9 ? fila(9, LISTO, "¡Meta cumplida!")
+                : fila(9, TRABAJA, porcentaje(Math.max(0, llevadoMes), meta) + " % · faltan " + plata(faltaPorDia(meta, llevadoMes, diasQuedan)) + (diasQuedan > 0 ? "/día" : ""));
+        e[2] = !hayAgenda ? fila(10, LIBRE, "Sin datos todavía")
+                : cobrosHoy <= 0 ? fila(10, LIBRE, "Sin cobros todavía")
+                : fila(10, TRABAJA, plata(vendidoHoy) + cuantas(cobrosHoy, " en 1 cobro", " en " + cobrosHoy + " cobros"));
+        e[3] = cierreHoy ? fila(11, LISTO, resumenHoy ? "Los dos llegaron" : "Cierre listo")
+                : resumenHoy ? fila(11, TRABAJA, "Falta el cierre" + (horaCierre == null || horaCierre.isEmpty() ? "" : ", " + horaCierre))
+                : fila(11, LIBRE, "Resumen pendiente");
+        e[4] = postHoy ? fila(12, LISTO, "Ya te propuso uno") : fila(12, ESPERA, "Tocá y te propone uno");
+        e[5] = burbuja ? fila(13, TRABAJA, "Mirando tu pantalla") : fila(13, LIBRE, "Apagada");
+        return e;
+    }
+
+    /** Une dos listas de escritorios, en orden. */
+    static String[][] juntar(String[][] a, String[][] b) {
+        String[][] r = new String[a.length + b.length][];
+        System.arraycopy(a, 0, r, 0, a.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
     }
 
     private static String[] fila(int i, String estado, String detalle) { return new String[]{NOMBRES_OFICINA[i], estado, detalle}; }
