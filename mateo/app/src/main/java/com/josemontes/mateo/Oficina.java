@@ -16,12 +16,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * La oficina de Zeus vista desde arriba: cada ayudante en su escritorio (Citas, Correos, WhatsApp…) y Zeus caminando
- * entre ellos. Verde y tecleando = trabajando; naranja con «?» = te espera; gris con ✓ = listo; silla vacía = no hay nada.
- * Los estados salen de Logica.escritorios (lo que Zeus ya tiene guardado); aquí solo se dibujan.
+ * La oficina de Zeus vista desde arriba, por departamentos (salas): cada ayudante en su escritorio y Zeus caminando
+ * entre los que te esperan. Verde y tecleando = trabajando; naranja con «?» = te espera; gris con ✓ = listo;
+ * silla vacía = no hay nada. Los estados salen de Logica (lo que Zeus ya tiene guardado); aquí solo se dibujan.
  */
 final class Oficina extends View {
-    interface AlTocar { void escritorio(int i); }
+    interface AlTocar { void escritorio(String nombre); } // null = el escritorio de Zeus
+
+    /** Un departamento: su nombre y sus escritorios {nombre, estado, detalle}. */
+    static final class Sala {
+        final String nombre;
+        final String[][] escritorios;
+        Sala(String nombre, String[][] escritorios) { this.nombre = nombre; this.escritorios = escritorios; }
+    }
 
     private static final int MADERA = 0xFFB98E62, MADERA_CLARA = 0xFFCBA57C, PELO = 0xFF3A2A1E, PIEL = 0xFFE8B48A, SILLA = 0xFF4A4A55,
             AMBAR = 0xFFFFB020, GRIS = 0xFF8C8C8C, PANTALLA = 0xFF26262B,
@@ -34,12 +41,14 @@ final class Oficina extends View {
     private final RectF r = new RectF();
     private final Rect visible = new Rect();
     private final Path camino = new Path();
-    private String[][] escritorios = new String[0][];
+    private List<Sala> salas = new ArrayList<>();
     private String zeusDetalle = "";
     private final List<RectF> zonas = new ArrayList<>();
+    private final List<String> zonaNombre = new ArrayList<>();
     private AlTocar alTocar;
     private boolean corriendo = true;
     private final long inicio = System.currentTimeMillis();
+    private float fijo = -1;
     private final Typeface negrita, normal;
 
     Oficina(Context c, Paleta p, boolean animar, Typeface negrita) {
@@ -57,39 +66,46 @@ final class Oficina extends View {
 
     void alTocar(AlTocar a) { alTocar = a; }
 
-    /** Los escritorios de Logica.escritorios y la línea de Zeus (lo que lleva gastado). */
-    void poner(String[][] e, String zeus) {
-        escritorios = e == null ? new String[0][] : e;
+    /** Los departamentos y la línea de Zeus (lo que lleva gastado). */
+    void poner(List<Sala> s, String zeus) {
+        List<Sala> nuevas = s == null ? new ArrayList<>() : s;
+        boolean cambia = salas.size() != nuevas.size() || filas(nuevas) != filas(salas);
+        salas = nuevas;
         zeusDetalle = zeus == null ? "" : zeus;
         StringBuilder sb = new StringBuilder("Oficina de Zeus. ");
-        for (String[] x : escritorios) sb.append(x[0]).append(": ").append(x[2]).append(". ");
+        for (Sala x : salas) {
+            sb.append("Departamento de ").append(x.nombre).append(". ");
+            for (String[] e : x.escritorios) sb.append(e[0]).append(": ").append(e[2]).append(". ");
+        }
         setContentDescription(sb.toString());
+        if (cambia) requestLayout();
         invalidate();
     }
 
     /** Para las fotos de prueba: dibuja siempre el mismo instante (segundos desde que abrió). */
     void fijarTiempo(float segundos) { fijo = segundos; invalidate(); }
-    private float fijo = -1;
 
     void pausar() { corriendo = false; }
 
     void seguir() { corriendo = true; invalidate(); }
 
-    // ---------- medidas: arriba el escritorio de Zeus, abajo dos columnas
-    private static final float FILA_ZEUS = 124, FILA = 112, BORDE = 10;
+    // ---------- medidas: arriba el escritorio de Zeus; abajo cada sala con su letrero y sus escritorios en dos columnas
+    private static final float FILA_ZEUS = 124, FILA = 112, CABEZA = 40, BORDE = 10;
 
-    private int filas() { return (escritorios.length + 1) / 2; }
+    private static int filas(List<Sala> s) {
+        int n = 0;
+        for (Sala x : s) n += (x.escritorios.length + 1) / 2;
+        return n;
+    }
 
     @Override
     protected void onMeasure(int w, int h) {
         int ancho = MeasureSpec.getSize(w);
-        int alto = (int) ((BORDE * 2 + FILA_ZEUS + filas() * FILA + 6) * d);
+        int alto = (int) ((BORDE * 2 + FILA_ZEUS + salas.size() * CABEZA + filas(salas) * FILA + 6) * d);
         setMeasuredDimension(ancho, alto);
     }
 
     private float colX(int col) { float a = getWidth() - 2 * BORDE * d; return BORDE * d + a * (col == 0 ? 0.25f : 0.75f); }
-
-    private float filaY(int fila) { return (BORDE + FILA_ZEUS + fila * FILA) * d; }
 
     @Override
     protected void onDraw(Canvas c) {
@@ -108,30 +124,83 @@ final class Oficina extends View {
         for (float y = baldosa; y < h; y += baldosa) c.drawLine(4 * d, y, w - 4 * d, y, pincel);
         // el pasillo del centro, por donde camina Zeus
         pincel.setColor(Paleta.conAlfa(p.medio, 0x33));
-        r.set(w / 2f - 14 * d, filaY(0) - 14 * d, w / 2f + 14 * d, h - 8 * d);
+        r.set(w / 2f - 14 * d, (BORDE + FILA_ZEUS - 14) * d, w / 2f + 14 * d, h - 8 * d);
         c.drawRoundRect(r, 10 * d, 10 * d, pincel);
-        // plantitas en las esquinas
         planta(c, 24 * d, 24 * d);
         planta(c, w - 24 * d, 24 * d);
 
         zonas.clear();
+        zonaNombre.clear();
         // el escritorio de Zeus, arriba al centro (vacío: Zeus anda caminando)
         float zx = w / 2f, zy = (BORDE + 30) * d;
         escritorio(c, zx, zy, 1.15f, Logica.LIBRE, t, true);
         etiqueta(c, zx, zy + 58 * d, "Zeus", zeusDetalle, p.brillo);
-        zonas.add(new RectF(zx - 70 * d, zy - 22 * d, zx + 70 * d, zy + 92 * d));
+        zona(new RectF(zx - 70 * d, zy - 22 * d, zx + 70 * d, zy + 92 * d), null);
 
-        for (int i = 0; i < escritorios.length; i++) {
-            String[] e = escritorios[i];
-            float x = colX(i % 2), y = filaY(i / 2) + 24 * d;
-            escritorio(c, x, y, 1f, e[1], t + i * 0.37f, false);
-            etiqueta(c, x, y + 46 * d, e[0], e[2], color(e[1]));
-            float mitad = (getWidth() - 2 * BORDE * d) / 4f;
-            zonas.add(new RectF(x - mitad, y - 22 * d, x + mitad, y + 82 * d));
+        List<float[]> esperan = new ArrayList<>(), trabajan = new ArrayList<>();
+        float y0 = (BORDE + FILA_ZEUS) * d;
+        float mitad = (getWidth() - 2 * BORDE * d) / 4f;
+        for (Sala s : salas) {
+            letrero(c, y0, s);
+            y0 += CABEZA * d;
+            for (int i = 0; i < s.escritorios.length; i++) {
+                String[] e = s.escritorios[i];
+                float x = colX(i % 2), y = y0 + (i / 2) * FILA * d + 24 * d;
+                escritorio(c, x, y, 1f, e[1], t + (x + y) * 0.003f, false);
+                etiqueta(c, x, y + 46 * d, e[0], e[2], color(e[1]));
+                zona(new RectF(x - mitad, y - 22 * d, x + mitad, y + 82 * d), e[0]);
+                float[] lugar = {i % 2 == 0 ? x + 48 * d : x - 48 * d, y + 36 * d};
+                if (Logica.ESPERA.equals(e[1])) esperan.add(lugar);
+                else if (Logica.TRABAJA.equals(e[1])) trabajan.add(lugar);
+            }
+            y0 += ((s.escritorios.length + 1) / 2) * FILA * d;
         }
-        zeusCaminando(c, t, zx, zy + 30 * d);
+        zeusCaminando(c, t, zx, zy + 30 * d, esperan.isEmpty() ? trabajan : esperan, h);
 
         if (animar && corriendo && isShown()) postInvalidateDelayed(getGlobalVisibleRect(visible) ? 40 : 500);
+    }
+
+    private void zona(RectF z, String nombre) { zonas.add(z); zonaNombre.add(nombre); }
+
+    /** El letrero de cada departamento: una pared con su puerta en el pasillo, el nombre y cuántos te esperan. */
+    private void letrero(Canvas c, float y, Sala s) {
+        int w = getWidth();
+        float medio = y + CABEZA * d / 2;
+        pincel.setStyle(Paint.Style.FILL);
+        pincel.setColor(Paleta.conAlfa(p.medio, 0x99));
+        float puerta = 20 * d, grosor = 3 * d;
+        r.set(6 * d, medio - grosor / 2, w / 2f - puerta, medio + grosor / 2);
+        c.drawRoundRect(r, grosor, grosor, pincel);
+        r.set(w / 2f + puerta, medio - grosor / 2, w - 6 * d, medio + grosor / 2);
+        c.drawRoundRect(r, grosor, grosor, pincel);
+        int espera = 0;
+        for (String[] e : s.escritorios) if (Logica.ESPERA.equals(e[1])) espera++;
+        letra.setTypeface(negrita);
+        letra.setTextSize(11 * sp);
+        String nombre = s.nombre.toUpperCase(java.util.Locale.ROOT);
+        float an = letra.measureText(nombre) + 20 * d;
+        float x = 16 * d + an / 2;
+        pincel.setColor(p.fondo2);
+        r.set(x - an / 2, medio - 11 * d, x + an / 2, medio + 11 * d);
+        c.drawRoundRect(r, 11 * d, 11 * d, pincel);
+        pincel.setStyle(Paint.Style.STROKE);
+        pincel.setStrokeWidth(Math.max(1, d));
+        pincel.setColor(p.acento);
+        c.drawRoundRect(r, 11 * d, 11 * d, pincel);
+        pincel.setStyle(Paint.Style.FILL);
+        letra.setColor(p.brillo);
+        c.drawText(nombre, x, medio + 4 * d, letra);
+        if (espera > 0) {
+            letra.setTypeface(normal);
+            letra.setTextSize(10 * sp);
+            String txt = espera == 1 ? "1 te espera" : espera + " te esperan";
+            float an2 = letra.measureText(txt) + 16 * d, x2 = w - 16 * d - an2 / 2;
+            pincel.setColor(p.fondo2);
+            r.set(x2 - an2 / 2, medio - 10 * d, x2 + an2 / 2, medio + 10 * d);
+            c.drawRoundRect(r, 10 * d, 10 * d, pincel);
+            letra.setColor(AMBAR);
+            c.drawText(txt, x2, medio + 3.5f * d, letra);
+        }
     }
 
     private int color(String estado) {
@@ -150,7 +219,6 @@ final class Oficina extends View {
     private void escritorio(Canvas c, float x, float y, float tam, String estado, float t, boolean deZeus) {
         float mw = 50 * d * tam, mh = 17 * d;
         pincel.setStyle(Paint.Style.FILL);
-        // sombra y mesa de madera
         pincel.setColor(0x40000000);
         r.set(x - mw + 3 * d, y - mh + 4 * d, x + mw + 3 * d, y + mh + 4 * d);
         c.drawRoundRect(r, 5 * d, 5 * d, pincel);
@@ -160,13 +228,12 @@ final class Oficina extends View {
         pincel.setColor(MADERA_CLARA);
         r.set(x - mw, y - mh, x + mw, y - mh + 4 * d);
         c.drawRoundRect(r, 3 * d, 3 * d, pincel);
-        // la pantalla (vista desde arriba: una franja) y el teclado
         boolean trabaja = Logica.TRABAJA.equals(estado);
         float brillo = trabaja ? 0.5f + 0.5f * (float) Math.sin(t * 3.9f) : 0f;
         pincel.setColor(trabaja ? mezclar(VERDE, VERDE_BRILLO, brillo) : PANTALLA);
         r.set(x - 21 * d * tam, y - mh + 3 * d, x + 21 * d * tam, y - mh + 9 * d);
         c.drawRoundRect(r, 2 * d, 2 * d, pincel);
-        if (trabaja) { // el brillo de la pantalla sobre la mesa
+        if (trabaja) {
             pincel.setColor(Paleta.conAlfa(VERDE, (int) (0x30 + 0x30 * brillo)));
             r.set(x - 26 * d, y - mh + 8 * d, x + 26 * d, y + 3 * d);
             c.drawRoundRect(r, 6 * d, 6 * d, pincel);
@@ -175,9 +242,8 @@ final class Oficina extends View {
         r.set(x - 14 * d, y + 2 * d, x + 14 * d, y + 8 * d);
         c.drawRoundRect(r, 2 * d, 2 * d, pincel);
 
-        float py = y + mh + 13 * d; // donde se sienta
-        boolean libre = Logica.LIBRE.equals(estado);
-        if (libre || deZeus) { // silla vacía
+        float py = y + mh + 13 * d;
+        if (Logica.LIBRE.equals(estado) || deZeus) { // silla vacía
             pincel.setColor(SILLA);
             r.set(x - 14 * d, py - 9 * d, x + 14 * d, py + 11 * d);
             c.drawRoundRect(r, 7 * d, 7 * d, pincel);
@@ -186,7 +252,6 @@ final class Oficina extends View {
             c.drawRoundRect(r, 3 * d, 3 * d, pincel);
             return;
         }
-        // los brazos: tecleando si trabaja; quietos si no
         float tecleo = trabaja ? (float) Math.abs(Math.sin(t * 9f)) * 3 * d : 0;
         float tecleo2 = trabaja ? (float) Math.abs(Math.cos(t * 9f)) * 3 * d : 0;
         pincel.setColor(PIEL);
@@ -194,13 +259,11 @@ final class Oficina extends View {
         c.drawRoundRect(r, 4 * d, 4 * d, pincel);
         r.set(x + 9 * d, py - 15 * d - tecleo2, x + 17 * d, py - 2 * d);
         c.drawRoundRect(r, 4 * d, 4 * d, pincel);
-        // hombros (la camisa del color del estado) y la cabeza
         pincel.setColor(color(estado));
         r.set(x - 20 * d, py - 9 * d, x + 20 * d, py + 11 * d);
         c.drawOval(r, pincel);
         pincel.setColor(PELO);
         c.drawCircle(x, py - 1 * d, 9 * d, pincel);
-        // la burbujita: «?» si te espera, ✓ si ya terminó
         if (Logica.ESPERA.equals(estado) || Logica.LISTO.equals(estado)) {
             boolean espera = Logica.ESPERA.equals(estado);
             float bx = x + 26 * d, by = py - 18 * d + (espera ? (float) Math.sin(t * 3.1f) * 3 * d : 0);
@@ -255,25 +318,20 @@ final class Oficina extends View {
         c.drawText(TextUtils.ellipsize(detalle, letra, util, TextUtils.TruncateAt.END).toString(), x, y + 28 * d, letra);
     }
 
-    /** Zeus visita primero los escritorios que te esperan (si no hay, los que trabajan) y vuelve a su silla. */
-    private void zeusCaminando(Canvas c, float t, float casaX, float casaY) {
+    /** Zeus visita los escritorios que te esperan (si no hay, los que trabajan; hasta 8 por vuelta) y vuelve a su silla. */
+    private void zeusCaminando(Canvas c, float t, float casaX, float casaY, List<float[]> visitar, int alto) {
         List<float[]> puntos = new ArrayList<>();
         float pasillo = getWidth() / 2f;
         puntos.add(new float[]{casaX, casaY, 1.2f});
-        List<Integer> visitar = new ArrayList<>();
-        for (int i = 0; i < escritorios.length; i++) if (Logica.ESPERA.equals(escritorios[i][1])) visitar.add(i);
-        if (visitar.isEmpty()) for (int i = 0; i < escritorios.length; i++) if (Logica.TRABAJA.equals(escritorios[i][1])) visitar.add(i);
-        for (int i : visitar) {
-            float x = colX(i % 2), y = filaY(i / 2) + 24 * d + 36 * d; // a la par de la persona
-            float lado = i % 2 == 0 ? x + 48 * d : x - 48 * d;
-            puntos.add(new float[]{pasillo, y, 0});
-            puntos.add(new float[]{lado, y, 1.4f}); // se queda un rato con cada uno
-            puntos.add(new float[]{pasillo, y, 0});
+        for (int i = 0; i < Math.min(8, visitar.size()); i++) {
+            float[] v = visitar.get(i);
+            puntos.add(new float[]{pasillo, v[1], 0});
+            puntos.add(new float[]{v[0], v[1], 1.4f}); // se queda un rato con cada uno
+            puntos.add(new float[]{pasillo, v[1], 0});
         }
-        if (visitar.isEmpty()) puntos.add(new float[]{pasillo, filaY(filas()) - 30 * d, 0.8f});
+        if (visitar.isEmpty()) puntos.add(new float[]{pasillo, alto - 40 * d, 0.8f});
         puntos.add(new float[]{pasillo, casaY, 0});
-        // largo total del recorrido (a 70 dp por segundo) más las pausas
-        float vel = 70 * d, total = 0;
+        float vel = 90 * d, total = 0;
         float[] tramos = new float[puntos.size()];
         for (int i = 0; i < puntos.size(); i++) {
             float[] a = puntos.get(i), b = puntos.get((i + 1) % puntos.size());
@@ -296,14 +354,13 @@ final class Oficina extends View {
         }
         float paso = camina ? (float) Math.sin(t * 10f) * 1.5f * d : 0;
         pincel.setStyle(Paint.Style.FILL);
-        pincel.setColor(Paleta.conAlfa(p.brillo, 0x40)); // su brillo
+        pincel.setColor(Paleta.conAlfa(p.brillo, 0x40));
         c.drawCircle(x, y, 22 * d, pincel);
         pincel.setColor(p.brillo);
         r.set(x - 18 * d, y - 9 * d + paso, x + 18 * d, y + 9 * d - paso);
         c.drawOval(r, pincel);
         pincel.setColor(0xFF1E1E24);
         c.drawCircle(x, y - 1 * d, 8 * d, pincel);
-        // el rayito de Zeus en la cabeza
         pincel.setColor(p.acento);
         camino.reset();
         camino.moveTo(x + 1.5f * d, y - 7 * d);
@@ -326,7 +383,7 @@ final class Oficina extends View {
         if (e.getAction() == MotionEvent.ACTION_UP) {
             for (int i = 0; i < zonas.size(); i++) {
                 if (zonas.get(i).contains(e.getX(), e.getY())) {
-                    if (alTocar != null) alTocar.escritorio(i - 1); // -1 = el escritorio de Zeus
+                    if (alTocar != null) alTocar.escritorio(zonaNombre.get(i));
                     performClick();
                     return true;
                 }

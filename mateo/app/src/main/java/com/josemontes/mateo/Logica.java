@@ -639,6 +639,65 @@ final class Logica {
         return e;
     }
 
+    // ---------- los departamentos: Marketing, Legal y Programadores (solo escritorios con algo real detrás)
+
+    /** Lo que se compila o publica solo en GitHub: {archivo del workflow, nombre del escritorio}. */
+    static final String[][] PROGRAMADORES = {{"mateo.yml", "App Zeus"}, {"crm.yml", "Meraki CRM"}, {"enfoque.yml", "Meraki Enfoque"},
+            {"fabula.yml", "Fábula"}, {"launcher.yml", "Meraki Launcher"}, {"panel.yml", "Meraki Panel"}, {"piloto.yml", "Meraki Piloto"},
+            {"juego.yml", "Operación Lobo"}, {"leo.yml", "Servidor de Leo"}, {"conector.yml", "Conector de Claude"}};
+    static final String[][] MARKETING_WEB = {{"web.yml", "Página web"}, {"meraki-instagram.yml", "Fotos de Instagram"}, {"meraki-datos.yml", "Datos para IA"}};
+
+    /** «hace 5 min», «hace 3 h», «hace 2 d» (o «recién»). */
+    static String haceTxt(long t, long ahora) {
+        long m = Math.max(0, ahora - t) / MIN;
+        if (m < 2) return "recién";
+        if (m < 60) return "hace " + m + " min";
+        if (m < 48 * 60) return "hace " + (m / 60) + " h";
+        return "hace " + (m / (24 * 60)) + " d";
+    }
+
+    /**
+     * Un escritorio de GitHub. hay: si salió en las últimas corridas; status y conclusion como los da GitHub
+     * (queued / in_progress / completed y success / failure / cancelled…); t: cuándo cambió por última vez.
+     */
+    static String[] escritorioGitHub(String nombre, boolean hay, String status, String conclusion, int numero, long t, long ahora) {
+        if (!hay) return new String[]{nombre, LIBRE, "Sin movimiento reciente"};
+        if (!"completed".equals(status)) return new String[]{nombre, TRABAJA, "Trabajando #" + numero};
+        if ("success".equals(conclusion)) return new String[]{nombre, LISTO, "#" + numero + " lista · " + haceTxt(t, ahora)};
+        if ("failure".equals(conclusion) || "timed_out".equals(conclusion)) return new String[]{nombre, ESPERA, "Falló #" + numero + " · " + haceTxt(t, ahora)};
+        return new String[]{nombre, LIBRE, "Cancelada · " + haceTxt(t, ahora)};
+    }
+
+    /** ¿De qué trámite es un correo? «hacienda», «cnr», «bancos» o null (por quién lo manda y el asunto). */
+    static String tramite(String de, String asunto) {
+        String x = (" " + (de == null ? "" : de) + " " + (asunto == null ? "" : asunto) + " ").toLowerCase(java.util.Locale.ROOT);
+        if (x.contains("hacienda") || x.contains("mh.gob.sv") || x.contains("dgii") || x.contains("impuesto")) return "hacienda";
+        if (x.contains("cnr") || x.contains("registro de comercio")) return "cnr";
+        for (String b : new String[]{"banco", "cuscatl", "agricola", "agrícola", "davivienda", "promerica", "credomatic", " bac ", "hipotecario", "atlántida", "atlantida"})
+            if (x.contains(b)) return "bancos";
+        return null;
+    }
+
+    /** Legal: los correos de Hacienda, CNR y bancos que el agente le dejó a Jose en los últimos 7 días. */
+    static String[][] escritoriosLegal(boolean agente, boolean sabido, int hacienda, int cnr, int bancos) {
+        String[] nombres = {"Hacienda", "CNR", "Bancos"};
+        int[] n = {hacienda, cnr, bancos};
+        String[][] e = new String[3][];
+        for (int i = 0; i < 3; i++) {
+            e[i] = !agente ? new String[]{nombres[i], LIBRE, "Agente de correos apagado"}
+                    : !sabido ? new String[]{nombres[i], TRABAJA, "Revisando tus correos"}
+                    : n[i] > 0 ? new String[]{nombres[i], ESPERA, cuantas(n[i], "1 correo esta semana", n[i] + " correos esta semana")}
+                    : new String[]{nombres[i], LIBRE, "Nada esta semana"};
+        }
+        return e;
+    }
+
+    /** Busca un escritorio por su nombre (null si no está). */
+    static String[] porNombre(String[][] e, String nombre) {
+        for (String[] x : e) if (x[0].equals(nombre)) return x;
+        return null;
+    }
+
     /** Une dos listas de escritorios, en orden. */
     static String[][] juntar(String[][] a, String[][] b) {
         String[][] r = new String[a.length + b.length][];

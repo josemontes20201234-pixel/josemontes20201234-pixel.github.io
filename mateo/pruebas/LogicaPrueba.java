@@ -378,6 +378,29 @@ public class LogicaPrueba {
         igual(14, Logica.juntar(of, cj).length, "catorce escritorios en total");
         igual("Te deben", Logica.juntar(of, cj)[8][0], "los de la plata van después");
 
+        // Departamentos: Programadores y Marketing web (GitHub) y Legal (correos de trámites)
+        long t0 = sv("2026-12-14T10:00:00");
+        igual("App Zeus|listo|#12 lista · hace 3 d", String.join("|", Logica.escritorioGitHub("App Zeus", true, "completed", "success", 12, t0 - 3 * Logica.DIA, t0)), "compilación lista");
+        igual("Meraki CRM|trabaja|Trabajando #40", String.join("|", Logica.escritorioGitHub("Meraki CRM", true, "in_progress", "", 40, t0, t0)), "compilando");
+        igual("Fábula|espera|Falló #7 · hace 2 h", String.join("|", Logica.escritorioGitHub("Fábula", true, "completed", "failure", 7, t0 - 2 * Logica.HORA, t0)), "falló: te espera");
+        igual("Panel|libre|Sin movimiento reciente", String.join("|", Logica.escritorioGitHub("Panel", false, "", "", 0, 0, t0)), "sin corridas recientes");
+        igual("libre", Logica.escritorioGitHub("X", true, "completed", "cancelled", 3, t0, t0)[1], "cancelada");
+        igual("recién", Logica.haceTxt(t0, t0), "recién");
+        igual("hace 45 min", Logica.haceTxt(t0 - 45 * Logica.MIN, t0), "minutos");
+        igual(10, Logica.PROGRAMADORES.length, "diez programadores");
+        igual(3, Logica.MARKETING_WEB.length, "tres de marketing en la web");
+        igual("hacienda", Logica.tramite("notificaciones@mh.gob.sv", "Declaración de IVA"), "correo de Hacienda");
+        igual("cnr", Logica.tramite("CNR El Salvador", "Inscripción"), "correo del CNR");
+        igual("bancos", Logica.tramite("Banco Cuscatlán", "Estado de cuenta"), "correo de banco");
+        igual(null, Logica.tramite("Ana", "¿Tienen espacio el sábado?"), "correo de cliente no es trámite");
+        String[][] lg = Logica.escritoriosLegal(true, true, 2, 0, 1);
+        igual("Hacienda|espera|2 correos esta semana", String.join("|", lg[0]), "dos de Hacienda");
+        igual("CNR|libre|Nada esta semana", String.join("|", lg[1]), "nada del CNR");
+        igual("Bancos|espera|1 correo esta semana", String.join("|", lg[2]), "uno de banco");
+        igual("libre|Agente de correos apagado", Logica.escritoriosLegal(false, true, 5, 5, 5)[0][1] + "|" + Logica.escritoriosLegal(false, true, 5, 5, 5)[0][2], "sin agente no se cuenta");
+        igual("Inventario", Logica.porNombre(of, "Inventario")[0], "buscar escritorio por nombre");
+        igual(null, Logica.porNombre(of, "Nada"), "escritorio que no existe");
+
         System.out.println("✓ " + pasan + " pruebas pasaron");
     }
 }

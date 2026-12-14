@@ -342,7 +342,7 @@ public class MainActivity extends Activity {
         oficina = new Oficina(this, P, animar, techoSemi);
         oficina.alTocar(this::tocarEscritorio);
         col.addView(oficina, margen(10));
-        col.addView(texto("Verde tecleando: trabajando. Naranja con «?»: te espera. Gris con ✓: listo. Silla vacía: no hay nada. Tocá un escritorio para ir a lo suyo; el de Posts del día le pide a Zeus que te proponga uno.", 12, TENUE), margen(8));
+        col.addView(texto("Verde tecleando: trabajando. Naranja con «?»: te espera. Gris con ✓: listo. Silla vacía: no hay nada. Tocá un escritorio para ir a lo suyo; el de Posts del día le pide a Zeus que te proponga uno, y los de Programadores abren sus compilaciones en GitHub.", 12, TENUE), margen(8));
 
         // ---------- lo de hoy, con mensajes listos
         View secHoy = seccion("HOY");
@@ -1439,6 +1439,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             JSONObject r = Revisor.revisar(this);
             Revisor.contarCorreosDeHoy(this);
+            Revisor.github(this);
             runOnUiThread(() -> {
                 String e = r.optString("error", "");
                 cajaOk = r.has("citas");
@@ -1642,24 +1643,64 @@ public class MainActivity extends Activity {
                 h == null ? 0 : h.optDouble("vendido", 0), h == null ? 0 : h.optInt("cobros", 0),
                 Zeus.resumenDeHoy(this) != null, hoySV.equals(pr.getString("cierre_dia", "")),
                 Logica.horaTxt(Alarmas.horaCierre(this), Alarmas.minCierre(this)), hoySV.equals(pr.getString("post_dia", "")), Ojo.encendido));
-        oficina.poner(e, gastado < 0 ? "Gasto del mes: —" : Red.dinero(gastado) + " de " + Red.dinero(limite) + " este mes");
+        JSONObject gh = new JSONObject();
+        try { gh = new JSONObject(pr.getString("gh_runs", "{}")); } catch (Exception ignored) {}
+        String[][] web = github(gh, Logica.MARKETING_WEB, ahora), progra = github(gh, Logica.PROGRAMADORES, ahora);
+        String[][] legal = Logica.escritoriosLegal(agente, Zeus.diaSV().equals(pr.getString("oficina_correo_dia", "")),
+                pr.getInt("legal_hacienda", 0), pr.getInt("legal_cnr", 0), pr.getInt("legal_bancos", 0));
+        List<Oficina.Sala> salas = new ArrayList<>();
+        salas.add(new Oficina.Sala("Operación", elegir(e, "Citas", "Recordatorios", "Caja de hoy", "Te deben", "Meta del mes", "Inventario",
+                "Resumen y cierre", "Correos", "WhatsApp", "La burbuja")));
+        salas.add(new Oficina.Sala("Marketing", Logica.juntar(elegir(e, "Posts del día", "Por volver", "Cumpleaños", "Tarjeta Meraki"), web)));
+        salas.add(new Oficina.Sala("Legal", legal));
+        salas.add(new Oficina.Sala("Programadores", progra));
+        String[][] todos = Logica.juntar(Logica.juntar(e, web), Logica.juntar(legal, progra));
+        oficina.poner(salas, gastado < 0 ? "Gasto del mes: —" : Red.dinero(gastado) + " de " + Red.dinero(limite) + " este mes");
         long cuando = pr.getLong("agenda_hora", 0);
-        oficinaTxt.setText(Logica.resumenOficina(e) + (hayAgenda && cuando > 0 ? " · datos de la Caja de las " + Logica.horaSV(cuando) : " · todavía no traje la agenda de la Caja"));
+        oficinaTxt.setText(todos.length + " escritorios · " + Logica.resumenOficina(todos) + (hayAgenda && cuando > 0 ? " · datos de la Caja de las " + Logica.horaSV(cuando) : " · todavía no traje la agenda de la Caja"));
+    }
+
+    /** Los escritorios de GitHub (Marketing web o Programadores) con la última corrida guardada de cada uno. */
+    private static String[][] github(JSONObject gh, String[][] lista, long ahora) {
+        String[][] r = new String[lista.length][];
+        for (int i = 0; i < lista.length; i++) {
+            JSONObject x = gh.optJSONObject(lista[i][0]);
+            r[i] = Logica.escritorioGitHub(lista[i][1], x != null, x == null ? "" : x.optString("s"), x == null ? "" : x.optString("c"),
+                    x == null ? 0 : x.optInt("n"), x == null ? 0 : x.optLong("t"), ahora);
+        }
+        return r;
+    }
+
+    /** Los escritorios con esos nombres, en ese orden. */
+    private static String[][] elegir(String[][] e, String... nombres) {
+        List<String[]> l = new ArrayList<>();
+        for (String n : nombres) { String[] x = Logica.porNombre(e, n); if (x != null) l.add(x); }
+        return l.toArray(new String[0][]);
+    }
+
+    /** Abre en GitHub las compilaciones de esa app. */
+    private void abrirGitHub(String archivo) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/josemontes20201234-pixel/josemontes20201234-pixel.github.io/actions/workflows/" + archivo)));
+        } catch (ActivityNotFoundException ignored) {}
     }
 
     private static int largo(JSONObject a, String clave) { JSONArray x = a.optJSONArray(clave); return x == null ? 0 : x.length(); }
 
     /** Tocar un escritorio lleva a su sección: lo de hoy, los correos, WhatsApp o (el de Zeus) el sistema. */
-    private void tocarEscritorio(int i) {
-        if (i == 12) { // Posts del día: Zeus propone uno (usa un poquito del tope del mes, como cualquier pregunta)
+    private void tocarEscritorio(String n) {
+        if ("Posts del día".equals(n)) { // Zeus propone uno (usa un poquito del tope del mes, como cualquier pregunta)
             Red.prefs(this).edit().putString("post_dia", Zeus.diaSV()).apply();
             scroll.smoothScrollTo(0, 0);
             oir("Proponeme el post de hoy para las redes de Meraki Barbershop: corto, con su texto listo para copiar.");
             pintarOficina();
             return;
         }
-        View destino = i < 0 ? secSistemaV : i == 6 ? subCorreos : i == 7 ? subWhatsApp : i == 8 || i == 11 ? filaDebenV : i == 9 ? filaMetaV
-                : i == 10 ? filaCajaV : i == 13 ? secBurbujaV : secHoyV;
+        for (String[] app : Logica.PROGRAMADORES) if (app[1].equals(n)) { abrirGitHub(app[0]); return; }
+        for (String[] app : Logica.MARKETING_WEB) if (app[1].equals(n)) { abrirGitHub(app[0]); return; }
+        View destino = n == null ? secSistemaV : "Correos".equals(n) || "Hacienda".equals(n) || "CNR".equals(n) || "Bancos".equals(n) ? subCorreos
+                : "WhatsApp".equals(n) ? subWhatsApp : "Te deben".equals(n) || "Resumen y cierre".equals(n) ? filaDebenV
+                : "Meta del mes".equals(n) ? filaMetaV : "Caja de hoy".equals(n) ? filaCajaV : "La burbuja".equals(n) ? secBurbujaV : secHoyV;
         if (destino == null) return;
         int y = 0;
         for (View v = destino; v != null && v != scroll; v = v.getParent() instanceof View ? (View) v.getParent() : null) y += v.getTop();

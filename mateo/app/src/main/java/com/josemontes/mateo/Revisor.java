@@ -101,20 +101,72 @@ public class Revisor extends JobService {
         return Logica.correosDelDia(respondidos, preguntas);
     }
 
-    /** Para la oficina: cuántos correos contestó solo el agente hoy y cuántos le dejó a Jose (gratis: no usa Claude). */
+    /**
+     * Para la oficina (gratis: no usa Claude): cuántos correos contestó solo el agente hoy y cuántos le dejó a Jose,
+     * y los de Hacienda, CNR y bancos que le dejó en los últimos 7 días.
+     */
     static void contarCorreosDeHoy(Context c) {
         if (!hayCorreos(c)) return;
-        JSONArray e = Zeus.actividad(c, Logica.inicioDiaSV(System.currentTimeMillis())).optJSONArray("entradas");
+        long ahora = System.currentTimeMillis(), hoy = Logica.inicioDiaSV(ahora);
+        JSONArray e = Zeus.actividad(c, ahora - 7 * Logica.DIA).optJSONArray("entradas");
         if (e == null) return;
-        int respondidos = 0, dejados = 0;
+        int respondidos = 0, dejados = 0, hacienda = 0, cnr = 0, bancos = 0;
         for (int i = 0; i < e.length(); i++) {
             JSONObject o = e.optJSONObject(i);
             if (o == null) continue;
-            if ("respondio".equals(o.optString("accion"))) respondidos++;
-            else dejados++;
+            boolean responde = "respondio".equals(o.optString("accion"));
+            if (o.optLong("t") >= hoy) { if (responde) respondidos++; else dejados++; }
+            if (responde) continue;
+            String tr = Logica.tramite(o.optString("de"), o.optString("asunto"));
+            if ("hacienda".equals(tr)) hacienda++;
+            else if ("cnr".equals(tr)) cnr++;
+            else if ("bancos".equals(tr)) bancos++;
         }
-        Red.prefs(c).edit().putString("oficina_correo_dia", Zeus.diaSV()).putInt("oficina_respondidos", respondidos).putInt("oficina_dejados", dejados).apply();
+        Red.prefs(c).edit().putString("oficina_correo_dia", Zeus.diaSV()).putInt("oficina_respondidos", respondidos).putInt("oficina_dejados", dejados)
+                .putInt("legal_hacienda", hacienda).putInt("legal_cnr", cnr).putInt("legal_bancos", bancos).apply();
     }
+
+    /**
+     * Para los Programadores de la oficina: la última corrida de cada compilación en GitHub (el repositorio es público,
+     * se lee sin clave). Una sola consulta, no más de una vez cada 10 minutos.
+     */
+    static void github(Context c) {
+        SharedPreferences p = Red.prefs(c);
+        long ahora = System.currentTimeMillis();
+        if (ahora - p.getLong("gh_hora", 0) < 10 * Logica.MIN) return;
+        java.net.HttpURLConnection h = null;
+        try {
+            h = (java.net.HttpURLConnection) new java.net.URL(REPO_RUNS).openConnection();
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(30000);
+            h.setRequestProperty("Accept", "application/vnd.github+json");
+            h.setRequestProperty("User-Agent", "Zeus");
+            if (h.getResponseCode() != 200) return;
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = h.getInputStream()) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+            }
+            JSONArray runs = new JSONObject(b.toString("UTF-8")).optJSONArray("workflow_runs");
+            if (runs == null) return;
+            JSONObject ultimas = new JSONObject();
+            for (int i = 0; i < runs.length(); i++) { // vienen de la más nueva a la más vieja: se queda la primera de cada archivo
+                JSONObject r = runs.optJSONObject(i);
+                if (r == null) continue;
+                String path = r.optString("path"), archivo = path.substring(path.lastIndexOf('/') + 1);
+                if (archivo.isEmpty() || ultimas.has(archivo)) continue;
+                long t = 0;
+                try { t = java.time.Instant.parse(r.optString("updated_at")).toEpochMilli(); } catch (RuntimeException ignored) {}
+                ultimas.put(archivo, new JSONObject().put("s", r.optString("status")).put("c", r.optString("conclusion"))
+                        .put("n", r.optInt("run_number")).put("t", t));
+            }
+            p.edit().putString("gh_runs", ultimas.toString()).putLong("gh_hora", ahora).apply();
+        } catch (Exception ignored) {
+        } finally { if (h != null) h.disconnect(); }
+    }
+
+    private static final String REPO_RUNS = "https://api.github.com/repos/josemontes20201234-pixel/josemontes20201234-pixel.github.io/actions/runs?per_page=100";
 
     /** Trae la agenda, pone los avisos de citas y, de día, avisa lo que se está acabando (una vez al día por producto). */
     static JSONObject revisar(Context c) {
