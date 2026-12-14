@@ -333,6 +333,31 @@ public class LogicaPrueba {
         igual(true, Estilo.porId("holo").inclina && !Estilo.porId("hud").inclina && !Estilo.porId("cabina").inclina, "solo el holograma se inclina");
         igual(true, Estilo.porId("hud").arranque && Estilo.porId("holo").arranque && !Estilo.porId("cabina").arranque && !Estilo.porId("vidrio").arranque, "el arranque «INICIANDO ZEUS» es del HUD y el holograma");
 
+        // La oficina: cada escritorio con lo que Zeus ya tiene guardado
+        String[][] of = Logica.escritorios(2, "15:00", 1, "17:30", 11, 0, 4, 0, true, true, 3, 1, true, 0);
+        igual(8, of.length, "ocho escritorios");
+        igual("Citas|trabaja|2 hoy · próxima 15:00", String.join("|", of[0]), "citas que faltan: trabajando");
+        igual("Recordatorios|trabaja|1 pendiente · 17:30", String.join("|", of[1]), "un recordatorio");
+        igual("Por volver|espera|11 con mensaje listo", String.join("|", of[2]), "clientes por volver: te esperan");
+        igual("Cumpleaños|libre|Nadie cumple hoy", String.join("|", of[3]), "sin cumpleaños: silla vacía");
+        igual("Inventario|espera|4 se están acabando", String.join("|", of[4]), "inventario bajo: te espera");
+        igual("Tarjeta Meraki|libre|Nadie con premio", String.join("|", of[5]), "sin premios");
+        igual("Correos|espera|1 te lo dejó hoy", String.join("|", of[6]), "el agente le dejó uno a Jose: te espera");
+        igual("WhatsApp|trabaja|Escuchando", String.join("|", of[7]), "WhatsApp con acceso y sin mensajes");
+        igual("3 te esperan · 3 trabajando", Logica.resumenOficina(of), "la línea de arriba de la oficina");
+        String[][] of2 = Logica.escritorios(1, "", 0, "", 0, 1, 0, 2, false, false, 0, 0, false, 5);
+        igual("listo|Ya pasó la de hoy", of2[0][1] + "|" + of2[0][2], "la única cita ya pasó: listo");
+        igual("libre|Nada pendiente", of2[1][1] + "|" + of2[1][2], "sin recordatorios");
+        igual("listo|Nadie atrasado", of2[2][1] + "|" + of2[2][2], "nadie por volver: listo");
+        igual("espera|1 saludo listo", of2[3][1] + "|" + of2[3][2], "un cumpleaños");
+        igual("espera|2 premios por avisar", of2[5][1] + "|" + of2[5][2], "premios de la Tarjeta");
+        igual("libre|Agente apagado", of2[6][1] + "|" + of2[6][2], "agente de correos apagado");
+        igual("libre|Sin acceso", of2[7][1] + "|" + of2[7][2], "sin acceso a WhatsApp no se cuentan mensajes");
+        igual("trabaja|Vigilando la bandeja", Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, true, false, 0, 0, true, 2)[6][1] + "|" + Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, true, false, 0, 0, true, 2)[6][2], "agente encendido, todavía sin contar");
+        igual("listo|Contestó 2 hoy", Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, true, true, 2, 0, true, 2)[6][1] + "|" + Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, true, true, 2, 0, true, 2)[6][2], "el agente contestó solo");
+        igual("2 mensajes en 12 h", Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, true, true, 0, 0, true, 2)[7][2], "WhatsApp con mensajes");
+        igual("Nadie te espera · 0 trabajando", Logica.resumenOficina(Logica.escritorios(0, "", 0, "", 0, 0, 0, 0, false, false, 0, 0, false, 0)), "oficina tranquila");
+
         System.out.println("✓ " + pasan + " pruebas pasaron");
     }
 }

@@ -101,6 +101,21 @@ public class Revisor extends JobService {
         return Logica.correosDelDia(respondidos, preguntas);
     }
 
+    /** Para la oficina: cuántos correos contestó solo el agente hoy y cuántos le dejó a Jose (gratis: no usa Claude). */
+    static void contarCorreosDeHoy(Context c) {
+        if (!hayCorreos(c)) return;
+        JSONArray e = Zeus.actividad(c, Logica.inicioDiaSV(System.currentTimeMillis())).optJSONArray("entradas");
+        if (e == null) return;
+        int respondidos = 0, dejados = 0;
+        for (int i = 0; i < e.length(); i++) {
+            JSONObject o = e.optJSONObject(i);
+            if (o == null) continue;
+            if ("respondio".equals(o.optString("accion"))) respondidos++;
+            else dejados++;
+        }
+        Red.prefs(c).edit().putString("oficina_correo_dia", Zeus.diaSV()).putInt("oficina_respondidos", respondidos).putInt("oficina_dejados", dejados).apply();
+    }
+
     /** Trae la agenda, pone los avisos de citas y, de día, avisa lo que se está acabando (una vez al día por producto). */
     static JSONObject revisar(Context c) {
         JSONObject r = Zeus.agenda(c);

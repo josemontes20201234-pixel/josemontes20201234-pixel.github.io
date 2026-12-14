@@ -574,4 +574,54 @@ final class Logica {
         if (tiempos != null) for (Long t : tiempos) if (t != null && t - AVISO_CITA > ahora) s.add(t);
         return new ArrayList<>(s);
     }
+
+    // ---------- la oficina: cada ayudante de Zeus en su escritorio, visto desde arriba
+
+    static final String TRABAJA = "trabaja", ESPERA = "espera", LISTO = "listo", LIBRE = "libre";
+    /** Los escritorios, en orden: {nombre, estado, detalle}. Solo usa lo que Zeus ya tiene guardado; nada inventado. */
+    static final String[] NOMBRES_OFICINA = {"Citas", "Recordatorios", "Por volver", "Cumpleaños", "Inventario", "Tarjeta Meraki", "Correos", "WhatsApp"};
+
+    /**
+     * citasHoy y proxima: las de hoy y la hora de la siguiente («» si ya pasaron). recordatorios y proximoRec: los que faltan y cuándo suena el primero.
+     * correoAgente: si algún agente de correos está encendido; correoSabido: si ya se contó lo de hoy; respondidos y dejados: lo que hizo hoy.
+     * waAcceso: si Zeus ve WhatsApp Business; waMensajes: los que llegaron en las últimas 12 horas.
+     */
+    static String[][] escritorios(int citasHoy, String proxima, int recordatorios, String proximoRec, int toca, int cumple, int bajo, int premios,
+                                  boolean correoAgente, boolean correoSabido, int respondidos, int dejados, boolean waAcceso, int waMensajes) {
+        String[][] e = new String[8][];
+        e[0] = citasHoy <= 0 ? fila(0, LIBRE, "Sin citas hoy")
+                : proxima == null || proxima.isEmpty() ? fila(0, LISTO, cuantas(citasHoy, "Ya pasó la de hoy", "Ya pasaron las " + citasHoy + " de hoy"))
+                : fila(0, TRABAJA, cuantas(citasHoy, "1 hoy", citasHoy + " hoy") + " · próxima " + proxima);
+        e[1] = recordatorios <= 0 ? fila(1, LIBRE, "Nada pendiente")
+                : fila(1, TRABAJA, cuantas(recordatorios, "1 pendiente", recordatorios + " pendientes") + (proximoRec == null || proximoRec.isEmpty() ? "" : " · " + proximoRec));
+        e[2] = toca <= 0 ? fila(2, LISTO, "Nadie atrasado")
+                : fila(2, ESPERA, cuantas(toca, "1 con mensaje listo", toca + " con mensaje listo"));
+        e[3] = cumple <= 0 ? fila(3, LIBRE, "Nadie cumple hoy")
+                : fila(3, ESPERA, cuantas(cumple, "1 saludo listo", cumple + " saludos listos"));
+        e[4] = bajo <= 0 ? fila(4, LISTO, "Todo en orden")
+                : fila(4, ESPERA, cuantas(bajo, "1 se está acabando", bajo + " se están acabando"));
+        e[5] = premios <= 0 ? fila(5, LIBRE, "Nadie con premio")
+                : fila(5, ESPERA, cuantas(premios, "1 premio por avisar", premios + " premios por avisar"));
+        e[6] = !correoAgente ? fila(6, LIBRE, "Agente apagado")
+                : !correoSabido ? fila(6, TRABAJA, "Vigilando la bandeja")
+                : dejados > 0 ? fila(6, ESPERA, cuantas(dejados, "1 te lo dejó hoy", dejados + " te los dejó hoy"))
+                : respondidos > 0 ? fila(6, LISTO, cuantas(respondidos, "Contestó 1 hoy", "Contestó " + respondidos + " hoy"))
+                : fila(6, TRABAJA, "Vigilando, nada nuevo");
+        e[7] = !waAcceso ? fila(7, LIBRE, "Sin acceso")
+                : waMensajes > 0 ? fila(7, TRABAJA, cuantas(waMensajes, "1 mensaje en 12 h", waMensajes + " mensajes en 12 h"))
+                : fila(7, TRABAJA, "Escuchando");
+        return e;
+    }
+
+    private static String[] fila(int i, String estado, String detalle) { return new String[]{NOMBRES_OFICINA[i], estado, detalle}; }
+
+    private static String cuantas(int n, String uno, String varios) { return n == 1 ? uno : varios; }
+
+    /** La línea de arriba de la oficina: cuántos te esperan y cuántos trabajan. */
+    static String resumenOficina(String[][] e) {
+        int espera = 0, trabaja = 0;
+        for (String[] x : e) { if (ESPERA.equals(x[1])) espera++; else if (TRABAJA.equals(x[1])) trabaja++; }
+        String a = espera == 0 ? "Nadie te espera" : espera == 1 ? "1 te espera" : espera + " te esperan";
+        return a + " · " + (trabaja == 1 ? "1 trabajando" : trabaja + " trabajando");
+    }
 }

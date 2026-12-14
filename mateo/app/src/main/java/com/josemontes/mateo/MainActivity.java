@@ -97,6 +97,10 @@ public class MainActivity extends Activity {
     private JSONObject pendienteWa; // la respuesta de WhatsApp que espera el «sí» (se manda desde este teléfono)
     private final List<String> porLeer = new ArrayList<>(); // WhatsApp que llegaron mientras Zeus escuchaba, pensaba o hablaba
     private TextView correoTxt, waTxt;
+    // la oficina: cada ayudante de Zeus en su escritorio, visto desde arriba
+    private Oficina oficina;
+    private TextView oficinaTxt;
+    private View secHoyV, secSistemaV, subCorreos, subWhatsApp;
     private Button llaveBoton, correoMerakiBoton, correoPersonalBoton, agenteMerakiBoton, agentePersonalBoton, waLeerBoton;
     private boolean enPantalla; // Zeus a la vista: solo así escucha manos libres
     private ManosLibres manos;
@@ -327,6 +331,16 @@ public class MainActivity extends Activity {
         filaE.addView(accion("¿A quién le toca?", () -> oir("¿A quién le toca corte?")), peso(1f, false));
         col.addView(filaE, margen(10));
 
+        // ---------- la oficina: los ayudantes de Zeus en sus escritorios, vistos desde arriba
+        View secOficina = seccion("OFICINA");
+        col.addView(secOficina);
+        oficinaTxt = texto("", 13, SUAVE);
+        col.addView(oficinaTxt);
+        oficina = new Oficina(this, P, animar, techoSemi);
+        oficina.alTocar(this::tocarEscritorio);
+        col.addView(oficina, margen(10));
+        col.addView(texto("Verde tecleando: trabajando. Naranja con «?»: te espera. Gris con ✓: listo. Silla vacía: no hay nada. Tocá un escritorio para ir a lo suyo.", 12, TENUE), margen(8));
+
         // ---------- lo de hoy, con mensajes listos
         View secHoy = seccion("HOY");
         col.addView(secHoy);
@@ -340,6 +354,8 @@ public class MainActivity extends Activity {
         // ---------- estado del sistema
         View secSistema = seccion("SISTEMA");
         col.addView(secSistema);
+        secHoyV = secHoy;
+        secSistemaV = secSistema;
         LinearLayout sis = new LinearLayout(this);
         sis.setOrientation(LinearLayout.VERTICAL);
         sis.setBackground(piel.tarjeta(22, false));
@@ -420,7 +436,8 @@ public class MainActivity extends Activity {
         pintarAjustesZeus();
 
         // los correos de Gmail (con la app de Google de Jose): sus datos se pegan aquí y nunca se guardan en el teléfono
-        col.addView(subtitulo("CORREOS"), margen(22));
+        subCorreos = subtitulo("CORREOS");
+        col.addView(subCorreos, margen(22));
         correoTxt = texto("", 15, TEXTO);
         col.addView(correoTxt, margen(8));
         llaveBoton = boton("Pegar los datos de tu app de Google", true);
@@ -443,7 +460,8 @@ public class MainActivity extends Activity {
         col.addView(revisarCorreo, margen(10));
 
         // WhatsApp Business, por el acceso a las notificaciones
-        col.addView(subtitulo("WHATSAPP"), margen(22));
+        subWhatsApp = subtitulo("WHATSAPP");
+        col.addView(subWhatsApp, margen(22));
         waTxt = texto("", 15, TEXTO);
         col.addView(waTxt, margen(8));
         Button accesoWa = boton("Dar acceso a las notificaciones", false);
@@ -514,7 +532,7 @@ public class MainActivity extends Activity {
         riel.setOrientation(LinearLayout.VERTICAL);
         riel.setBackground(piel.riel());
         riel.setPadding(dp(7), dp(10), dp(7), dp(10));
-        armarRiel(new View[]{null, secHoy, secSistema, secAjustes, secBurbuja});
+        armarRiel(new View[]{null, secOficina, secHoy, secSistema, secAjustes, secBurbuja});
         FrameLayout.LayoutParams lpR = new FrameLayout.LayoutParams(-2, -1, Gravity.START);
         lpR.setMargins(dp(10), dp(10), 0, dp(10));
         raiz.addView(riel, lpR);
@@ -592,6 +610,8 @@ public class MainActivity extends Activity {
         nucleo.seguir();
         for (FondoVivo f : vivos) f.seguir();
         for (FondoVivo f : vivosSelector) f.seguir();
+        oficina.seguir();
+        pintarOficina();
         if (inclinacion != null) inclinacion.empezar();
         if (inclinacionSelector != null) inclinacionSelector.empezar();
         if (manos.encendido() && nucleo.estado() == Nucleo.REPOSO) manos.seguir();
@@ -614,6 +634,7 @@ public class MainActivity extends Activity {
         nucleo.pausar();
         for (FondoVivo f : vivos) f.pausar();
         for (FondoVivo f : vivosSelector) f.pausar();
+        oficina.pausar();
         if (inclinacion != null) inclinacion.parar();
         if (inclinacionSelector != null) inclinacionSelector.parar();
         if (manos.encendido()) manos.pausar();
@@ -672,8 +693,8 @@ public class MainActivity extends Activity {
         lpRaya.setMargins(dp(6), dp(12), dp(6), dp(6));
         riel.addView(raya, lpRaya);
 
-        String[] nombres = {"Inicio", "Hoy", "Sistema", "Ajustes", "La burbuja"};
-        int[] iconos = {R.drawable.ic_inicio, R.drawable.ic_hoy, R.drawable.ic_sistema, R.drawable.ic_ajustes, R.drawable.ic_burbuja};
+        String[] nombres = {"Inicio", "Oficina", "Hoy", "Sistema", "Ajustes", "La burbuja"};
+        int[] iconos = {R.drawable.ic_inicio, R.drawable.ic_oficina, R.drawable.ic_hoy, R.drawable.ic_sistema, R.drawable.ic_ajustes, R.drawable.ic_burbuja};
         for (int i = 0; i < nombres.length; i++) {
             Item it = new Item();
             it.destino = destinos[i];
@@ -1413,6 +1434,7 @@ public class MainActivity extends Activity {
         if (!forzar && System.currentTimeMillis() - Red.prefs(this).getLong("agenda_hora", 0) < 60_000L) return;
         new Thread(() -> {
             JSONObject r = Revisor.revisar(this);
+            Revisor.contarCorreosDeHoy(this);
             runOnUiThread(() -> {
                 String e = r.optString("error", "");
                 cajaOk = r.has("citas");
@@ -1422,6 +1444,7 @@ public class MainActivity extends Activity {
                 else if (hoy.getChildCount() == 0) hoy.addView(texto("No pude leer la agenda: " + error(r), 15, SUAVE));
                 pintarGasto(r);
                 pintar();
+                pintarOficina();
             });
         }).start();
     }
@@ -1433,6 +1456,7 @@ public class MainActivity extends Activity {
         if (g != null && g.has("citas")) { pintarAgenda(g); return; }
         hoy.removeAllViews();
         filasRecordatorios();
+        pintarOficina();
     }
 
     /** Los recordatorios por voz que faltan, con su botón para quitarlos. */
@@ -1531,6 +1555,7 @@ public class MainActivity extends Activity {
         debenTxt.setText(Red.dinero(fiados));
         debenSub.setText(fiados > 0.001 ? "por cobrar" : "Nadie te debe");
         pintarMeta();
+        pintarOficina();
     }
 
     private LinearLayout fila(String t, String boton, String enlace) { return fila(t, boton, enlace, null); }
@@ -1580,6 +1605,45 @@ public class MainActivity extends Activity {
         barraLlena.requestLayout();
         pintarSistema();
         if (topeTxt != null) pintarTope();
+        pintarOficina();
+    }
+
+    /** La oficina con lo que Zeus ya tiene guardado: la agenda de la Caja, los recordatorios, los correos de hoy y los WhatsApp. */
+    private void pintarOficina() {
+        if (oficina == null) return;
+        SharedPreferences pr = Red.prefs(this);
+        long ahora = System.currentTimeMillis();
+        JSONObject a = new JSONObject();
+        try { a = new JSONObject(pr.getString("agenda", "{}")); } catch (Exception ignored) {}
+        boolean hayAgenda = a.has("citas");
+        List<Long> tiempos = new ArrayList<>();
+        JSONArray citas = a.optJSONArray("citas");
+        if (citas != null) for (int i = 0; i < citas.length(); i++) { JSONObject c = citas.optJSONObject(i); if (c != null) tiempos.add(c.optLong("t")); }
+        List<JSONObject> recs = Recordatorios.pendientes(this);
+        String proxRec = recs.isEmpty() ? "" : Logica.horaSV(recs.get(0).optLong("t"));
+        if (!recs.isEmpty() && !Zeus.diaSV().equals(Zeus.diaSV(recs.get(0).optLong("t")))) proxRec = "otro día";
+        JSONObject ec = estadoCorreo(), cs = ec.optJSONObject("cuentas");
+        boolean agente = false;
+        if (cs != null) for (String k : new String[]{"meraki", "personal"}) { JSONObject x = cs.optJSONObject(k); if (x != null && x.optBoolean("agente")) agente = true; }
+        boolean sabido = Zeus.diaSV().equals(pr.getString("oficina_correo_dia", ""));
+        String[][] e = Logica.escritorios(Logica.citasDeHoy(tiempos, ahora), Logica.proximaCita(tiempos, ahora), recs.size(), proxRec,
+                largo(a, "toca"), largo(a, "cumple"), largo(a, "bajo"), largo(a, "premios"),
+                agente, sabido, pr.getInt("oficina_respondidos", 0), pr.getInt("oficina_dejados", 0),
+                WhatsApp.tieneAcceso(this), WhatsApp.recientes(this, ahora).length());
+        oficina.poner(e, gastado < 0 ? "Gasto del mes: —" : Red.dinero(gastado) + " de " + Red.dinero(limite) + " este mes");
+        long cuando = pr.getLong("agenda_hora", 0);
+        oficinaTxt.setText(Logica.resumenOficina(e) + (hayAgenda && cuando > 0 ? " · datos de la Caja de las " + Logica.horaSV(cuando) : " · todavía no traje la agenda de la Caja"));
+    }
+
+    private static int largo(JSONObject a, String clave) { JSONArray x = a.optJSONArray(clave); return x == null ? 0 : x.length(); }
+
+    /** Tocar un escritorio lleva a su sección: lo de hoy, los correos, WhatsApp o (el de Zeus) el sistema. */
+    private void tocarEscritorio(int i) {
+        View destino = i < 0 ? secSistemaV : i == 6 ? subCorreos : i == 7 ? subWhatsApp : secHoyV;
+        if (destino == null) return;
+        int y = 0;
+        for (View v = destino; v != null && v != scroll; v = v.getParent() instanceof View ? (View) v.getParent() : null) y += v.getTop();
+        scroll.smoothScrollTo(0, Math.max(0, y - dp(8)));
     }
 
     private void pintarHora() {
@@ -2117,6 +2181,7 @@ public class MainActivity extends Activity {
 
     /** Llegaron WhatsApp nuevos (Notis): con Zeus a la vista se leen en voz alta; si Zeus está ocupado, cuando termina. */
     private void llegaronWhatsApp(List<JSONObject> nuevos) {
+        pintarOficina();
         if (!enPantalla || !Red.prefs(this).getBoolean("wa_leer", true)) return;
         for (JSONObject m : nuevos) porLeer.add(Logica.waVoz(m.optString("chat"), m.optString("de"), m.optString("texto"), m.optBoolean("grupo")));
         if (nucleo.estado() == Nucleo.REPOSO && !enLlamada()) leerWhatsApp();
