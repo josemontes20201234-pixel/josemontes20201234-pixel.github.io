@@ -1,6 +1,14 @@
 {
   "campanas": [
     {
+      "id": "toca-corte-navidad-2026-12",
+      "titulo": "Les toca su corte · Navidad",
+      "seg": "toca",
+      "hasta": "2026-12-31",
+      "imagen": "https://josemontes20201234-pixel.github.io/meraki/publicidad/navidad-publicacion.jpg",
+      "mensaje": "¡Hola, {nombre}! 💈 Soy Jose, de Meraki. Ya pasaron unas semanas desde tu último corte y diciembre se está llenando. ¿Te aparto un espacio esta semana? Escogé tu hora en merakibarbershop.com/citas o contestame aquí. Si tenés tu Tarjeta Meraki, seguís con los precios de antes hasta el 31 de enero ✂️"
+    },
+    {
       "id": "rifa-aniversario-2026-12",
       "titulo": "Boleto de la rifa de aniversario",
       "seg": "clientes",
