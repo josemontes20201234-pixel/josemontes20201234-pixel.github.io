@@ -30,7 +30,7 @@ public class Tiles {
     static void startViejo(TileService s, Intent i) { s.startActivityAndCollapse(i); }
 
     static void actualizar(Context c) {
-        for (Class<?> k : new Class<?>[]{App1.class, App2.class, App3.class, PanelMeraki.class, Apagar.class}) {
+        for (Class<?> k : new Class<?>[]{App1.class, App2.class, App3.class, Apagar.class}) {
             try { TileService.requestListeningState(c, new ComponentName(c, k)); } catch (Exception e) { }
         }
     }
@@ -42,11 +42,6 @@ public class Tiles {
         if (Build.VERSION.SDK_INT >= 29) t.setSubtitle(sub);
         t.setState(estado);
         t.updateTile();
-    }
-
-    public static class PanelMeraki extends TileService {
-        @Override public void onStartListening() { pintar(this, "Panel Meraki", "Tus ajustes", Tile.STATE_INACTIVE); }
-        @Override public void onClick() { abrir(this, new Intent(this, MainActivity.class).putExtra("panel", true), 10); }
     }
 
     /**

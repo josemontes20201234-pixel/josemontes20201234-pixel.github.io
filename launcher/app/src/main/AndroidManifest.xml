@@ -99,14 +99,6 @@
             </intent-filter>
         </receiver>
         <service
-            android:name=".Tiles$PanelMeraki"
-            android:label="Panel Meraki"
-            android:icon="@drawable/ic_t_panel"
-            android:exported="true"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
-        </service>
-        <service
             android:name=".Tiles$Apagar"
             android:label="Apagar pantalla"
             android:icon="@drawable/ic_t_apagar"

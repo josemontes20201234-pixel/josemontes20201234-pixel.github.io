@@ -363,6 +363,9 @@ class Panel {
 
     /** La rayita arriba del inicio: un toque o deslizar hacia abajo abre el panel. */
     void actualizarAsa() {
+        // Jose quitó el Panel Meraki: la rayita ya no se muestra
+        if (asa != null && asa.getParent() != null) a.root.removeView(asa);
+        if (true) return;
         if (a.externo) return;
         boolean ver = prefB("panel_asa", true);
         if (!ver) { if (asa != null && asa.getParent() != null) a.root.removeView(asa); return; }

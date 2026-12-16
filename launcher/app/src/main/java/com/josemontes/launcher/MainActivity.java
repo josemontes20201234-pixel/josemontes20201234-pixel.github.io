@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
     static final String[][] CAJON_ESTILOS = {{"cuadricula", "Cuadrícula"}, {"lista", "Lista"}};
     static final String[][] CAJON_ORDEN = {{"alfa", "Alfabético"}, {"uso", "Las que más usás primero"}};
     static final String[][] ACCIONES = {{"cajon", "Abrir todas las apps"}, {"notificaciones", "Bajar notificaciones"}, {"buscar", "Buscar"},
-            {"panel", "Abrir el Panel Meraki"}, {"google", "Abrir Google"}, {"ajustes", "Ajustes del launcher"}, {"bloquear", "Apagar la pantalla"}, {"barra", "Mostrar u ocultar la barra de arriba"}, {"noticias", "Abrir las noticias"}, {"app", "Abrir una app…"}, {"nada", "No hacer nada"}};
+            {"google", "Abrir Google"}, {"ajustes", "Ajustes del launcher"}, {"bloquear", "Apagar la pantalla"}, {"barra", "Mostrar u ocultar la barra de arriba"}, {"noticias", "Abrir las noticias"}, {"app", "Abrir una app…"}, {"nada", "No hacer nada"}};
     static final String[][] GESTOS = {{"g_arriba", "Deslizar hacia arriba", "cajon"}, {"g_abajo", "Deslizar hacia abajo", "notificaciones"},
             {"g_doble", "Doble toque", "ajustes"}, {"g_derecha", "Deslizar a la derecha", "nada"}, {"g_izquierda", "Deslizar a la izquierda", "nada"}};
     static final String[][] COLUMNAS = {{"4", "4 columnas"}, {"5", "5 columnas"}};
@@ -314,10 +314,11 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("meraki", MODE_PRIVATE);
-        // Una sola vez: deslizar hacia abajo abre el Panel Meraki (si no lo había cambiado a otra cosa)
-        if (!prefs.getBoolean("panel_migrado", false)) {
-            SharedPreferences.Editor e = prefs.edit().putBoolean("panel_migrado", true);
-            if ("notificaciones".equals(prefs.getString("g_abajo", "notificaciones"))) e.putString("g_abajo", "panel");
+        // Una sola vez: Jose quitó el Panel Meraki. Deslizar hacia abajo vuelve a bajar el panel de Samsung
+        // y ningún gesto abre ya el panel propio.
+        if (!prefs.getBoolean("panel_quitado", false)) {
+            SharedPreferences.Editor e = prefs.edit().putBoolean("panel_quitado", true).putBoolean("panel_asa", false);
+            for (String[] g : GESTOS) if ("panel".equals(prefs.getString(g[0], g[2]))) e.putString(g[0], g[2]);
             e.apply();
         }
         // Una sola vez: agregar el botón «Extra tenue» que Jose pidió al final de su panel
@@ -342,7 +343,6 @@ public class MainActivity extends Activity {
         construirInicio();
         cargarApps();
         cargarPaquete();
-        if (getIntent() != null && getIntent().getBooleanExtra("editor_panel", false)) ui.postDelayed(() -> panel().abrirEditor("temas"), 400);
     }
 
     @Override
@@ -409,9 +409,8 @@ public class MainActivity extends Activity {
         if (barberia != null) barberia.cerrarCaja();
         if (noticias != null) noticias.cerrar();
         if (i != null && i.getBooleanExtra("caja", false)) ui.postDelayed(() -> barberia().abrirCaja("hoy"), 150);
-        if (i != null && i.getBooleanExtra("panel", false)) ui.postDelayed(() -> panel().abrir(), 120);
+        if (i != null && i.getBooleanExtra("panel", false)) ui.postDelayed(this::bajarNotificaciones, 120);
         if (i != null && i.getBooleanExtra("pedir_apagar", false)) pedirPermisoApagar();
-        if (i != null && i.getBooleanExtra("editor_panel", false)) ui.postDelayed(() -> panel().abrirEditor("temas"), 150);
         if (i != null && i.getBooleanExtra("ajustes_panel", false)) { abrirAjustes(); ui.postDelayed(this::irAjustesPanel, 250); }
     }
 
@@ -461,26 +460,6 @@ public class MainActivity extends Activity {
 
     void irAjustesPanel() { if (ajustesScroll != null && seccionPanel != null) ajustesScroll.smoothScrollTo(0, Math.max(0, seccionPanel.getTop() - dp(10))); }
 
-    String gestoDelPanel() {
-        List<String> g = new ArrayList<>();
-        for (String[] x : GESTOS) if ("panel".equals(accionDe(x[0]))) g.add(x[1]);
-        return g.isEmpty() ? "Todavía no tiene gesto · tocá para escoger" : TextUtils.join(" · ", g);
-    }
-
-    void elegirGestoPanel() {
-        String[] nombres = new String[(Panel.GESTOS_PANEL.length - 1) + 1];
-        for (int k = 0; k < (Panel.GESTOS_PANEL.length - 1); k++) nombres[k] = Panel.GESTOS_PANEL[k][1] + (k == 0 ? " (recomendado)" : "");
-        nombres[nombres.length - 1] = "Ninguno";
-        dialogo().setTitle("¿Cómo abrir el Panel Meraki?").setItems(nombres, (d, w) -> {
-            SharedPreferences.Editor e = prefs.edit();
-            for (String[] g : GESTOS) if ("panel".equals(accionDe(g[0]))) e.putString(g[0], g[2]);
-            if (w < (Panel.GESTOS_PANEL.length - 1)) e.putString(Panel.GESTOS_PANEL[w][0], "panel");
-            e.apply();
-            aplicarTodo();
-            if (w == 0) toast("Listo: deslizá hacia abajo en el inicio. Las notificaciones están dentro del panel.");
-        }).setNegativeButton("Cancelar", null).show();
-    }
-
     String nombreTile(int n) {
         String k = prefs.getString("tile_app" + n, "");
         App ap = k.isEmpty() ? null : porKey.get(k);
@@ -489,7 +468,7 @@ public class MainActivity extends Activity {
 
     void explicarTiles() {
         dialogo().setTitle("Botones Meraki en el panel de Samsung")
-                .setMessage("1. Bajá el panel de Samsung con dos dedos.\n2. Tocá el lápiz ✏️ (arriba).\n3. Buscá los botones de «Meraki Launcher»: Panel Meraki, Apagar pantalla y tus 3 apps.\n4. Mantené presionado uno y arrastralo arriba, donde lo querás.\n\nSamsung les pone su propio color; el nombre y el ícono son de Meraki.")
+                .setMessage("1. Bajá el panel de Samsung con dos dedos.\n2. Tocá el lápiz ✏️ (arriba).\n3. Buscá los botones de «Meraki Launcher»: Apagar pantalla y tus 3 apps.\n4. Mantené presionado uno y arrastralo arriba, donde lo querás.\n\nSamsung les pone su propio color; el nombre y el ícono son de Meraki.")
                 .setPositiveButton("Entendido", null).show();
     }
 
@@ -744,7 +723,10 @@ public class MainActivity extends Activity {
     }
 
     String accionDe(String gesto) {
-        for (String[] g : GESTOS) if (g[0].equals(gesto)) return prefs.getString(gesto, g[2]);
+        for (String[] g : GESTOS) if (g[0].equals(gesto)) {
+            String v = prefs.getString(gesto, g[2]);
+            return "panel".equals(v) ? g[2] : v; // el Panel Meraki ya no existe
+        }
         return "nada";
     }
 
@@ -759,7 +741,6 @@ public class MainActivity extends Activity {
         switch (a) {
             case "cajon": abrirCajon(); return true;
             case "notificaciones": bajarNotificaciones(); return true;
-            case "panel": panel().abrir(); return true;
             case "buscar": abrirCajon(); buscar.requestFocus(); mostrarTeclado(); return true;
             case "google": abrirGoogle(); return true;
             case "ajustes": abrirAjustes(); return true;
@@ -2682,18 +2663,19 @@ public class MainActivity extends Activity {
         opcion(l, "Cómo se abre", dirNoticias() == 1 ? "Deslizá el dedo a la derecha en el inicio" : dirNoticias() == -1 ? "Deslizá el dedo a la izquierda en el inicio" : "Sin gesto · tocá para escoger", this::elegirGestoNoticias);
         opcion(l, "Fuentes", noticias().activas().size() + " de " + Noticias.FUENTES.length + " · tocá para escoger", () -> noticias().elegirFuentes());
 
-        seccion(l, "Panel Meraki");
+        seccion(l, "Botones Meraki en el panel de Samsung");
         seccionPanel = l.getChildAt(l.getChildCount() - 1);
-        opcion(l, "Abrir el Panel Meraki", "Tus ajustes rápidos: Wi-Fi, linterna, brillo, sonido y tus apps", () -> { cerrarAjustes(); panel().abrir(); });
-        opcion(l, "Personalizar el panel", "24 temas, fondos con foto o degradado, formas y tamaños · viendo cómo queda", () -> panel().abrirEditor("temas"));
-        opcion(l, "Cómo se abre", gestoDelPanel(), this::elegirGestoPanel);
-        opcion(l, "Botones del panel y de Samsung", panel().botones().size() + " botones · permisos · botones Meraki en el panel de Samsung", () -> panel().abrirEditor("cuales"));
+        for (int n = 1; n <= 3; n++) {
+            final int k = n;
+            opcion(l, "Botón " + k, nombreTile(k), () -> elegirApp("Botón " + k + " del panel de Samsung", x -> { guardar("tile_app" + k, x.key()); actualizarTiles(); }));
+        }
+        opcion(l, "Cómo ponerlos", "En el panel de Samsung, con su lápiz ✏️", this::explicarTiles);
 
         seccion(l, "Gestos");
         for (String[] g : GESTOS) opcion(l, g[1], nombreGesto(g[0]), () -> elegirGesto(g[0], g[1]));
         if (merakiPanelActivo()) opcion(l, "Apagar la pantalla", puedeApagar() ? "Ya lo hace Meraki Panel y la huella sigue funcionando. Tocá para quitar el permiso viejo de administrador" : "Lo hace Meraki Panel: la huella sigue funcionando al desbloquear", puedeApagar() ? this::quitarPermisoApagar : () -> toast("Ya está listo."));
-        else if (puedeApagar()) opcion(l, "Quitar permiso de apagar pantalla", "Ojo: así Android pide el patrón en vez de la huella. Con Meraki Panel activo no hace falta", this::quitarPermisoApagar);
-        else opcion(l, "Permitir apagar la pantalla", "Para usar «Apagar la pantalla» en un gesto (mejor con Meraki Panel: no te quita la huella)", this::pedirPermisoApagar);
+        else if (puedeApagar()) opcion(l, "Quitar permiso de apagar pantalla", "Ojo: así Android pide el patrón en vez de la huella al desbloquear", this::quitarPermisoApagar);
+        else opcion(l, "Permitir apagar la pantalla", "Para usar «Apagar la pantalla» en un gesto. Ojo: así Android pide el patrón en vez de la huella", this::pedirPermisoApagar);
 
         seccion(l, "Fondo");
         opcion(l, "Fondo", nombre(FONDOS, fondo), () -> elegir("Fondo", FONDOS, "fondo", fondo));
