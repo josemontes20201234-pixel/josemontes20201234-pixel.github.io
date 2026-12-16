@@ -34,9 +34,9 @@ final class Voz implements TextToSpeech.OnInitListener {
         aplicarAjustes();
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { if (alEmpezar != null) alEmpezar.run(); }
-            @Override public void onDone(String id) { if (alTerminar != null) alTerminar.run(); }
-            @Override public void onError(String id) { if (alTerminar != null) alTerminar.run(); }
-            @Override public void onStop(String id, boolean interrumpido) { if (alTerminar != null) alTerminar.run(); }
+            @Override public void onDone(String id) { Audio.devolverMusica(ctx); if (alTerminar != null) alTerminar.run(); }
+            @Override public void onError(String id) { Audio.devolverMusica(ctx); if (alTerminar != null) alTerminar.run(); }
+            @Override public void onStop(String id, boolean interrumpido) { Audio.devolverMusica(ctx); if (alTerminar != null) alTerminar.run(); }
         });
         lista = true;
         if (pendiente != null) { decir(pendiente); pendiente = null; }
@@ -45,6 +45,9 @@ final class Voz implements TextToSpeech.OnInitListener {
     void decir(String t) {
         if (t == null || t.isEmpty()) return;
         if (!lista) { pendiente = t; return; }
+        // la música baja mientras Zeus habla y vuelve sola (no se pausa)
+        tts.setAudioAttributes(Audio.atributos());
+        Audio.bajarMusica(ctx);
         tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "zeus");
     }
 

@@ -59,6 +59,9 @@ import java.util.concurrent.TimeUnit;
 public final class Control extends AccessibilityService {
     /** El servicio cuando Jose lo tiene activado en Accesibilidad (si no, null). */
     static volatile Control activo;
+    /** Lo que se hace cuando termina un trabajo (la llamada en segundo plano vuelve a escuchar). Se llama en el hilo principal. */
+    static volatile Runnable alTerminar;
+    private volatile boolean avisarAlCallar;
 
     private Handler h;
     private WindowManager wm;
@@ -87,7 +90,10 @@ public final class Control extends AccessibilityService {
         wm = getSystemService(WindowManager.class);
         d = getResources().getDisplayMetrics().density;
         voz = new Voz(this);
-        voz.alHablar(null, () -> { if (oirAlCallar) { oirAlCallar = false; h.post(this::escucharSiNo); } });
+        voz.alHablar(null, () -> {
+            if (oirAlCallar) { oirAlCallar = false; h.post(this::escucharSiNo); }
+            if (avisarAlCallar) { avisarAlCallar = false; h.post(Control::avisarFin); }
+        });
         activo = this;
     }
 
@@ -218,6 +224,7 @@ public final class Control extends AccessibilityService {
             quitarBarra();
             if (oido != null) oido.cancel();
             if (decir != null && voz != null) voz.decir(decir);
+            avisarFin();
         });
     }
 
@@ -266,8 +273,15 @@ public final class Control extends AccessibilityService {
         trabajando = false;
         final String f = fin;
         Red.prefs(this).edit().putString("control_ultimo", meta + " → " + f).putLong("control_ultimo_t", System.currentTimeMillis()).apply();
-        h.post(() -> { terminarBarra(f); voz.decir(f); });
+        h.post(() -> {
+            terminarBarra(f);
+            avisarAlCallar = true;
+            voz.decir(f);
+            h.postDelayed(() -> { if (avisarAlCallar) { avisarAlCallar = false; avisarFin(); } }, 4000 + 70L * f.length()); // por si la voz no avisa
+        });
     }
+
+    private static void avisarFin() { Runnable r = alTerminar; if (r != null) r.run(); }
 
     private JSONObject pedir(String meta, Pantalla p, JSONArray pasos) {
         JSONObject b = new JSONObject();

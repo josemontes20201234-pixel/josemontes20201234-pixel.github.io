@@ -116,6 +116,10 @@ public class MainActivity extends Activity {
     private Button llamadaSi;
     private long llamadaInicio, llamadaNum, vigiaDesde;
     private boolean colgarAlTerminar;
+    // la llamada en segundo plano: sigue con la app escondida; si te quedás callado, queda en espera (sin micrófono) hasta «Hablar»
+    private boolean enEspera, enFondo;
+    private TextView fondoTxt;
+    private Button fondoBoton, audifonosBoton;
     // Ajustes de Zeus: cerebro, forma de hablar, voz y tope del mes
     private LinearLayout cerebroOpciones, personalidadOpciones, topeOpciones;
     private TextView vozTxt, topeTxt;
@@ -169,6 +173,7 @@ public class MainActivity extends Activity {
             @Override public void oyendo(String t) { if (llamadaVos != null) llamadaVos.setText("Vos: «" + t + "…»"); }
             @Override public void dijo(String t) { dijoEnLlamada(t); }
             @Override public void silencio(int accion) {
+                if (enFondo && !enPantalla) { ponerEnEspera(); return; } // con la música sonando no pregunta ni cuelga: espera
                 if (accion == Logica.LLAMADA_PREGUNTAR) decirEnLlamada("¿Seguís ahí?");
                 else despedirse("Como ya no te oigo, cuelgo. " + Logica.despedidaLlamada(Zeus.personalidad(MainActivity.this)));
             }
@@ -491,6 +496,28 @@ public class MainActivity extends Activity {
         controlPinBoton.setOnClickListener(v -> cambiarPin());
         col.addView(controlPinBoton, margen(10));
 
+        // la llamada en segundo plano, con la música sonando
+        col.addView(subtitulo("LLAMADA EN SEGUNDO PLANO"), margen(22));
+        fondoTxt = texto("", 15, TEXTO);
+        col.addView(fondoTxt, margen(8));
+        fondoBoton = boton("", false);
+        fondoBoton.setOnClickListener(v -> {
+            SharedPreferences pr = Red.prefs(this);
+            pr.edit().putBoolean("fondo", !pr.getBoolean("fondo", true)).apply();
+            pintarFondo();
+        });
+        col.addView(fondoBoton, margen(10));
+        audifonosBoton = boton("", false);
+        audifonosBoton.setOnClickListener(v -> {
+            SharedPreferences pr = Red.prefs(this);
+            pr.edit().putBoolean("bt_audifonos", !pr.getBoolean("bt_audifonos", false)).apply();
+            pintarFondo();
+        });
+        col.addView(audifonosBoton, margen(10));
+        Button dormir = boton("Que Android no duerma a Zeus", false);
+        dormir.setOnClickListener(v -> noDormirZeus());
+        col.addView(dormir, margen(10));
+
         col.addView(subtitulo("ESTILO DE ZEUS"), margen(22));
         for (int i = 0; i < Estilo.TODOS.length; i += 2) {
             LinearLayout fe = filaDeCajitas();
@@ -627,6 +654,8 @@ public class MainActivity extends Activity {
         Notis.oyente = this::llegaronWhatsApp;
         pintarWhatsApp();
         pintarControl();
+        pintarFondo();
+        if (enLlamada() && enEspera) despertarLlamada(); // volviste a Zeus: te escucha otra vez
         pintarCorreo();
         if (System.currentTimeMillis() - Red.prefs(this).getLong("correo_conectando", 0) < 15 * 60000L) refrescarCorreo(); // volvió de conectar un correo
         saludo.setText(Logica.saludo(System.currentTimeMillis()) + ", Jose");
@@ -649,7 +678,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (capaLlamada != null) colgar(); // con la app escondida (o la pantalla apagada) la llamada se cuelga
+        // con la app escondida (o la pantalla apagada) la llamada sigue si está en segundo plano; si no, se cuelga
+        if (capaLlamada != null && !(enFondo && EnFondo.corriendo)) colgar();
         enPantalla = false; // con la app escondida el micrófono descansa, aunque Zeus termine de hablar después
         Notis.oyente = null; // y los WhatsApp no se leen en voz alta
         porLeer.clear();
@@ -678,6 +708,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (oido != null) oido.destroy();
         llamada.colgar();
+        terminarFondo();
         manos.apagar();
         voz.cerrar();
         super.onDestroy();
@@ -893,7 +924,9 @@ public class MainActivity extends Activity {
         llamadaInicio = System.currentTimeMillis();
         llamadaNum++;
         colgarAlTerminar = false;
+        enEspera = false;
         llamada.empezar();
+        empezarFondo();
         nucleo.estado(Nucleo.REPOSO);
         nucleoLlamada.estado(Nucleo.REPOSO);
         llamadaEstado.setText("Conectando…");
@@ -994,7 +1027,7 @@ public class MainActivity extends Activity {
         int e = nucleoLlamada.estado();
         if (e == Nucleo.HABLANDO) voz.callar(); // al callarse vuelve a escuchar
         else if (e == Nucleo.ESCUCHANDO) llamada.mandarYa();
-        else if (e == Nucleo.REPOSO) llamada.aEscuchar(0);
+        else if (e == Nucleo.REPOSO) { if (enEspera) despertarLlamada(); else llamada.aEscuchar(0); }
     }
 
     /** En la llamada el núcleo grande muestra lo que pasa; cuando Zeus queda libre, vuelve a escuchar (nunca se queda dormido). */
@@ -1022,7 +1055,7 @@ public class MainActivity extends Activity {
                 voz.callar(); // nadie habla dos minutos seguidos: la voz del teléfono se trabó
             }
             if (colgarAlTerminar) { colgar(); return; }
-            if (nucleo.estado() == Nucleo.PENSANDO || llamada.atenta()) return;
+            if (enEspera || nucleo.estado() == Nucleo.PENSANDO || llamada.atenta()) return;
             llamada.aEscuchar(0);
         }
     };
@@ -1056,6 +1089,63 @@ public class MainActivity extends Activity {
         raiz.postDelayed(colgarYa, 8000); // por si la voz no avisa que terminó
     }
 
+    // ---------- la llamada en segundo plano (EnFondo)
+
+    private void empezarFondo() {
+        enFondo = false;
+        if (!Red.prefs(this).getBoolean("fondo", true)) return;
+        EnFondo.oyente = new EnFondo.Oyente() {
+            @Override public void hablar() { runOnUiThread(() -> { if (enLlamada()) { pitar(); despertarLlamada(); } }); }
+            @Override public void colgar() { runOnUiThread(MainActivity.this::colgar); }
+        };
+        Control.alTerminar = () -> { if (enLlamada() && enEspera) raiz.postDelayed(this::despertarLlamada, 600); };
+        String bt = Audio.usarAudifonos(this);
+        enFondo = EnFondo.empezar(this, bt == null ? "Zeus te escucha aunque salgás de la app." : "Zeus te escucha por " + bt + ".");
+    }
+
+    private void terminarFondo() {
+        enFondo = false;
+        enEspera = false;
+        EnFondo.oyente = null;
+        Control.alTerminar = null;
+        EnFondo.parar(this);
+        Audio.soltarAudifonos(this);
+    }
+
+    /** Te quedaste callado (o Zeus está manejando el teléfono): el micrófono descansa para que la música siga, hasta «Hablar». */
+    private void ponerEnEspera() {
+        if (!enLlamada()) return;
+        enEspera = true;
+        llamada.pausar();
+        estadoEnLlamada(Nucleo.REPOSO);
+        if (llamadaEstado != null) llamadaEstado.setText("En espera: tocá el núcleo o «Hablar» en la notificación");
+        EnFondo.aviso(this, "En espera. Tocá «Hablar» cuando me necesités.");
+    }
+
+    private void despertarLlamada() {
+        if (!enLlamada()) return;
+        enEspera = false;
+        EnFondo.aviso(this, "Zeus te escucha aunque salgás de la app.");
+        if (voz.hablando()) return; // cuando termine de hablar vuelve a escuchar solo
+        llamada.despertar();
+    }
+
+    private void pintarFondo() {
+        if (fondoTxt == null) return;
+        boolean f = Red.prefs(this).getBoolean("fondo", true), bt = Audio.quiereAudifonos(this);
+        fondoTxt.setText("Con esto podés hablar con Zeus mientras usás otras apps o con la pantalla apagada: empezá la llamada (el micrófono de abajo) y salite de Zeus. Cuando Zeus habla, tu música baja un momento y sigue; no se pausa. Si te quedás callado un rato, Zeus queda en espera para no estorbar la música: tocá «Hablar» en la notificación o la burbuja."
+                + "\n\nPara que Android no lo duerma: Settings › Battery › Background usage limits › Never sleeping apps › agregá Zeus y tu app de música."
+                + "\nMúsica en la bocina y Zeus en los audífonos: Settings › Sounds and vibration › Separate app sound › encendelo, escogé tu app de música y la bocina."
+                + "\n\nMicrófono de los audífonos: " + (bt ? "SÍ" : "NO") + ". Si lo encendés, Zeus te oye por los audífonos Bluetooth, pero en muchos teléfonos ese modo calla la música de la bocina mientras dura la llamada. Con NO, Zeus te oye por el micrófono del teléfono y te habla por los audífonos.");
+        fondoBoton.setText("Llamada en segundo plano: " + (f ? "SÍ" : "NO"));
+        audifonosBoton.setText("Micrófono de los audífonos Bluetooth: " + (bt ? "SÍ" : "NO"));
+    }
+
+    private void noDormirZeus() {
+        try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+        catch (ActivityNotFoundException e) { fondoTxt.setText("No pude abrir los ajustes de batería. Buscá «Never sleeping apps» en Settings › Battery."); }
+    }
+
     /** Cuelga: se quita la pantalla de la llamada, el micrófono descansa y la portada vuelve a como estaba. */
     private void colgar() {
         raiz.removeCallbacks(vigiaLlamada);
@@ -1063,6 +1153,7 @@ public class MainActivity extends Activity {
         boolean despedida = colgarAlTerminar;
         colgarAlTerminar = false;
         llamada.colgar();
+        terminarFondo();
         if (capaLlamada == null) return;
         if (!despedida) voz.callar(); // colgaste mientras hablaba: se calla
         if (nucleoLlamada != null) nucleoLlamada.pausar();
@@ -1388,6 +1479,7 @@ public class MainActivity extends Activity {
                 JSONObject mn = r.optJSONObject("manos");
                 if (mn != null) {
                     Control c = Control.activo;
+                    if (c != null && enLlamada()) ponerEnEspera(); // que la llamada no oiga lo que hace el control
                     String no = c != null ? c.empezar(mn.optString("meta"))
                             : Control.activado(this) ? "El control está encendido, pero Android todavía no lo arrancó. Apagalo y encendelo otra vez en Accesibilidad y probá de nuevo."
                             : "Para manejar el teléfono, activá a Zeus en Ajustes de Zeus › Control del teléfono.";

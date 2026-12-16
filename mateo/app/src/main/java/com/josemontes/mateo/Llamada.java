@@ -73,6 +73,15 @@ final class Llamada implements RecognitionListener {
         h.postDelayed(escucharYa, esperaMs);
     }
 
+    /** Sale de la espera (en segundo plano): el silencio vuelve a contar desde cero. */
+    void despertar() {
+        if (!activa) return;
+        vacios = 0;
+        fallos = 0;
+        sinRed = 0;
+        aEscuchar(0);
+    }
+
     /** Zeus va a pensar o a hablar: el micrófono descansa. */
     void pausar() {
         h.removeCallbacks(escucharYa);
