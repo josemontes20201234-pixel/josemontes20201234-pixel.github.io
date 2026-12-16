@@ -1360,7 +1360,7 @@ public class MainActivity extends Activity {
         boolean deLlamada = enLlamada();
         long num = llamadaNum;
         new Thread(() -> {
-            JSONObject r = Zeus.chat(this, texto, h, meta(), wa, deLlamada, Control.activo != null);
+            JSONObject r = Zeus.chat(this, texto, h, meta(), wa, deLlamada, Control.activo != null || Control.activado(this));
             runOnUiThread(() -> {
                 estadoNucleo(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
@@ -1388,7 +1388,9 @@ public class MainActivity extends Activity {
                 JSONObject mn = r.optJSONObject("manos");
                 if (mn != null) {
                     Control c = Control.activo;
-                    String no = c == null ? "Para manejar el teléfono, activá a Zeus en Ajustes de Zeus › Control del teléfono." : c.empezar(mn.optString("meta"));
+                    String no = c != null ? c.empezar(mn.optString("meta"))
+                            : Control.activado(this) ? "El control está encendido, pero Android todavía no lo arrancó. Apagalo y encendelo otra vez en Accesibilidad y probá de nuevo."
+                            : "Para manejar el teléfono, activá a Zeus en Ajustes de Zeus › Control del teléfono.";
                     if (no != null) contestar(no, false);
                 }
             });

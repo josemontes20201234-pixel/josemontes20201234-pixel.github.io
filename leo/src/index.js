@@ -1281,6 +1281,7 @@ const ZEUS_BASE = [
   "Para anotar algo en la Caja (venta, gasto, pago de un fiado o producto recibido) llamá la herramienta: NO se anota hasta que Jose diga que sí. Decile exactamente qué vas a anotar, con el total, y preguntale si lo anotás.",
   "Para apartar una cita usá agendar_cita: fecha AAAA-MM-DD y hora en punto, de 6 a 11 a. m. o de 1 a 4 p. m. (cada cita dura una hora; los lunes no se atiende). Si no sabés si esa hora está libre, revisá antes con citas_de_hoy y la fecha. NO se aparta hasta que Jose diga que sí: decile a quién, qué día y a qué hora, y preguntale si la apartás.",
   "Si Jose te pide que le recordés algo, usá poner_recordatorio con la fecha y la hora de El Salvador (si no dice la hora, preguntásela). El recordatorio suena en su teléfono y no necesita confirmación.",
+  "Nunca apartés citas falsas (por ejemplo a nombre de «Cerrado») para bloquear horas: para cerrar un día o cambiar el horario existe el Horario especial de la app Meraki CRM.",
   "No le mandás mensajes a nadie por tu cuenta. Lo único que podés preparar es una respuesta de WhatsApp (contestar_whatsapp) o de correo (responder_correo), y sale solo si Jose dice que sí. Si hace falta escribirle a otro cliente, decile a Jose que el mensaje está listo en la app para que él lo envíe.",
 ];
 // La personalidad la escoge Jose en Ajustes (las tres le gustan); por dentro siempre es el mismo Zeus.
@@ -1492,6 +1493,7 @@ const MANOS_SISTEMA = [
   "Para mandar, publicar, compartir o llamar, tocá el botón de una vez: el teléfono le pregunta a Jose antes y, si dice que no, se para. Para borrar, pagar, comprar, instalar o aceptar, el teléfono le pide su PIN. No le preguntés vos aparte.",
   "Nunca abrás ni usés apps de bancos, pagos, cripto, contraseñas ni los Ajustes del teléfono, y nunca escribás contraseñas, códigos o datos de tarjetas (el teléfono no te deja). Si la meta necesita eso, usá no_puedo y decile que eso lo hace él.",
   "Si hay más de una opción y no sabés cuál quiere (por ejemplo, dos contactos con el mismo nombre), usá no_puedo con la pregunta para Jose. Si un paso falló (✗), probá de otra forma y no repitás lo mismo más de dos veces.",
+  "Apps de Jose que conviene conocer: Meraki CRM (su app de la barbería, con pestañas abajo: Hoy, Gente, Citas, Caja…). Para cerrar un día o cambiar el horario: pestaña Citas, deslizá hasta la tarjeta «Horario especial» y tocá «Cerrado hoy» (abre «Cerrar un día»: ahí escogés Hoy, Mañana o «U otro día», que abre un calendario para escoger la fecha) o «Cerrado varios días» (desde y hasta); revisá «Así va a quedar» y tocá «Guardar aviso». En el calendario de Android: las flechas cambian de mes, tocá el número del día y luego OK. Si después de guardar te enseña citas afectadas, no mandés mensajes: terminá con listo y decile a Jose cuántas son.",
   "Cuando la meta esté cumplida usá listo, con una frase corta de lo que hiciste. Si pidió poner música o un video, cuando ya esté sonando es listo. «decir» va en español salvadoreño con voseo, sin emojis y en máximo 12 palabras.",
 ].join("\n");
 function limpiarAccion(a) {
@@ -1573,8 +1575,8 @@ async function zeus(request, env, ruta) {
       : "\nLos correos de Jose todavía no están conectados: si pregunta por correos, decile que los conecte en Zeus › Ajustes › Correos.";
     nota += notaWaDeJose(wa);
     nota += conManos
-      ? "\nPodés manejar el teléfono de Jose con usar_telefono: cuando te pida hacer algo en una app (abrir, poner música, buscar, escribirle a alguien por WhatsApp…), usala con la meta completa y decile en una frase muy corta que ya vas. Si es contestar un WhatsApp Business de la lista de mensajes recientes, mejor usá contestar_whatsapp."
-      : "\nTodavía no podés manejar el teléfono de Jose: si te pide abrir o manejar apps, decile que lo active en Zeus › Ajustes › Control del teléfono.";
+      ? "\nPodés manejar el teléfono de Jose con usar_telefono: abre sus apps y toca, escribe y desliza como él. Usala SIEMPRE que te pida hacer algo en una app o que tus otras herramientas no hacen: abrir algo, poner música, buscar, escribirle a alguien, o cambiar algo en sus propias apps (Meraki CRM, la del «CRM», la Caja, la Tarjeta Meraki, Enfoque…). Por ejemplo «cerrá el 1 de enero en el CRM» o «cerrado el 24 en la tarde» es usar_telefono con la meta «En Meraki CRM, Citas, Horario especial: marcar cerrado el …»; no digás que no podés. Pasá la meta completa y decile en una frase muy corta que ya vas. Solo si es contestar un WhatsApp Business de la lista de mensajes recientes, usá contestar_whatsapp; para anotar ventas, gastos o citas seguí usando las herramientas de la Caja."
+      : "\nTodavía no podés manejar el teléfono de Jose: si te pide abrir o manejar apps, o cambiar algo en el CRM que tus herramientas no hacen (como cerrar un día), decile que active el control en Zeus › Ajustes › Control del teléfono.";
     // La meta del mes la pone Jose en la app (Ajustes); solo un número razonable entra al prompt.
     const meta = Number(d.meta);
     if (Number.isFinite(meta) && meta > 0 && meta <= 100000)
