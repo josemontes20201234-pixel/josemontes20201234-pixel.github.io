@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_descripcion">El núcleo de Zeus con lo vendido hoy, tus citas y la meta del mes. Tocá el micrófono para hablarle.</string>
+    <string name="control_resumen">Zeus abre y maneja tus apps cuando se lo pedís por voz.</string>
+    <string name="control_descripcion">Con esto Zeus puede abrir apps, tocar, escribir y deslizar en tu teléfono cuando vos se lo pedís, y ve el texto de la pantalla mientras trabaja. Nunca toca bancos, pagos, cripto, contraseñas ni los ajustes del teléfono; te pregunta antes de mandar, publicar o llamar, y pide tu PIN para borrar, pagar o instalar. Arriba ves lo que está haciendo y el botón Parar.</string>
 </resources>

@@ -18,7 +18,8 @@ final class Zeus {
     /** «meta»: la meta del mes de Jose (ventas − gastos), para que Zeus sepa de cuánto es si le pregunta cómo va. */
     /** «wa»: si Zeus tiene acceso a los WhatsApp y los mensajes recientes (solo de este teléfono; el servidor no los guarda). */
     /** «llamada»: si es una llamada de voz (respuestas de plática, más cortas y rápidas). */
-    static JSONObject chat(Context c, String texto, JSONArray historial, double meta, JSONObject wa, boolean llamada) {
+    /** «manos»: si Zeus puede manejar el teléfono (Control activado en Accesibilidad): entonces puede devolver {"manos": {"meta": …}}. */
+    static JSONObject chat(Context c, String texto, JSONArray historial, double meta, JSONObject wa, boolean llamada, boolean manos) {
         JSONObject b = new JSONObject();
         try {
             b.put("texto", texto);
@@ -28,6 +29,7 @@ final class Zeus {
             b.put("cerebro", cerebro(c));
             b.put("personalidad", personalidad(c));
             if (llamada) b.put("llamada", true);
+            if (manos) b.put("manos", true);
         } catch (Exception ignored) {}
         return revisar(c, Red.post(c, "/zeus/chat", b));
     }

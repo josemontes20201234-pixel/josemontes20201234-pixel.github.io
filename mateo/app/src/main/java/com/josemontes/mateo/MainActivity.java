@@ -30,6 +30,7 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -96,7 +97,8 @@ public class MainActivity extends Activity {
     private String pendienteId, pendienteTipo, respuestaPedida;
     private JSONObject pendienteWa; // la respuesta de WhatsApp que espera el «sí» (se manda desde este teléfono)
     private final List<String> porLeer = new ArrayList<>(); // WhatsApp que llegaron mientras Zeus escuchaba, pensaba o hablaba
-    private TextView correoTxt, waTxt;
+    private TextView correoTxt, waTxt, controlTxt;
+    private Button controlPinBoton;
     // la oficina: cada ayudante de Zeus en su escritorio, visto desde arriba
     private Oficina oficina;
     private TextView oficinaTxt;
@@ -478,6 +480,17 @@ public class MainActivity extends Activity {
         });
         col.addView(waLeerBoton, margen(10));
 
+        // el control del teléfono (Accesibilidad): Zeus abre y maneja apps por voz, con tu PIN para lo delicado
+        col.addView(subtitulo("CONTROL DEL TELÉFONO"), margen(22));
+        controlTxt = texto("", 15, TEXTO);
+        col.addView(controlTxt, margen(8));
+        Button activarControl = boton("Activar en Accesibilidad", true);
+        activarControl.setOnClickListener(v -> abrirAccesibilidad());
+        col.addView(activarControl, margen(10));
+        controlPinBoton = boton("", false);
+        controlPinBoton.setOnClickListener(v -> cambiarPin());
+        col.addView(controlPinBoton, margen(10));
+
         col.addView(subtitulo("ESTILO DE ZEUS"), margen(22));
         for (int i = 0; i < Estilo.TODOS.length; i += 2) {
             LinearLayout fe = filaDeCajitas();
@@ -575,6 +588,12 @@ public class MainActivity extends Activity {
     }
 
     private void manejar(Intent i) {
+        if (i != null && "orden".equals(i.getStringExtra("accion"))) { // solo órdenes sencillas («abrí Contactos»); nunca el cerebro
+            String t = i.getStringExtra("texto");
+            i.removeExtra("accion");
+            if (t != null) raiz.postDelayed(() -> ordenLocal(t), 300);
+            return;
+        }
         if (i != null && "escuchar".equals(i.getStringExtra("accion"))) { // desde el widget: te escucha apenas abre
             i.removeExtra("accion");
             raiz.postDelayed(this::llamar, 500);
@@ -607,6 +626,7 @@ public class MainActivity extends Activity {
         enPantalla = true;
         Notis.oyente = this::llegaronWhatsApp;
         pintarWhatsApp();
+        pintarControl();
         pintarCorreo();
         if (System.currentTimeMillis() - Red.prefs(this).getLong("correo_conectando", 0) < 15 * 60000L) refrescarCorreo(); // volvió de conectar un correo
         saludo.setText(Logica.saludo(System.currentTimeMillis()) + ", Jose");
@@ -1307,7 +1327,24 @@ public class MainActivity extends Activity {
             if (Logica.esSi(texto)) { confirmar(true); return; }
             if (Logica.esNo(texto)) { confirmar(false); return; }
         }
+        if (ordenLocal(texto)) return;
         preguntar(texto);
+    }
+
+    /** «abrí WhatsApp», «regresá», «andá al inicio»: con el control del teléfono activado se hacen aquí mismo, sin gastar. */
+    private boolean ordenLocal(String texto) {
+        Control c = Control.activo;
+        String orden = c == null ? null : ReglasControl.ordenLocal(texto);
+        if (orden == null) return false;
+        pregunta.setText("Vos: «" + texto + "»");
+        pregunta.setVisibility(View.VISIBLE);
+        String t = c.ordenRapida(orden);
+        respuesta.setTextColor(TEXTO);
+        respuesta.setText(t);
+        recordar("jose", texto);
+        recordar("zeus", t);
+        if (!t.startsWith("Abriendo") && !"Listo.".equals(t)) voz.decir(t);
+        return true;
     }
 
     private void preguntar(String texto) {
@@ -1323,7 +1360,7 @@ public class MainActivity extends Activity {
         boolean deLlamada = enLlamada();
         long num = llamadaNum;
         new Thread(() -> {
-            JSONObject r = Zeus.chat(this, texto, h, meta(), wa, deLlamada);
+            JSONObject r = Zeus.chat(this, texto, h, meta(), wa, deLlamada, Control.activo != null);
             runOnUiThread(() -> {
                 estadoNucleo(Nucleo.REPOSO);
                 String t = r.optString("texto", "");
@@ -1347,6 +1384,13 @@ public class MainActivity extends Activity {
                     repintarHoy();
                 }
                 pintarGasto(r);
+                // «abrí Spotify y poné…»: Zeus maneja el teléfono (Control) para cumplirlo
+                JSONObject mn = r.optJSONObject("manos");
+                if (mn != null) {
+                    Control c = Control.activo;
+                    String no = c == null ? "Para manejar el teléfono, activá a Zeus en Ajustes de Zeus › Control del teléfono." : c.empezar(mn.optString("meta"));
+                    if (no != null) contestar(no, false);
+                }
             });
         }).start();
     }
@@ -2274,6 +2318,62 @@ public class MainActivity extends Activity {
         }
         contestar(t, true);
         recordar("zeus", t);
+    }
+
+    private void pintarControl() {
+        if (controlTxt == null) return;
+        boolean on = Control.activo != null || Control.activado(this), pin = Control.tienePin(this);
+        String ultimo = Red.prefs(this).getString("control_ultimo", "");
+        controlTxt.setText((on ? "Zeus puede manejar tu teléfono ✓\nDecile «abrí Spotify y poné música de Bad Bunny», «buscá cortes fade en YouTube» o «escribile a Carlos por WhatsApp que ya voy». También desde la burbuja: dejala apretada y decíselo."
+                        : "Zeus todavía no puede manejar tu teléfono. Tocá «Activar en Accesibilidad», entrá a «Installed apps» › «Zeus: manejar el teléfono» y encendelo.\nSi sale «ajuste restringido»: Ajustes › Aplicaciones › Zeus › ⋮ (arriba a la derecha) › Permitir ajustes restringidos, y probá otra vez.")
+                + "\n\nNunca toca bancos, pagos, cripto, contraseñas, códigos ni los Ajustes del teléfono. Antes de mandar, publicar o llamar te pregunta; para borrar, pagar, comprar o instalar te pide tu PIN. Arriba ves lo que hace y el botón «Parar»."
+                + (pin ? "\nTu PIN ✓" : "\nTodavía no tenés PIN: creálo para que Zeus pueda hacer lo delicado cuando vos lo confirmés.")
+                + (ultimo.isEmpty() ? "" : "\n\nLo último: " + ReglasControl.corto(ultimo, 220)));
+        controlPinBoton.setText(pin ? "Cambiar tu PIN" : "Crear tu PIN");
+    }
+
+    private void abrirAccesibilidad() {
+        Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(i); }
+        catch (ActivityNotFoundException e) { controlTxt.setText("No pude abrir los ajustes. Buscá «Accesibilidad» en los Ajustes del teléfono y encendé «Zeus: manejar el teléfono»."); }
+    }
+
+    /** El PIN de Jose para lo delicado: de 4 a 8 números. En el teléfono solo queda su huella. */
+    private void cambiarPin() {
+        boolean hay = Control.tienePin(this);
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        caja.setPadding(pad, dp(8), pad, 0);
+        EditText actual = hay ? campoPin("Tu PIN de ahora") : null, nuevo = campoPin("PIN nuevo (4 a 8 números)"), otra = campoPin("Repetí el PIN nuevo");
+        if (actual != null) caja.addView(actual);
+        caja.addView(nuevo);
+        caja.addView(otra);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(hay ? "Cambiar tu PIN" : "Crear tu PIN")
+                .setMessage("Zeus te lo pide antes de borrar, pagar, comprar, instalar o aceptar algo en tus apps. No lo usés en otro lado.")
+                .setView(caja)
+                .setPositiveButton("Guardar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        dlg.setOnShowListener(x -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String a = actual == null ? "" : actual.getText().toString(), n = nuevo.getText().toString(), o = otra.getText().toString();
+            if (actual != null && !Control.pinCorrecto(this, a)) { actual.setError("Ese no es tu PIN"); return; }
+            if (!ReglasControl.pinValido(n)) { nuevo.setError("De 4 a 8 números"); return; }
+            if (!n.equals(o)) { otra.setError("No es igual"); return; }
+            Control.guardarPin(this, n);
+            dlg.dismiss();
+            pintarControl();
+        }));
+        dlg.show();
+    }
+
+    private EditText campoPin(String pista) {
+        EditText e = new EditText(this);
+        e.setHint(pista);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});
+        return e;
     }
 
     private void pintarWhatsApp() {

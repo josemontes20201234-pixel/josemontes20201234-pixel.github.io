@@ -265,7 +265,7 @@ public class Ojo extends Service {
                 ArrayList<String> t = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 String q = (t != null && !t.isEmpty()) ? t.get(0) : "";
                 if (q.isEmpty()) mostrarPanel("No te entendí. Dejá apretada la burbuja y probá otra vez.");
-                else mirar(q);
+                else if (!ordenParaElTelefono(q)) mirar(q);
             }
             @Override public void onError(int e) { mostrarPanel("No te escuché bien. Dejá apretada la burbuja y probá otra vez."); }
             @Override public void onReadyForSpeech(Bundle b) { }
@@ -281,6 +281,18 @@ public class Ojo extends Service {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-US")
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         oido.startListening(i);
+    }
+
+    /** «abrí Spotify y poné…»: si el control del teléfono está activado, la orden se la lleva Control (no se toma captura). */
+    private boolean ordenParaElTelefono(String q) {
+        Control c = Control.activo;
+        if (c == null || !ReglasControl.pareceOrden(q)) return false;
+        String rapida = ReglasControl.ordenLocal(q);
+        if (rapida != null) { cerrarPanel(); String t = c.ordenRapida(rapida); if (!t.startsWith("Abriendo") && !"Listo.".equals(t)) mostrarPanel(t); return true; }
+        cerrarPanel();
+        String no = c.empezar(q);
+        if (no != null) mostrarPanel(no);
+        return true;
     }
 
     /* ---------- mirar: captura + pregunta → Mateo ---------- */

@@ -16,6 +16,11 @@
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <!-- para abrir WhatsApp Business con la respuesta escrita (respaldo cuando ya no hay respuesta rápida) -->
         <package android:name="com.whatsapp.w4b" />
+        <!-- el control del teléfono: para encontrar y abrir la app que Jose nombra -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <application
         android:label="Zeus"
@@ -43,6 +48,14 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
             <meta-data android:name="android.service.notification.default_filter_types" android:value="conversations|alerting" />
+        </service>
+        <!-- Control del teléfono (Ajustes › Accesibilidad › Zeus): abre y maneja apps por voz, con las reglas de ReglasControl -->
+        <service android:name=".Control" android:exported="true" android:label="Zeus: manejar el teléfono"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/control" />
         </service>
         <receiver android:name=".ZeusWidget" android:exported="true" android:label="Zeus">
             <intent-filter>

@@ -190,6 +190,7 @@ final class Logica {
                 + "• Correos: los busca y te los lee, prepara respuestas que salen con tu «sí», y el agente contesta solo lo sencillo.\n"
                 + "• WhatsApp Business: te lee los mensajes que llegan y manda la respuesta con tu «sí».\n"
                 + "• La burbuja: en cualquier app te dice lo que ve en tu pantalla.\n"
+                + "• Control del teléfono: «abrí Spotify y poné…», «buscá en YouTube…», «escribile a Carlos por WhatsApp…». Abre y maneja tus apps; te pregunta antes de mandar y pide tu PIN para lo delicado. Bancos, pagos y ajustes no los toca.\n"
                 + "• Manos libres: decís «Zeus» y lo que necesités, sin tocar el teléfono.\n"
                 + "• Avisos: presupuesto, saldo de Anthropic, inventario bajo y lo que hizo el agente de correos.";
     }

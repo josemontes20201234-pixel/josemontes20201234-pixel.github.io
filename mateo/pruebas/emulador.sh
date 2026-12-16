@@ -166,6 +166,27 @@ sleep 6
 revisar "con acceso a notificaciones"
 adb shell cmd notification disallow_listener $P/$P.Notis
 
+echo "=== CASO 8: control del teléfono (accesibilidad): el servicio arranca y «abrí Contacts» abre otra app sin el cerebro ==="
+adb logcat -c
+adb shell settings put secure enabled_accessibility_services $P/$P.Control
+adb shell settings put secure accessibility_enabled 1
+sleep 5
+A=$(adb shell dumpsys accessibility | tr -d '\r' | grep -m2 "mateo.*Control")
+if [ -n "$A" ]; then echo "Servicio de accesibilidad: $(echo "$A" | head -1 | sed 's/^ *//' | cut -c1-200)"
+else echo "FALLA: el control del teléfono no quedó activo"; adb shell dumpsys accessibility | tr -d '\r' | grep -i -m10 "service\|bound"; FALLO=1; fi
+adb shell am start -W -n $P/.MainActivity
+sleep 5
+revisar "con el control activado"
+adb shell am start -W -n $P/.MainActivity --es accion orden --es texto "'abri Contacts'"
+sleep 6
+F=$(adb shell dumpsys activity activities | tr -d '\r' | grep -m1 -E "mResumedActivity|ResumedActivity")
+echo "Al frente: $F"
+case "$F" in *contacts*|*Contacts*) echo "El control abrió Contactos ✓";; *) echo "FALLA: «abrí Contacts» no abrió Contactos"; FALLO=1;;esac
+adb shell pidof $P >/dev/null || { echo "FALLA: Zeus se cerró con el control activado"; FALLO=1; }
+c=$(adb logcat -d -b crash); [ -n "$c" ] && { echo "FALLA: hubo un error con el control"; echo "$c"; FALLO=1; }
+adb shell settings delete secure enabled_accessibility_services
+adb shell settings put secure accessibility_enabled 0
+
 echo "=== CASO 3: reinstalar encima (como la actualizacion) y abrir ==="
 adb logcat -c
 adb install -r "$APK"
