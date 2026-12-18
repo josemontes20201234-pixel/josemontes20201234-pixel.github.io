@@ -223,6 +223,13 @@ body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;bord
       <label>Entrada<input id="f-entry" type="number" inputmode="decimal" step="any"></label>
       <label>Stop loss<input id="f-stop" type="number" inputmode="decimal" step="any"></label>
     </div>
+    <label>Patrón de velas<select id="f-pat">
+      <option value="">Sin patrón o no sé</option>
+      <optgroup label="Una vela"><option>Doji</option><option>Peonza</option><option>Doji libélula</option><option>Doji lápida</option><option>Martillo</option><option>Hombre colgado</option><option>Martillo invertido</option><option>Estrella fugaz</option><option>Marubozu alcista</option><option>Marubozu bajista</option></optgroup>
+      <optgroup label="Dos velas"><option>Envolvente alcista</option><option>Envolvente bajista</option><option>Harami alcista</option><option>Harami bajista</option><option>Pinzas de suelo</option><option>Pinzas de techo</option><option>Línea penetrante</option><option>Nube oscura</option></optgroup>
+      <optgroup label="Tres velas y continuación"><option>Estrella de la mañana</option><option>Estrella de la tarde</option><option>Tres soldados blancos</option><option>Tres cuervos negros</option><option>Tres métodos alcistas</option><option>Tres métodos bajistas</option></optgroup>
+      <option>Otro</option>
+    </select></label>
     <label>¿Por qué entraste?<textarea id="f-why" placeholder="Ej: rebote en soporte de 4h con volumen"></textarea></label>
     <label>¿Cómo te sentías?<select id="f-mood">
       <option>Tranquilo</option><option>Seguro</option><option>Ansioso</option><option>FOMO (miedo a quedarme fuera)</option><option>Enojado / queriendo recuperar</option><option>Aburrido</option>
@@ -243,6 +250,8 @@ body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;bord
   <div class="card stack" id="weekBox"></div>
   <h2>Tus números (todo el tiempo)</h2>
   <div class="stats" id="statsBox"></div>
+  <h2>Resultado por patrón</h2>
+  <div class="card stack" id="patBox"></div>
   <h2>Resultado según cómo te sentías</h2>
   <div class="card stack" id="moodBox"></div>
   <h2>Spot vs Futuros</h2>
@@ -297,9 +306,9 @@ const money=n=>(n>0?"+":"")+fmt(n)+" USDT";
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 const defaults={settings:{cap:200,risk:1,maxloss:3,maxday:3,maxlev:5,fee:0.1},trades:[
-  {id:1,ej:true,date:"2026-11-01",pair:"BTC/USDT",mkt:"spot",side:"long",amt:60,lev:1,entry:68500,stop:66500,why:"Rebote en soporte diario",mood:"Tranquilo",pnl:4.2},
+  {id:1,ej:true,date:"2026-11-01",pair:"BTC/USDT",mkt:"spot",side:"long",amt:60,lev:1,entry:68500,stop:66500,pat:"Martillo",why:"Rebote en soporte diario",mood:"Tranquilo",pnl:4.2},
   {id:2,ej:true,date:"2026-11-02",pair:"ETH/USDT",mkt:"fut",side:"long",amt:20,lev:10,entry:2450,stop:2380,why:"Vi que todos estaban comprando",mood:"FOMO (miedo a quedarme fuera)",pnl:-9.5},
-  {id:3,ej:true,date:"2026-11-03",pair:"SOL/USDT",mkt:"spot",side:"long",amt:40,lev:1,entry:158,stop:151,why:"Ruptura de resistencia con volumen",mood:"Seguro",pnl:3.1}
+  {id:3,ej:true,date:"2026-11-03",pair:"SOL/USDT",mkt:"spot",side:"long",amt:40,lev:1,entry:158,stop:151,pat:"Marubozu alcista",why:"Ruptura de resistencia con volumen",mood:"Seguro",pnl:3.1}
 ]};
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
@@ -409,7 +418,7 @@ let editId=null;
 function resetForm(){$("tradeForm").reset();$("f-date").value=today();$("f-lev").value=1;editId=null;$("formTitle").textContent="Nueva operación";$("saveBtn").textContent="Guardar";$("cancelEdit").classList.add("hide");}
 $("cancelEdit").addEventListener("click",resetForm);
 $("tradeForm").addEventListener("submit",ev=>{ev.preventDefault();
-  const pnlv=$("f-pnl").value;const t={date:$("f-date").value,pair:$("f-pair").value.trim().toUpperCase(),mkt:$("f-mkt").value,side:$("f-side").value,amt:+$("f-amt").value,lev:+$("f-lev").value||1,entry:+$("f-entry").value||null,stop:+$("f-stop").value||null,why:$("f-why").value.trim(),mood:$("f-mood").value,rules:$("f-rules").value,pnl:pnlv===""?null:+pnlv};
+  const pnlv=$("f-pnl").value;const t={date:$("f-date").value,pair:$("f-pair").value.trim().toUpperCase(),mkt:$("f-mkt").value,side:$("f-side").value,amt:+$("f-amt").value,lev:+$("f-lev").value||1,entry:+$("f-entry").value||null,stop:+$("f-stop").value||null,pat:$("f-pat").value,why:$("f-why").value.trim(),mood:$("f-mood").value,rules:$("f-rules").value,pnl:pnlv===""?null:+pnlv};
   if(editId){const i=S.trades.findIndex(x=>x.id===editId);S.trades[i]=Object.assign(S.trades[i],t,{ej:false});}
   else{t.id=Date.now();S.trades.push(t);}
   save();resetForm();renderList();renderDay();});
@@ -418,7 +427,7 @@ function renderList(){
   $("exampleNote").innerHTML=S.trades.some(t=>t.ej)?'<div class="alert warn" style="margin-bottom:10px">Las operaciones marcadas como <b>ejemplo</b> no son tuyas. Borralas en Ajustes cuando anotés las tuyas.</div>':"";
   if(!L.length){$("tradeList").innerHTML='<p class="muted" style="margin:0">Todavía no hay operaciones. Anotá la primera arriba.</p>';return;}
   $("tradeList").innerHTML=L.map(t=>{const open=t.pnl===null||t.pnl==="";
-    return '<div class="trade"><div><div class="t1">'+esc(t.pair)+'<span class="pill '+t.side+'">'+(t.side==="long"?"Long":"Short")+'</span><span class="pill">'+(t.mkt==="fut"?"Futuros "+t.lev+"x":"Spot")+'</span>'+(t.ej?'<span class="pill ej">ejemplo</span>':'')+'</div>'+
+    return '<div class="trade"><div><div class="t1">'+esc(t.pair)+'<span class="pill '+t.side+'">'+(t.side==="long"?"Long":"Short")+'</span><span class="pill">'+(t.mkt==="fut"?"Futuros "+t.lev+"x":"Spot")+'</span>'+(t.pat?'<span class="pill">'+esc(t.pat)+'</span>':'')+(t.ej?'<span class="pill ej">ejemplo</span>':'')+'</div>'+
     '<div class="t2">'+esc(t.date)+' · '+fmt(t.amt)+' USDT · '+esc(t.mood)+'</div>'+(t.why?'<div class="t2">'+esc(t.why)+'</div>':'')+
     '<div class="row" style="margin-top:6px"><button class="btn small" data-ed="'+t.id+'">'+(open?"Cerrar / editar":"Editar")+'</button><button class="btn small" data-del="'+t.id+'">Borrar</button></div></div>'+
     '<div class="pnl '+(open?'':(t.pnl>=0?'pos':'neg'))+'">'+(open?'<span class="pill">abierta</span>':money(t.pnl))+'</div></div>';}).join("");
@@ -429,7 +438,7 @@ function renderList(){
 }
 function edit(id){const t=S.trades.find(x=>x.id===id);if(!t)return;editId=id;
   $("f-date").value=t.date;$("f-pair").value=t.pair;$("f-mkt").value=t.mkt;$("f-side").value=t.side;$("f-amt").value=t.amt;$("f-lev").value=t.lev;
-  $("f-entry").value=t.entry??"";$("f-stop").value=t.stop??"";$("f-why").value=t.why;$("f-mood").value=t.mood;$("f-rules").value=t.rules||"si";$("f-pnl").value=t.pnl??"";
+  $("f-entry").value=t.entry??"";$("f-stop").value=t.stop??"";$("f-pat").value=t.pat||"";$("f-why").value=t.why;$("f-mood").value=t.mood;$("f-rules").value=t.rules||"si";$("f-pnl").value=t.pnl??"";
   $("formTitle").textContent="Editar operación";$("saveBtn").textContent="Guardar cambios";$("cancelEdit").classList.remove("hide");window.scrollTo(0,0);$("f-pnl").focus();}
 
 /* ---- stats ---- */
@@ -442,6 +451,9 @@ function renderStats(){
   const moods={};C.forEach(t=>{(moods[t.mood]=moods[t.mood]||{n:0,p:0,w:0});moods[t.mood].n++;moods[t.mood].p+= +t.pnl;if(t.pnl>0)moods[t.mood].w++;});
   const ks=Object.keys(moods);
   $("moodBox").innerHTML=ks.length?ks.map(k=>{const m=moods[k];return '<div><div class="row" style="justify-content:space-between"><span>'+esc(k)+' <span class="muted">· '+m.n+' op.</span></span><span class="num '+(m.p>=0?'pos':'neg')+'">'+money(m.p)+'</span></div><div class="bar" title="aciertos"><i style="width:'+(m.w/m.n*100)+'%"></i></div><div class="muted">'+fmt(m.w/m.n*100,0)+' % de aciertos</div></div>';}).join(""):'<p class="muted" style="margin:0">Cerrá algunas operaciones para ver esto.</p>';
+  const pats={};C.forEach(t=>{const k=t.pat||"Sin patrón";(pats[k]=pats[k]||{n:0,p:0,w:0});pats[k].n++;pats[k].p+= +t.pnl;if(t.pnl>0)pats[k].w++;});
+  const pk=Object.keys(pats).sort((a,b)=>pats[b].p-pats[a].p);
+  $("patBox").innerHTML=pk.length?pk.map(k=>{const m=pats[k];return '<div><div class="row" style="justify-content:space-between"><span>'+esc(k)+' <span class="muted">· '+m.n+' op.</span></span><span class="num '+(m.p>=0?'pos':'neg')+'">'+money(m.p)+'</span></div><div class="bar" title="aciertos"><i style="width:'+(m.w/m.n*100)+'%"></i></div><div class="muted">'+fmt(m.w/m.n*100,0)+' % de aciertos</div></div>';}).join("")+'<p class="muted" style="margin:0">Con menos de 10 operaciones de un patrón, tomalo como una pista, no como una regla.</p>':'<p class="muted" style="margin:0">Cerrá operaciones con su patrón para ver cuál te funciona mejor.</p>';
   const by=k=>{const a=C.filter(t=>t.mkt===k);return{n:a.length,p:a.reduce((s,t)=>s+ +t.pnl,0)}};const sp=by("spot"),fu=by("fut");
   $("mktBox").innerHTML='<dt>Spot ('+sp.n+')</dt><dd class="'+(sp.p>=0?'pos':'neg')+'">'+money(sp.p)+'</dd><dt>Futuros ('+fu.n+')</dt><dd class="'+(fu.p>=0?'pos':'neg')+'">'+money(fu.p)+'</dd>';
 }
