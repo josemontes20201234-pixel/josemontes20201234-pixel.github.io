@@ -19,6 +19,9 @@ WA_HOOK_HASH = "a9c1983c4e86639414cdd4f1725086df92f3f7fc4494c0310bf1c1105e73cbec
 OJO_LIMITE = "30"
 # Tope aparte del agente de correos (contesta solo lo sencillo), por mes, en dólares (Jose aprobó $3 el 11 dic 2026)
 AGENTE_LIMITE = "3"
+# Tope de Leo con los clientes (WhatsApp, Instagram, Messenger y la página), por mes, en dólares. Jose puso $20 al mes
+# para los bots el 19 dic 2026: $17 para Leo + $3 del agente de correos. Al 75 % avisa, desde el 90 % usa Haiku y al 100 % deja un mensaje fijo.
+LEO_TOPE = "17"
 AVISOS_HASH = "88e2bd3f8917830be07dd5350fd18646feed54f65b755cf9b58a839e08adae94"
 
 # Oído de Leo: pasa los audios a texto (Whisper en Cloudflare, plan gratis)

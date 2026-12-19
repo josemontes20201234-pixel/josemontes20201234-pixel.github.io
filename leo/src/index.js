@@ -421,16 +421,53 @@ const HERRAMIENTAS = [
   },
 ];
 
-async function llamarClaude(env, mensajes, canal, extra = "") {
+/* ---------- Bots de Meraki: tope de gasto de Leo, modelo barato y pausa general (plan de bots, 19 dic 2026) ---------- */
+// Jose puso $20 al mes para los bots: Leo (clientes) usa hasta LEO_TOPE y el agente de correos su AGENTE_LIMITE ($3).
+// Al 75 % le avisa a Jose; desde el 90 % contesta con Haiku (mucho más barato); al 100 % deja un mensaje fijo y le avisa.
+const LEO_BARATO = "claude-haiku-5-5";
+// Precios por millón de tokens (platform.claude.com/docs/en/about-claude/pricing, dic 2026). Caché de Haiku: 0.1× y 1.25× la entrada.
+const PRECIOS_LEO = {
+  "claude-sonnet-5-5": { entra: 2, sale: 10, leer: 0.10, escribir: 2.5 },
+  "claude-haiku-5-5": { entra: 0.10, sale: 0.50, leer: 0.01, escribir: 0.125 },
+};
+const llaveGastoLeo = () => "leo:gasto:" + ymdSV(Date.now()).slice(0, 7);
+const topeLeo = (env) => { const n = Number(env.LEO_TOPE); return n > 0 ? Math.min(n, 50) : 17; };
+async function gastoLeo(env) { return Number((await env.LEO.get(llaveGastoLeo())) || 0); }
+const costoLeo = (modelo, u) => {
+  const p = PRECIOS_LEO[modelo] || PRECIOS_LEO["claude-sonnet-5-5"]; u = u || {};
+  return ((u.input_tokens || 0) * p.entra + (u.cache_creation_input_tokens || 0) * p.escribir + (u.cache_read_input_tokens || 0) * p.leer + (u.output_tokens || 0) * p.sale) / 1e6;
+};
+async function sumarGastoLeo(env, costo) {
+  if (!(costo > 0)) return;
+  const antes = await gastoLeo(env), tope = topeLeo(env);
+  const g = Math.round((antes + costo) * 1e5) / 1e5;
+  await env.LEO.put(llaveGastoLeo(), String(g), { expirationTtl: 400 * 86400 });
+  if (antes < tope * 0.75 && g >= tope * 0.75)
+    await avisarJose(env, "💸 Leo ya usó $" + g.toFixed(2) + " de sus $" + tope + " de este mes. Desde los $" + (tope * 0.9).toFixed(2) + " contesta con el cerebro más barato para que no se pare.");
+}
+const botsPausados = async (env) => (await env.LEO.get("bots:pausa")) === "1";
+const MENSAJE_SIN_CEREBRO = "¡Hola! 🙌 Soy Leo, el asistente de Meraki Barbershop 💈\nAhorita no puedo atenderte como se debe, pero ya le avisé a Jose y él te responde pronto 🙏";
+// Le avisa a Jose una sola vez cada 3 horas (para no llenarle el teléfono si escriben muchos)
+async function avisarSinCerebro(env, por) {
+  const k = "leo:sin_cerebro:aviso";
+  if (await env.LEO.get(k)) return;
+  await env.LEO.put(k, "1", { expirationTtl: 3 * 3600 });
+  await avisarJose(env, "⚠️ Leo está contestando con un mensaje fijo (" + por + "): los clientes saben que vos les respondés. " + (por.includes("tope") ? "Podés subir el tope o esperar al otro mes." : "Recargá el saldo en la consola de Claude."));
+}
+
+async function llamarClaude(env, mensajes, canal, extra = "", modelo = "") {
   const jose = await avisosDeJose(env).catch(() => []);
   const especial = await horarioDeJose(env).catch(() => []);
+  modelo = modelo || env.LEO_MODELO || MODELO;
+  const barato = modelo === LEO_BARATO;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.LEO_ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
-      model: env.LEO_MODELO || MODELO, max_tokens: 700, system: sistema(env, canal, extra, jose, especial), tools: HERRAMIENTAS, messages: mensajes,
-      ...(env.LEO_PENSAR ? { thinking: { type: env.LEO_PENSAR } } : {}),
-      ...(env.LEO_ESFUERZO ? { output_config: { effort: env.LEO_ESFUERZO } } : {}),
+      model: modelo, max_tokens: 700, system: sistema(env, canal, extra, jose, especial), tools: HERRAMIENTAS, messages: mensajes,
+      // between_tools es solo de Sonnet 5.5; Haiku 5.5 acepta disabled con el esfuerzo de fábrica (medium)
+      ...(barato ? { thinking: { type: "disabled" } } : env.LEO_PENSAR ? { thinking: { type: env.LEO_PENSAR } } : {}),
+      ...(!barato && env.LEO_ESFUERZO ? { output_config: { effort: env.LEO_ESFUERZO } } : {}),
     }),
   });
   if (!r.ok) {
@@ -489,15 +526,27 @@ async function responder(env, canal, usuario, texto, alias = "", nota = "") {
   const citas = await citasDelCliente(env, { canal, usuario });
   const extra = [nota, citas.length ? "Este cliente YA tiene cita apartada (es real, está en la agenda): " + citas.map((c) => c.resumen + " · $" + Number(c.precio).toFixed(2)).join("; ") + ". No la volvás a apartar; si pide comprobante, repetile estos datos." : ""].filter(Boolean).join("\n");
   let salida = "";
+  const gastado = await gastoLeo(env), tope = topeLeo(env);
+  if (gastado >= tope) { await avisarSinCerebro(env, "llegó al tope de $" + tope + " del mes"); return MENSAJE_SIN_CEREBRO; }
+  const modelo = gastado >= tope * 0.9 ? LEO_BARATO : (env.LEO_MODELO || MODELO);
+  let costo = 0;
   for (let i = 0; i < 5; i++) {
     let res;
-    try { res = await llamarClaude(env, hist, canal, extra); }
-    catch (e) {
-      if (!/Claude 400/.test(String(e.message)) || hist.length <= 1) throw e;
-      previo = []; // el historial guardado no sirve: se empieza limpio
-      hist = [{ role: "user", content: texto }];
-      res = await llamarClaude(env, hist, canal, extra);
+    try {
+      try { res = await llamarClaude(env, hist, canal, extra, modelo); }
+      catch (e) {
+        if (!/Claude 400/.test(String(e.message)) || hist.length <= 1) throw e;
+        previo = []; // el historial guardado no sirve: se empieza limpio
+        hist = [{ role: "user", content: texto }];
+        res = await llamarClaude(env, hist, canal, extra, modelo);
+      }
+    } catch (e) {
+      // Sin saldo: en vez de quedarse callado, le dice al cliente que Jose le responde y le avisa a Jose
+      if (/credit balance|billing/i.test(String(e.message))) { await sumarGastoLeo(env, costo).catch(() => {}); await avisarSinCerebro(env, "se acabó el saldo de Claude"); return MENSAJE_SIN_CEREBRO; }
+      await sumarGastoLeo(env, costo).catch(() => {});
+      throw e;
     }
+    costo += costoLeo(res.model || modelo, res.usage);
     hist.push({ role: "assistant", content: res.content });
     const usos = res.content.filter((b) => b.type === "tool_use");
     salida = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim() || salida;
@@ -513,6 +562,7 @@ async function responder(env, canal, usuario, texto, alias = "", nota = "") {
   // Se guarda lo que dijo el cliente y lo que Leo le mandó (últimos 20 turnos, empezando en el cliente).
   const corte = soloTexto(soloTexto([...previo, { role: "user", content: texto }, { role: "assistant", content: salida }]).slice(-20));
   await env.LEO.put(clave, JSON.stringify({ dia: hoy, hist: corte }), { expirationTtl: 2 * 86400 });
+  await sumarGastoLeo(env, costo).catch(() => {});
   return salida || "Dame un momento, por favor 🙏";
 }
 
@@ -633,6 +683,35 @@ async function avisarJose(env, texto) {
     await env.LEO.put("aviso:ultimo", String(ts), { expirationTtl: 30 * 86400 });
   } catch {}
   if (env.JOSE_WA) { try { await enviarWhatsApp(env, env.JOSE_WA, texto); } catch {} }
+  if (env.TG_TOKEN && env.TG_CHAT) { try { await enviarTelegram(env, env.TG_CHAT, texto); } catch {} }
+}
+
+/* ---------- Central de avisos por Telegram (gratis, al instante) ----------
+   Se activa cuando Jose crea su bot con @BotFather: TG_TOKEN (secreto), TG_CHAT (su chat) y TG_HOOK_HASH (huella de la dirección).
+   Órdenes: /pausa (apaga todos los bots), /seguir (los enciende), /estado. Solo obedece al chat de Jose. */
+async function enviarTelegram(env, chat, texto) {
+  const r = await fetch("https://api.telegram.org/bot" + env.TG_TOKEN + "/sendMessage", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chat, text: String(texto).slice(0, 4000) }),
+  });
+  return r.ok;
+}
+async function estadoBots(env) {
+  const cfg = await configWA(env);
+  return { pausa: await botsPausados(env), gasto: Math.round((await gastoLeo(env)) * 100) / 100, tope: topeLeo(env), whatsapp: cfg.activo && !!cfg.clave };
+}
+async function recibirTelegram(env, up) {
+  const m = (up && (up.message || up.edited_message)) || null;
+  if (!m || !m.chat) return;
+  const chat = String(m.chat.id), orden = String(m.text || "").trim().toLowerCase().split(/[\s@]/)[0];
+  if (!env.TG_CHAT || chat !== String(env.TG_CHAT)) { // a cualquiera más solo le dice su número de chat (no es secreto)
+    if (orden === "/start" || orden === "/chat") await enviarTelegram(env, chat, "Hola 👋 Soy Leo, el asistente de Meraki. El número de este chat es " + chat + ".");
+    return;
+  }
+  if (orden === "/pausa") { await env.LEO.put("bots:pausa", "1"); await enviarTelegram(env, chat, "⏸️ Listo: los bots de Meraki están en pausa. Nadie recibe respuestas automáticas hasta que mandés /seguir."); return; }
+  if (orden === "/seguir") { await env.LEO.delete("bots:pausa"); await enviarTelegram(env, chat, "▶️ Los bots de Meraki siguen trabajando."); return; }
+  const e = await estadoBots(env);
+  await enviarTelegram(env, chat, (e.pausa ? "⏸️ Bots en pausa." : "🟢 Bots trabajando.") + "\n💬 WhatsApp: " + (e.whatsapp ? "conectado" : "todavía no") + "\n💸 IA de Leo este mes: $" + e.gasto.toFixed(2) + " de $" + e.tope + "\nÓrdenes: /pausa · /seguir · /estado");
 }
 
 async function firmaCon(secreto, cuerpo) {
@@ -649,6 +728,7 @@ async function firmaValida(env, request, cuerpo) {
 }
 
 async function procesarMeta(env, cuerpo) {
+  if (await botsPausados(env)) return; // pausa general
   const dato = JSON.parse(cuerpo);
   const tareas = [];
   await diag(env, "recibido", { tipo: dato.object, entradas: (dato.entry || []).length, mensajes: (dato.entry || []).reduce((n, e) => n + (e.messaging || []).length + (e.changes || []).length, 0) });
@@ -850,27 +930,86 @@ async function sha256hex(texto) {
 async function configWA(env) {
   let cfg = {};
   try { cfg = JSON.parse((await env.LEO.get("wa:cfg")) || "{}"); } catch {}
-  return { activo: !!cfg.activo, ignorar: Array.isArray(cfg.ignorar) ? cfg.ignorar : [], clave: (await env.LEO.get("wa:clave")) || "" };
+  return { activo: !!cfg.activo, ignorar: Array.isArray(cfg.ignorar) ? cfg.ignorar : [], clave: (await env.LEO.get("wa:clave")) || "",
+    cercanoAviso: minutosWA(cfg.cercanoAviso, 20), cercanoEscribir: minutosWA(cfg.cercanoEscribir, 60) };
 }
-const ignoradoWA = (cfg, num) => cfg.ignorar.some((x) => x.numero === num);
+const minutosWA = (v, def) => { const n = Math.round(Number(v)); return n >= 5 && n <= 720 ? n : def; };
+const guardarCfgWA = (env, cfg) => env.LEO.put("wa:cfg", JSON.stringify({ activo: cfg.activo, ignorar: cfg.ignorar, cercanoAviso: cfg.cercanoAviso, cercanoEscribir: cfg.cercanoEscribir }));
+const personaWA = (cfg, num) => cfg.ignorar.find((x) => x.numero === num) || null;
+// «conocido» no se ignora: Leo le contesta como asistente de Jose y le pasa el recado
+const ignoradoWA = (cfg, num) => cfg.ignorar.some((x) => x.numero === num && x.tipo !== "conocido");
+const cercanoWA = (cfg, num) => cfg.ignorar.some((x) => x.numero === num && x.tipo === "cercano");
 function limpiarIgnorar(lista) {
   if (!Array.isArray(lista)) return null;
   const out = [];
   for (const x of lista) {
     const numero = numeroWA(x && x.numero);
     if (numero.length < 10 || numero.length > 15 || out.some((y) => y.numero === numero)) continue;
-    out.push({ numero, nombre: String((x && x.nombre) || "").replace(/\s+/g, " ").trim().slice(0, 40) });
+    const tipo = x && (x.tipo === "cercano" || x.tipo === "conocido") ? x.tipo : "";
+    out.push({ numero, nombre: String((x && x.nombre) || "").replace(/\s+/g, " ").trim().slice(0, 40), ...(tipo ? { tipo } : {}) });
     if (out.length >= 150) break;
   }
   return out;
 }
 const chatHoyWA = async (env, cliente) => (await env.LEO.get("wa:mano:" + cliente)) === ymdSV(Date.now());
 
+/* Círculo cercano (esposa, suegros, papás): Leo no les contesta. Si Jose no les responde en cercanoAviso minutos, le avisa;
+   si a los cercanoEscribir minutos sigue sin responder, Leo les dice que Jose anda trabajando y se lo recuerda a Jose. */
+const LLAVE_CERCANOS = "wa:cercanos:pend";
+async function pendientesCercanos(env) { try { return JSON.parse((await env.LEO.get(LLAVE_CERCANOS)) || "{}") || {}; } catch { return {}; } }
+async function anotarCercano(env, numero, nombre, de) {
+  const p = await pendientesCercanos(env);
+  if (p[numero]) return; // se cuenta desde el primer mensaje sin respuesta
+  p[numero] = { nombre: nombre || "", de, desde: Date.now() };
+  await env.LEO.put(LLAVE_CERCANOS, JSON.stringify(p), { expirationTtl: 2 * 86400 });
+}
+async function quitarCercano(env, numero) {
+  const p = await pendientesCercanos(env);
+  if (!p[numero]) return;
+  delete p[numero];
+  if (Object.keys(p).length) await env.LEO.put(LLAVE_CERCANOS, JSON.stringify(p), { expirationTtl: 2 * 86400 });
+  else await env.LEO.delete(LLAVE_CERCANOS);
+}
+async function revisarCercanos(env) {
+  const p = await pendientesCercanos(env);
+  const nums = Object.keys(p);
+  if (!nums.length) return;
+  const cfg = await configWA(env);
+  if (!cfg.activo || !cfg.clave || (await botsPausados(env))) return;
+  let cambio = false;
+  for (const numero of nums) {
+    const x = p[numero];
+    if (!cercanoWA(cfg, numero)) { delete p[numero]; cambio = true; continue; } // lo quitaron de la lista
+    const quien = x.nombre || localWA(numero), min = (Date.now() - x.desde) / 6e4;
+    if (min >= cfg.cercanoEscribir) {
+      try { // sin nombre en el saludo: en la lista Jose los anota como «Mi esposa», «Mamá»…
+        await enviarYCloud(cfg.clave, x.de, numero, { type: "text", text: { body: "Hola 👋 Soy Leo, el asistente de Jose. Al parecer Jose anda trabajando y todavía no ha visto tu mensaje; ya le recordé que te escriba en cuanto pueda 🙏" } });
+        await avisarJose(env, "⏰ Recordatorio: escribile a " + quien + ". Lleva " + cfg.cercanoEscribir + " minutos esperando y Leo le dijo que andás trabajando.");
+      } catch (e) {
+        await avisarJose(env, "⏰ Escribile a " + quien + ": lleva " + cfg.cercanoEscribir + " minutos esperando (Leo no le pudo mandar el aviso).");
+        await diag(env, "wa", { ok: false, paso: "cercano", error: String((e && e.message) || e).slice(0, 160) });
+      }
+      delete p[numero]; cambio = true;
+    } else if (!x.avisado && min >= cfg.cercanoAviso) {
+      await avisarJose(env, "💬 " + quien + " te escribió hace " + cfg.cercanoAviso + " minutos y todavía no le has contestado.");
+      x.avisado = true; cambio = true;
+    }
+  }
+  if (!cambio) return;
+  if (Object.keys(p).length) await env.LEO.put(LLAVE_CERCANOS, JSON.stringify(p), { expirationTtl: 2 * 86400 });
+  else await env.LEO.delete(LLAVE_CERCANOS);
+}
+
+const NOTA_CONOCIDO = (nombre) => "Quien te escribe es " + (nombre || "un conocido") + ", conocido o familiar de Jose, NO un cliente. Presentate como Leo, el asistente de Jose: nunca digás que sos Jose, y si te pregunta en serio si sos una persona o un robot, decile la verdad. "
+  + "No le ofrezcás servicios ni promociones a menos que te los pida (si pide cita o precios, atendelo normal). Si quiere hablar con Jose o le deja un mensaje, tomá el recado completo, "
+  + "decile que Jose le responde en cuanto pueda y usá avisar_a_jose con motivo «Recado de " + (nombre || "un conocido") + ": …». Nada de dinero ni promesas en nombre de Jose: eso se lo pasás a él.";
+
 // Lo que llega de YCloud: mensajes de clientes y copias de lo que Jose manda desde la app
 async function recibirWhatsApp(env, ev) {
   const cfg = await configWA(env);
   if (ev.type === "whatsapp.smb.message.echoes") { // Jose escribió a mano: Leo se hace a un lado en ese chat el resto del día
     const cliente = digitos((ev.whatsappMessage || {}).to);
+    if (cliente && cercanoWA(cfg, cliente)) await quitarCercano(env, cliente); // Jose ya le contestó: sin respaldo
     if (!cliente || ignoradoWA(cfg, cliente) || (await chatHoyWA(env, cliente))) return;
     await env.LEO.put("wa:mano:" + cliente, ymdSV(Date.now()), { expirationTtl: 2 * 86400 });
     return;
@@ -878,7 +1017,10 @@ async function recibirWhatsApp(env, ev) {
   if (ev.type !== "whatsapp.inbound_message.received") return;
   const m = ev.whatsappInboundMessage || {};
   const cliente = digitos(m.from);
-  if (!cliente || !cfg.activo || !cfg.clave || !env.CHAT_WA || ignoradoWA(cfg, cliente)) return;
+  if (!cliente || !cfg.activo || !cfg.clave || !env.CHAT_WA) return;
+  if (await botsPausados(env)) return; // pausa general: Jose atiende todo a mano
+  if (cercanoWA(cfg, cliente)) { await anotarCercano(env, cliente, (personaWA(cfg, cliente) || {}).nombre || String((m.customerProfile || {}).name || "").slice(0, 40), digitos(m.to)); return; }
+  if (ignoradoWA(cfg, cliente)) return;
   if (await chatHoyWA(env, cliente)) return;
   const tipo = String(m.type || "");
   const cuerpo = m[tipo] || {};
@@ -911,7 +1053,8 @@ async function atenderWhatsApp(env, cola) {
   const t0 = Date.now();
   const cfg = await configWA(env);
   const ult = cola[cola.length - 1], cliente = ult.cliente, de = ult.de;
-  if (!cfg.activo || !cfg.clave || ignoradoWA(cfg, cliente) || (await chatHoyWA(env, cliente))) return;
+  if (!cfg.activo || !cfg.clave || ignoradoWA(cfg, cliente) || (await chatHoyWA(env, cliente)) || (await botsPausados(env))) return;
+  const conocido = (cfg.ignorar.find((x) => x.numero === cliente && x.tipo === "conocido")) || null;
   const quien = (ult.nombre ? ult.nombre + " · " : "") + localWA(cliente);
   const partes = [], paraJose = [];
   const cuenta = { image: 0, video: 0 };
@@ -938,7 +1081,7 @@ async function atenderWhatsApp(env, cola) {
   const texto = partes.join("\n").trim();
   if (!texto) return;
 
-  const nota = notaWhatsApp(cliente);
+  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "");
   let salida;
   try { salida = await responder(env, "whatsapp", cliente, texto, ult.nombre || localWA(cliente), nota); }
   catch (e) {
@@ -994,6 +1137,8 @@ function pausaRevision(uso, activa) { // segundos hasta la siguiente revisión (
   return activa ? 5 : 7; // 8 a 11 revisiones por minuto: lo que aguanta el CPU que da Cloudflare gratis (10 ms)
 }
 async function revisarSeguido(env) {
+  if (!env.META_IG_TOKEN || !env.IG_ID) return; // sin llave de Instagram no hay nada que revisar
+  if (await botsPausados(env)) return; // pausa general: Leo no contesta Instagram
   const t0 = Date.now();
   const memo = new Map(); // lo leído de KV en esta ronda (KV gratis: 100 000 lecturas al día)
   let ultimaActividad = 0, pausa = 0, primera = true;
@@ -1703,7 +1848,11 @@ export default {
   // Se espera aquí mismo (no con waitUntil): waitUntil se corta a los 30 s y las revisiones de 32, 40 y 48 s no corrían.
   async scheduled(controller, env, ctx) {
     // cada 5 minutos, en su propia ejecución (con sus propios 10 ms de CPU): el agente de correos
-    if (controller.cron === "*/5 * * * *") return agenteCorreos(env, { claude: claudeAgente, datosMeraki }).catch((e) => console.log("agente error", String(e)));
+    if (controller.cron === "*/5 * * * *") {
+      if (await botsPausados(env).catch(() => false)) return; // pausa general: el agente de correos tampoco contesta
+      return agenteCorreos(env, { claude: claudeAgente, datosMeraki }).catch((e) => console.log("agente error", String(e)));
+    }
+    await revisarCercanos(env).catch((e) => console.log("cercanos error", String(e)));
     await revisarSeguido(env).catch((e) => console.log("revision error", String(e)));
   },
 
@@ -1729,7 +1878,7 @@ export default {
       if (!/^[a-z0-9-]{16,40}$/i.test(id) || !texto) return json({ error: "mensaje-invalido" }, 400);
       const dia = "web:cupo:" + ymdSV(Date.now());
       const usados = Number((await env.LEO.get(dia)) || 0);
-      if (usados >= WEB_TOPE_DIA) return json({ lleno: true, burbujas: WEB_LLENO, botones: [] });
+      if (usados >= WEB_TOPE_DIA || (await botsPausados(env))) return json({ lleno: true, burbujas: WEB_LLENO, botones: [] });
       await env.LEO.put(dia, String(usados + 1), { expirationTtl: 172800 });
       try {
         const { burbujas, botones } = prepararRespuesta(await responder(env, "web", id, texto, "chat de la página web", NOTA_WEB));
@@ -1768,6 +1917,14 @@ export default {
     }
 
     // WhatsApp: YCloud avisa aquí cada mensaje (la dirección lleva un token; en el código solo está su huella)
+    if (url.pathname.startsWith("/telegram/")) {
+      if (request.method !== "POST") return new Response("ok");
+      if (!env.TG_HOOK_HASH || !env.TG_TOKEN || (await sha256hex(url.pathname.slice(10))) !== env.TG_HOOK_HASH) return new Response("No autorizado", { status: 403 });
+      let up = null;
+      try { up = await request.json(); } catch {}
+      if (up) ctx.waitUntil(recibirTelegram(env, up).catch(() => {}));
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname.startsWith("/whatsapp/")) {
       if (request.method !== "POST") return new Response("ok");
       if (!env.WA_HOOK_HASH || (await sha256hex(url.pathname.slice(10))) !== env.WA_HOOK_HASH) return new Response("No autorizado", { status: 403 });
@@ -1798,9 +1955,15 @@ export default {
           if (!lista) return json({ error: "Lista inválida" }, 400);
           cfg.ignorar = lista;
         }
-        await env.LEO.put("wa:cfg", JSON.stringify({ activo: cfg.activo, ignorar: cfg.ignorar }));
+        if (b.cercanoAviso !== undefined) cfg.cercanoAviso = minutosWA(b.cercanoAviso, cfg.cercanoAviso);
+        if (b.cercanoEscribir !== undefined) cfg.cercanoEscribir = minutosWA(b.cercanoEscribir, cfg.cercanoEscribir);
+        if (cfg.cercanoEscribir <= cfg.cercanoAviso) return json({ error: "El mensaje de Leo tiene que ir después del aviso para vos" }, 400);
+        if (typeof b.pausa === "boolean") { if (b.pausa) await env.LEO.put("bots:pausa", "1"); else await env.LEO.delete("bots:pausa"); }
+        await guardarCfgWA(env, cfg);
       }
-      return json({ ok: true, activo: cfg.activo, clave: !!cfg.clave, ignorar: cfg.ignorar, listo: !!env.WA_HOOK_HASH && !!env.CHAT_WA });
+      return json({ ok: true, activo: cfg.activo, clave: !!cfg.clave, ignorar: cfg.ignorar, listo: !!env.WA_HOOK_HASH && !!env.CHAT_WA,
+        cercanoAviso: cfg.cercanoAviso, cercanoEscribir: cfg.cercanoEscribir, pausa: await botsPausados(env),
+        gasto: Math.round((await gastoLeo(env)) * 100) / 100, tope: topeLeo(env), telegram: !!(env.TG_TOKEN && env.TG_CHAT) });
     }
 
     // Avisos de Jose para Leo (promos, cierres): los lee y guarda la app Meraki CRM con la misma clave de /avisos.
