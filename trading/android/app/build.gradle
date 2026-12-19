@@ -4,7 +4,7 @@ android {
     namespace 'com.josemontes.bitacora'
     compileSdk 34
     defaultConfig {
-        applicationId 'com.josemontes.bitacora'
+        applicationId 'com.josemontes.bitacoratrader' // distinta a la Bitácora vieja de PWABuilder (com.josemontes.bitacora, otra llave)
         minSdk 26
         targetSdk 34
         versionCode build
