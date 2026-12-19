@@ -1346,7 +1346,11 @@ async function leoGuardar(lista, msg) {
 }
 
 /* ================================================================ Leo en WhatsApp (YCloud) */
-let waDatos = null, waCuando = 0, waCambiarClave = false;
+let waDatos = null, waCuando = 0, waCambiarClave = false, waTipo = "cercano";
+// Tipos de la lista: sin tipo = Leo no le contesta nunca; cercano = no le contesta y te avisa si tardás; conocido = le contesta como tu asistente
+const WA_TIPOS = [["cercano", "Círculo cercano"], ["conocido", "Conocido"], ["", "No contestar nunca"]];
+const waTipoTxt = (x, d) => x.tipo === "cercano" ? "Círculo cercano · te avisa a los " + (d.cercanoAviso || 20) + " min y a los " + (d.cercanoEscribir || 60) + " Leo le dice que andás trabajando"
+  : x.tipo === "conocido" ? "Conocido · Leo le contesta como tu asistente y te pasa el recado" : "Leo no le contesta";
 const WA_APP = () => APP && typeof Android.leoWa === "function";
 const numVer = n => /^503\d{8}$/.test(n) ? n.slice(3, 7) + "-" + n.slice(7) : "+" + n;
 function waPedir(metodo, cuerpo) {
@@ -1371,15 +1375,18 @@ function waPintar() {
   const d = waDatos;
   if (!d) { L.innerHTML = '<div class="small mut"><span class="cargando"></span> Cargando…</div>'; return; }
   if (d.error) { L.innerHTML = '<div class="small warn" style="line-height:1.4">' + esc(d.error) + '</div><button class="mini" style="margin-top:8px" id="waReint">Intentar otra vez</button>'; return; }
-  let h = '<div style="font-weight:600;line-height:1.4">' + (!d.clave ? "⚪ Falta conectar: pegá aquí tu clave de YCloud." : d.activo ? "🟢 Leo está contestando en WhatsApp." : "🟡 Listo, pero Leo todavía no contesta en WhatsApp.") + '</div>';
+  let h = '<div style="font-weight:600;line-height:1.4">' + (d.pausa ? "⏸️ Todos los bots están en pausa: vos atendés todo a mano." : !d.clave ? "⚪ Falta conectar: pegá aquí tu clave de YCloud." : d.activo ? "🟢 Leo está contestando en WhatsApp." : "🟡 Listo, pero Leo todavía no contesta en WhatsApp.") + '</div>';
+  if (d.tope) h += '<div class="small mut" style="margin-top:6px;line-height:1.5">IA de Leo este mes: <b style="color:var(--txt)">$' + Number(d.gasto || 0).toFixed(2) + '</b> de $' + d.tope + '. Desde el 90 % usa el cerebro más barato y al llegar al tope deja un mensaje fijo y te avisa.</div>';
+  h += '<button class="btn full" style="margin-top:10px' + (d.pausa ? '' : ';background:transparent;color:var(--warn);border:1px solid var(--warn)') + '" id="waPausa">' + (d.pausa ? "▶️ Encender los bots otra vez" : "⏸️ Pausar todos los bots") + '</button><div class="small mut" style="margin-top:4px;line-height:1.5">La pausa apaga a Leo en WhatsApp, Instagram, Messenger y la página, y al agente de correos.</div>';
   if (!d.clave || waCambiarClave)
     h += '<label class="l">Clave de YCloud (API key)</label><input type="password" id="waClave" autocomplete="off" placeholder="Pegala aquí"><button class="btn full" style="margin-top:10px" id="waClaveOk">Guardar clave</button>';
   else
     h += '<div class="row" style="margin-top:8px;align-items:center"><div class="small mut" style="flex:1">Clave de YCloud guardada ✓</div><button class="mini" id="waClaveCambio">Cambiar</button></div>' +
       '<button class="btn full" style="margin-top:12px' + (d.activo ? ';background:transparent;color:var(--warn);border:1px solid var(--warn)' : '') + '" id="waOnOff">' + (d.activo ? "Apagar a Leo en WhatsApp" : "Encender a Leo en WhatsApp") + '</button>';
-  h += '<label class="l" style="margin-top:16px">Números que Leo no contesta</label><div class="small mut" style="line-height:1.5">Familia y amigos: Leo no les contesta ni guarda sus mensajes. Vos les seguís contestando normal.</div>';
-  h += (d.ignorar || []).map(x => '<div class="row" style="margin-top:10px;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div>' + esc(x.nombre || "Sin nombre") + '</div><div class="small mut">' + esc(numVer(x.numero)) + '</div></div><button class="mini" data-waborrar="' + esc(x.numero) + '">Borrar</button></div>').join("") || '<div class="small mut" style="margin-top:8px">Todavía no hay números.</div>';
-  h += '<div class="row" style="margin-top:12px;gap:8px"><input type="text" id="waNom" placeholder="Nombre" style="flex:1;min-width:0"><input type="tel" id="waNum" placeholder="7000-0000" style="flex:1;min-width:0"></div><button class="btn full" style="margin-top:8px" id="waAdd">Agregar número</button>';
+  h += '<label class="l" style="margin-top:16px">Familia y amigos en este WhatsApp</label><div class="small mut" style="line-height:1.5"><b style="color:var(--txt)">Círculo cercano</b>: Leo no les contesta; si no les respondés pronto te avisa, y si seguís sin responder les dice que andás trabajando. <b style="color:var(--txt)">Conocido</b>: Leo les contesta como tu asistente y te pasa el recado. <b style="color:var(--txt)">No contestar nunca</b>: Leo no los toca.</div>';
+  h += (d.ignorar || []).map(x => '<div class="row" style="margin-top:10px;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div>' + esc(x.nombre || "Sin nombre") + '</div><div class="small mut">' + esc(numVer(x.numero)) + ' · ' + esc(waTipoTxt(x, d)) + '</div></div><button class="mini" data-waborrar="' + esc(x.numero) + '">Borrar</button></div>').join("") || '<div class="small mut" style="margin-top:8px">Todavía no hay números.</div>';
+  h += '<div class="chips" id="waTipos" style="margin-top:12px">' + WA_TIPOS.map(([k, n]) => '<button class="chip' + (waTipo === k ? " on" : "") + '" data-watipo="' + k + '">' + n + '</button>').join("") + '</div>';
+  h += '<div class="row" style="margin-top:8px;gap:8px"><input type="text" id="waNom" placeholder="Nombre" style="flex:1;min-width:0"><input type="tel" id="waNum" placeholder="7000-0000" style="flex:1;min-width:0"></div><button class="btn full" style="margin-top:8px" id="waAdd">Agregar número</button>';
   L.innerHTML = h;
 }
 
@@ -1433,6 +1440,11 @@ function pintarAjustes() {
       if (clave.length < 16) { toast("Pegá la clave completa"); return; }
       b.disabled = true; await waGuardar({clave}, "Clave guardada ✓"); b.disabled = false; return;
     }
+    if (b.dataset.watipo !== undefined) { waTipo = b.dataset.watipo; waPintar(); return; }
+    if (b.id === "waPausa") {
+      const pausar = !waDatos.pausa;
+      b.disabled = true; await waGuardar({pausa: pausar}, pausar ? "Bots en pausa ⏸️" : "Los bots siguen trabajando ▶️"); b.disabled = false; return;
+    }
     if (b.id === "waOnOff") {
       const encender = !waDatos.activo;
       if (!encender && b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Tocá otra vez"; setTimeout(() => { if (b.isConnected) { b.dataset.seguro = ""; b.textContent = "Apagar a Leo en WhatsApp"; } }, 3000); return; }
@@ -1441,9 +1453,9 @@ function pintarAjustes() {
     if (b.id === "waAdd") {
       const nombre = $("#waNom").value.trim(), d = $("#waNum").value.replace(/\D/g, "");
       if (!(/^[267]\d{7}$/.test(d) || /^503[267]\d{7}$/.test(d) || (d.length >= 10 && d.length <= 15))) { toast("Revisá el número: 8 dígitos, ej. 7000-0000"); return; }
-      const lista = (waDatos.ignorar || []).concat([{numero: d, nombre}]);
+      const lista = (waDatos.ignorar || []).concat([waTipo ? {numero: d, nombre, tipo: waTipo} : {numero: d, nombre}]);
       b.disabled = true;
-      const listo = await waGuardar({ignorar: lista}, "Agregado ✓ Leo no le va a contestar");
+      const listo = await waGuardar({ignorar: lista}, waTipo === "conocido" ? "Agregado ✓ Leo le contesta como tu asistente" : waTipo === "cercano" ? "Agregado ✓ Leo te avisa si tardás en contestarle" : "Agregado ✓ Leo no le va a contestar");
       b.disabled = false;
       if (listo) { const n = $("#waNom"), m = $("#waNum"); if (n) n.value = ""; if (m) m.value = ""; }
       return;
