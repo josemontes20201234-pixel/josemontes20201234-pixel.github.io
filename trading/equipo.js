@@ -1,0 +1,525 @@
+/* Bitácora Trader · Tu equipo de IA
+   - Analista del mercado: lee 3 temporalidades con Smart Money Concepts (smc.js) y Claude razona el plan.
+   - Analista de noticias: Claude busca en internet lo que puede mover el precio hoy.
+   - Guardián del riesgo: calcula stop, objetivo y cuánto meter según tus reglas (sin IA, pura cuenta).
+   - Coach del diario: revisa tus operaciones y te dice en qué acertás y en qué fallás.
+   La conexión con Binance es SOLO DE LECTURA: este archivo no tiene ninguna función para comprar,
+   vender, cancelar ni retirar, y la app de Android además bloquea todo lo que no sea leer.
+   Vos decidís y ejecutás cada operación en Binance. */
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const B = () => window.Bitacora;
+  const CFG = "bitacora-equipo-v1";
+  let C;
+  try { C = JSON.parse(localStorage.getItem(CFG)) || {}; } catch (e) { C = {}; }
+  C = Object.assign({ claude: "", modelo: "claude-opus-5-5", twelve: "", bnKey: "", bnSec: "", bnModo: "real", bnRevisada: false, historial: [] }, C);
+  const guardar = () => { try { localStorage.setItem(CFG, JSON.stringify(C)); } catch (e) { } };
+
+  /* ================= conexión (en la app de Android pasa por el teléfono; en el navegador, fetch) ================= */
+  const APP = !!(window.Android && window.Android.http);
+  const esperando = {};
+  window.__http = (id, estado, texto) => { const p = esperando[id]; if (!p) return; delete esperando[id]; p({ estado, texto }); };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  function http(metodo, url, { headers = {}, body = "" } = {}) {
+    const fin = r => { let j = null; try { j = JSON.parse(r.texto); } catch (e) { } return { estado: r.estado, json: j, texto: r.texto }; };
+    if (APP) return new Promise(ok => { const id = uid(); esperando[id] = ok; window.Android.http(id, metodo, url, JSON.stringify(headers), typeof body === "string" ? body : JSON.stringify(body), "json"); }).then(fin);
+    const op = { method: metodo, headers: Object.assign({}, headers) };
+    if (body) op.body = typeof body === "string" ? body : JSON.stringify(body);
+    return fetch(url, op).then(async r => fin({ estado: r.status, texto: await r.text() }))
+      .catch(e => ({ estado: 0, json: null, texto: String(e) }));
+  }
+  const leer = url => http("GET", url);
+
+  /* ================= datos del mercado ================= */
+  const MERCADOS = {
+    cripto: { nombre: "Cripto Spot", fuente: "binance", ej: "BTCUSDT", lista: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"] },
+    futuros: { nombre: "Cripto Futuros", fuente: "binance-fut", ej: "BTCUSDT", lista: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "DOGEUSDT"] },
+    forex: { nombre: "Forex", fuente: "twelve", ej: "EUR/USD", lista: ["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/MXN"] },
+    metales: { nombre: "Oro y plata", fuente: "twelve", ej: "XAU/USD", lista: ["XAU/USD", "XAG/USD"] },
+    acciones: { nombre: "Acciones y ETF", fuente: "twelve", ej: "AAPL", lista: ["AAPL", "TSLA", "NVDA", "SPY", "QQQ"] }
+  };
+  const ESTILOS = {
+    scalping: { nombre: "Scalping", tfs: ["15m", "5m", "1m"], dura: "minutos", guia: "Scalping: operaciones de minutos. El 15m da el contexto, el 5m la estructura y el 1m el gatillo de entrada. Objetivos cortos, stop ajustado, salir rápido. Evitá horas de poco volumen." },
+    intradia: { nombre: "Intradía", tfs: ["4h", "1h", "15m"], dura: "horas", guia: "Intradía: operaciones de horas que se cierran el mismo día. El 4h da la dirección, el 1h la zona y el 15m la entrada." },
+    swing: { nombre: "Swing", tfs: ["1w", "1d", "4h"], dura: "días", guia: "Swing: operaciones de varios días. El semanal da la tendencia grande, el diario la zona y el 4h la entrada. Stops más amplios, menos operaciones." }
+  };
+  const TF_NOMBRE = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 hora", "4h": "4 horas", "1d": "diario", "1w": "semanal" };
+  const TF_TWELVE = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day", "1w": "1week" };
+
+  function simbolo(mercado, s) {
+    s = String(s || "").trim().toUpperCase().replace(/\s+/g, "");
+    if (mercado === "cripto" || mercado === "futuros") return s.replace(/[\/\-_]/g, "");
+    if ((mercado === "forex" || mercado === "metales") && /^[A-Z]{6}$/.test(s)) return s.slice(0, 3) + "/" + s.slice(3);
+    return s;
+  }
+
+  async function velas(mercado, sym, tf) {
+    const fuente = MERCADOS[mercado].fuente;
+    if (fuente === "binance" || fuente === "binance-fut") {
+      const urls = fuente === "binance-fut"
+        ? ["https://fapi.binance.com/fapi/v1/klines?symbol=" + sym + "&interval=" + tf + "&limit=300"]
+        : ["https://data-api.binance.vision/api/v3/klines?symbol=" + sym + "&interval=" + tf + "&limit=300",
+          "https://api.binance.com/api/v3/klines?symbol=" + sym + "&interval=" + tf + "&limit=300"];
+      let ultimo = "";
+      for (const u of urls) {
+        const r = await leer(u);
+        if (r.estado === 200 && Array.isArray(r.json)) return r.json.map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
+        ultimo = (r.json && r.json.msg) || ("error " + r.estado);
+      }
+      throw new Error("Binance no devolvió velas de " + sym + " (" + ultimo + "). Revisá que el par exista, por ejemplo BTCUSDT.");
+    }
+    if (!C.twelve) throw new Error("Para " + MERCADOS[mercado].nombre + " falta tu clave gratis de Twelve Data. Ponela en Ajustes.");
+    const r = await leer("https://api.twelvedata.com/time_series?symbol=" + encodeURIComponent(sym) + "&interval=" + TF_TWELVE[tf] + "&outputsize=300&apikey=" + encodeURIComponent(C.twelve));
+    if (r.estado !== 200 || !r.json || r.json.status === "error" || !Array.isArray(r.json.values))
+      throw new Error("Twelve Data no devolvió " + sym + ": " + ((r.json && r.json.message) || ("error " + r.estado)));
+    return r.json.values.slice().reverse().map(x => ({ t: Date.parse(x.datetime), o: +x.open, h: +x.high, l: +x.low, c: +x.close, v: +(x.volume || 0) }));
+  }
+
+  /* ================= Binance, solo lectura ================= */
+  const BN = {
+    real: { spot: "https://api.binance.com", fut: "https://fapi.binance.com" },
+    demo: { spot: "https://demo-api.binance.com", fut: "https://demo-fapi.binance.com" }
+  };
+  async function hmac(secreto, texto) {
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const s = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(texto));
+    return [...new Uint8Array(s)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  const desfase = {};
+  async function horaBinance(base, cual) {
+    if (desfase[base] !== undefined) return Date.now() + desfase[base];
+    const r = await leer(base + (cual === "fut" ? "/fapi/v1/time" : "/api/v3/time"));
+    desfase[base] = r.json && r.json.serverTime ? r.json.serverTime - Date.now() : 0;
+    return Date.now() + desfase[base];
+  }
+  /* Única forma de hablar con tu cuenta: una consulta GET firmada. No existe función para mandar órdenes. */
+  async function consultarCuenta(cual, ruta, params = {}, base) {
+    if (!C.bnKey || !C.bnSec) throw new Error("Primero conectá tu clave de Binance de solo lectura en Ajustes.");
+    base = base || BN[C.bnModo][cual];
+    const q = new URLSearchParams(Object.assign({}, params, { recvWindow: 10000, timestamp: await horaBinance(base, cual) })).toString();
+    const firma = await hmac(C.bnSec, q);
+    const r = await http("GET", base + ruta + "?" + q + "&signature=" + firma, { headers: { "X-MBX-APIKEY": C.bnKey } });
+    if (r.estado === 0 && !APP) throw new Error("El navegador bloqueó la conexión con tu cuenta de Binance. Usá la app de Android (Bitácora Trader en Obtainium).");
+    if (r.estado !== 200) throw new Error("Binance dijo: " + ((r.json && r.json.msg) || ("error " + r.estado)));
+    return r.json;
+  }
+  window.__bitacoraHmac = hmac; // para las pruebas
+
+  /* Revisa con Binance qué permisos tiene la clave. Si puede operar o retirar, no se guarda. */
+  async function revisarPermisos() {
+    if (C.bnModo === "demo") {
+      await consultarCuenta("spot", "/api/v3/account", { omitZeroBalances: "true" });
+      return { ok: true, nota: "Conectada a tu cuenta demo de Binance." };
+    }
+    const p = await consultarCuenta("spot", "/sapi/v1/account/apiRestrictions", {}, BN.real.spot);
+    const peligrosos = Object.keys(p).filter(k => /^(enable|permits)/.test(k) && !/^enable(Reading|FixReadOnly)$/.test(k) && p[k] === true);
+    if (peligrosos.length) return { ok: false, nota: "Esta clave puede hacer más que leer (" + peligrosos.join(", ") + "). Por seguridad no la guardé. En Binance borrala y creá una nueva dejando marcado solo «Habilitar lectura»." };
+    if (!p.enableReading) return { ok: false, nota: "Esta clave no tiene permiso de lectura. En Binance activale «Habilitar lectura»." };
+    return { ok: true, nota: "Clave revisada: solo puede leer. No puede operar ni retirar." };
+  }
+
+  /* ================= Claude (SDK oficial de Anthropic) ================= */
+  let Anthropic = null;
+  async function sdk() {
+    if (!Anthropic) Anthropic = window.__AnthropicSDK || (await import("https://esm.sh/@anthropic-ai/sdk@1.23.0")).default;
+    return Anthropic;
+  }
+  /* En la app de Android, las llamadas del SDK salen por el teléfono con el mismo puente. */
+  async function fetchPuente(url, init = {}) {
+    let h = init.headers || {};
+    if (typeof Headers !== "undefined" && h instanceof Headers) { const o = {}; h.forEach((v, k) => o[k] = v); h = o; }
+    else if (Array.isArray(h)) h = Object.fromEntries(h);
+    const r = await new Promise(ok => { const id = uid(); esperando[id] = ok; window.Android.http(id, init.method || "GET", String(url), JSON.stringify(h), typeof init.body === "string" ? init.body : "", "json"); });
+    if (!r.estado) throw new TypeError("Sin conexión con Claude");
+    return new Response(r.texto, { status: r.estado, headers: { "content-type": "application/json" } });
+  }
+  async function cliente() {
+    if (!C.claude) throw new Error("Falta tu clave de Claude. Ponela en Ajustes › Tu equipo de IA.");
+    const A = await sdk();
+    const op = { apiKey: C.claude, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 300000 };
+    if (APP) op.fetch = fetchPuente;
+    return new A(op);
+  }
+  function errorClaude(e) {
+    const A = Anthropic;
+    if (A && e instanceof A.AuthenticationError) return "Tu clave de Claude no sirve. Revisala en Ajustes.";
+    if (A && e instanceof A.PermissionDeniedError) return "Tu clave de Claude no tiene permiso para este modelo.";
+    if (A && e instanceof A.RateLimitError) return "Claude está recibiendo muchas consultas. Esperá un minuto y probá de nuevo.";
+    if (A && e instanceof A.BadRequestError) return /credit|balance/i.test(e.message) ? "Tu cuenta de Claude se quedó sin saldo. Recargala en la consola de Anthropic." : "Claude no aceptó la consulta: " + e.message;
+    if (A && e instanceof A.APIConnectionError) return "No hay conexión con Claude. Revisá tu internet.";
+    if (A && e instanceof A.APIError) return "Claude tuvo un problema (" + e.status + "). Probá de nuevo.";
+    return e && e.message ? e.message : String(e);
+  }
+  async function claude({ system, mensajes, esfuerzo, tools, esquema, max = 16000 }) {
+    const cl = await cliente();
+    const p = { model: C.modelo, max_tokens: max, system, messages: mensajes };
+    const oc = {};
+    if (esfuerzo) oc.effort = esfuerzo;
+    if (esquema) oc.format = { type: "json_schema", schema: esquema };
+    if (Object.keys(oc).length) p.output_config = oc;
+    if (tools) p.tools = tools;
+    if (/opus|sonnet/.test(C.modelo)) { p.betas = ["server-side-fallback-2026-07-01"]; p.fallbacks = "default"; }
+    let r = await cl.beta.messages.create(p);
+    let vueltas = 0, hist = mensajes;
+    while (r.stop_reason === "pause_turn" && vueltas < 3) {
+      hist = hist.concat([{ role: "assistant", content: r.content }]);
+      r = await cl.beta.messages.create(Object.assign({}, p, { messages: hist }));
+      vueltas++;
+    }
+    if (r.stop_reason === "refusal") throw new Error("Claude no quiso responder esta consulta. Probá otra vez o con otro activo.");
+    if (r.stop_reason === "max_tokens") throw new Error("La respuesta salió demasiado larga y se cortó. Probá de nuevo.");
+    const texto = r.content.filter(b => b.type === "text").map(b => b.text).join("").trim();
+    return { texto, r };
+  }
+
+  /* ================= el equipo ================= */
+  const SISTEMA_ANALISTA = `Sos el analista principal del equipo de trading de Jose, un barbero de El Salvador que está aprendiendo a operar y practica en Binance. Le hablás como un amigo que sabe: español salvadoreño con voseo, claro, sin palabras rebuscadas, y le explicás los términos cuando los usás.
+
+Analizás con Smart Money Concepts y velas japonesas, que es lo que él estudia: estructura del mercado (BOS y CHoCH), oferta y demanda, order blocks, fair value gaps (FVG), liquidez (máximos y mínimos iguales, barridas), premium y descuento, y patrones de velas. También mirás las EMA, el RSI, el ATR y el volumen como apoyo.
+
+Recibís un resumen calculado por código de tres temporalidades (mayor, media y menor), el precio actual, un resumen de noticias y sus reglas de riesgo. Reglas que nunca rompés:
+1. Usá solo precios que aparecen en los datos o que salen claramente de ellos. No inventés niveles.
+2. Solo proponé entrar si la temporalidad mayor y la media apuntan al mismo lado, hay una zona clara (order block, FVG o demanda/oferta) y la ganancia al primer objetivo es al menos 2 veces el riesgo. Si no, la decisión es "esperar" y le decís qué tendría que pasar para que sí haya entrada. Esperar también es una buena decisión.
+3. El stop va detrás de lo que invalida la idea (más allá del order block o del giro), con un margen de 0.2 a 0.5 ATR de la temporalidad de entrada para que no lo saque el ruido.
+4. Si hay una noticia de impacto alto en las próximas horas, decilo claro y casi siempre recomendá esperar a que pase.
+5. En Spot no existe el short: si el mercado es Cripto Spot y la idea es bajista, la decisión es "esperar" y le explicás que esa idea sería solo para Futuros.
+6. Es análisis, no garantía. Nunca prometás ganancias ni digás que algo es seguro.
+7. Jose ejecuta cada operación él mismo. Vos nunca operás.
+Cuando la decisión es "esperar", poné null en entrada, stop y objetivos.`;
+
+  const ESQUEMA = {
+    type: "object", additionalProperties: false,
+    required: ["decision", "sesgo", "confianza", "resumen", "por_temporalidad", "plan", "que_esperar", "alertas_precio", "riesgos", "explicacion_simple"],
+    properties: {
+      decision: { type: "string", enum: ["entrar_long", "entrar_short", "esperar"] },
+      sesgo: { type: "string", enum: ["alcista", "bajista", "lateral"] },
+      confianza: { type: "integer", description: "De 1 (muy dudoso) a 5 (muy claro)" },
+      resumen: { type: "string", description: "Dos o tres frases con la idea principal" },
+      por_temporalidad: { type: "array", items: { type: "object", additionalProperties: false, required: ["tf", "lectura"], properties: { tf: { type: "string" }, lectura: { type: "string" } } } },
+      plan: {
+        type: "object", additionalProperties: false,
+        required: ["tipo_entrada", "entrada", "stop", "tp1", "tp2", "zona", "confluencias", "invalida_si"],
+        properties: {
+          tipo_entrada: { type: "string", enum: ["orden_limite_en_zona", "a_mercado", "esperar_confirmacion", "ninguna"] },
+          entrada: { type: ["number", "null"] }, stop: { type: ["number", "null"] },
+          tp1: { type: ["number", "null"] }, tp2: { type: ["number", "null"] },
+          zona: { type: "string", description: "La zona donde se entra y por qué" },
+          confluencias: { type: "array", items: { type: "string" } },
+          invalida_si: { type: "string" }
+        }
+      },
+      que_esperar: { type: "string", description: "Qué tendría que pasar para entrar, o cómo manejar la operación si ya se entra" },
+      alertas_precio: { type: "array", items: { type: "object", additionalProperties: false, required: ["precio", "motivo"], properties: { precio: { type: "number" }, motivo: { type: "string" } } } },
+      riesgos: { type: "array", items: { type: "string" } },
+      explicacion_simple: { type: "string", description: "La idea explicada como a alguien que está aprendiendo, en 3 o 4 frases" }
+    }
+  };
+
+  async function analistaNoticias(mercado, sym, estilo) {
+    const hoy = new Date().toLocaleString("es-SV", { timeZone: "America/El_Salvador", dateStyle: "full", timeStyle: "short" });
+    const { texto } = await claude({
+      system: "Sos el analista de noticias del equipo de trading de Jose (El Salvador, hora UTC-6). Buscás en internet y resumís en español salvadoreño con voseo, corto y claro. Solo reportás lo que encontrás en fuentes; si no encontrás nada importante, lo decís.",
+      mensajes: [{
+        role: "user", content: `Hoy es ${hoy}. Activo: ${sym} (${MERCADOS[mercado].nombre}). Estilo: ${ESTILOS[estilo].nombre}, operaciones de ${ESTILOS[estilo].dura}.
+Buscá las noticias de las últimas 24 horas que pueden mover este activo y los eventos del calendario económico de hoy y los próximos ${estilo === "swing" ? "7 días" : "2 días"} (Fed, inflación CPI, empleo NFP, decisiones de tasas, resultados de empresas, noticias de cripto y regulación, según aplique).
+Respondé exactamente con este formato:
+IMPACTO: alto, medio o bajo (para operar ${sym} ahora)
+- una viñeta por noticia o evento, con hora de El Salvador si tiene (máximo 5)
+EVITAR: cuándo no conviene operar, o "nada en especial"`
+      }],
+      esfuerzo: "low",
+      tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 4 }],
+      max: 8000
+    });
+    const imp = (texto.match(/IMPACTO:\s*(alto|medio|bajo)/i) || [])[1];
+    return { texto, impacto: imp ? imp.toLowerCase() : "desconocido" };
+  }
+
+  async function analistaMercado(contexto) {
+    const { texto } = await claude({
+      system: SISTEMA_ANALISTA,
+      mensajes: [{ role: "user", content: "Datos para analizar:\n" + JSON.stringify(contexto) }],
+      esfuerzo: "high",
+      esquema: ESQUEMA
+    });
+    try { return JSON.parse(texto); }
+    catch (e) { throw new Error("El analista respondió en un formato raro. Probá de nuevo."); }
+  }
+
+  /* ================= pantalla del equipo ================= */
+  let mercado = "cripto", estilo = "intradia", ultimo = null;
+  function segUI(id, cb) {
+    $(id).querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); cb(b.dataset.v);
+    }));
+  }
+  function ponerLista() {
+    const m = MERCADOS[mercado];
+    $("e-lista").innerHTML = m.lista.map(s => '<option value="' + esc(s) + '">').join("");
+    $("e-sym").placeholder = m.ej;
+    if (!$("e-sym").value || $("e-sym").dataset.auto) { $("e-sym").value = m.ej; $("e-sym").dataset.auto = "1"; }
+    $("e-fuente").textContent = m.fuente === "twelve" ? "Datos de Twelve Data (necesita tu clave gratis en Ajustes)." : "Datos públicos de Binance.";
+    $("e-spot-trades").classList.toggle("hide", mercado !== "cripto");
+  }
+  function ponerEstilo() { const s = ESTILOS[estilo]; $("e-tfs").textContent = "Revisa " + s.tfs.map(t => TF_NOMBRE[t]).join(", ") + ". Operaciones de " + s.dura + "."; }
+
+  const PASOS = [["mercado", "Analista del mercado", "lee los 3 gráficos"], ["noticias", "Analista de noticias", "busca lo que puede mover el precio"], ["plan", "Analista principal", "arma el plan"], ["riesgo", "Guardián del riesgo", "calcula cuánto meter"]];
+  function pasos(estado) {
+    $("e-pasos").innerHTML = PASOS.map(([k, n, d]) => {
+      const s = estado[k] || "espera";
+      const icono = s === "listo" ? "✓" : s === "error" ? "✕" : s === "trabajando" ? '<span class="girando"></span>' : "·";
+      return '<div class="paso ' + s + '"><span class="ic">' + icono + '</span><div><b>' + n + '</b><div class="muted">' + d + '</div></div></div>';
+    }).join("");
+  }
+
+  async function analizar() {
+    const sym = simbolo(mercado, $("e-sym").value);
+    if (!sym) { $("e-sym").focus(); return; }
+    $("e-go").disabled = true; $("e-res").innerHTML = ""; $("e-msg").textContent = "";
+    const est = { mercado: "trabajando", noticias: "trabajando" }; pasos(est); $("e-pasos").classList.remove("hide");
+    try {
+      if (!C.claude) throw new Error("Falta tu clave de Claude. Ponela en Ajustes › Tu equipo de IA.");
+      const tfs = ESTILOS[estilo].tfs;
+      const pNoticias = analistaNoticias(mercado, sym, estilo).then(n => { est.noticias = "listo"; pasos(est); return n; })
+        .catch(e => { est.noticias = "error"; pasos(est); return { texto: "No se pudieron revisar las noticias: " + errorClaude(e), impacto: "desconocido" }; });
+      const series = [];
+      for (const tf of tfs) series.push(await velas(mercado, sym, tf));
+      const lecturas = series.map((v, i) => Object.assign({ temporalidad: TF_NOMBRE[tfs[i]] }, SMC.leer(v, { n: i === 0 ? 2 : 3 })));
+      const malas = lecturas.find(x => x.error); if (malas) throw new Error(malas.error);
+      est.mercado = "listo"; pasos(est);
+      const noticias = await pNoticias;
+      est.plan = "trabajando"; pasos(est);
+      const s = B().S.settings, dia = B().dayState();
+      const precio = lecturas[2].precio;
+      const contexto = {
+        activo: sym, mercado: MERCADOS[mercado].nombre, estilo: ESTILOS[estilo].guia, precio_actual: precio,
+        hora_el_salvador: new Date().toLocaleString("es-SV", { timeZone: "America/El_Salvador" }),
+        temporalidad_mayor: lecturas[0], temporalidad_media: lecturas[1], temporalidad_entrada: lecturas[2],
+        noticias: noticias.texto,
+        reglas_de_jose: { capital_usdt: s.cap, riesgo_por_operacion_pct: s.risk, apalancamiento_maximo: s.maxlev, perdidas_hoy: dia.losses, limite_perdidas_dia: s.maxloss },
+        nota: "Los niveles vienen de un cálculo automático: order_blocks y fvg ordenados del más reciente al más viejo; hace_velas cuenta velas de esa temporalidad. ultimas_velas = [apertura, máximo, mínimo, cierre]."
+      };
+      const a = await analistaMercado(contexto);
+      est.plan = "listo"; est.riesgo = "trabajando"; pasos(est);
+      const g = a.decision === "esperar" ? null : SMC.riesgo({ capital: s.cap, riesgoPct: s.risk, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2, maxLev: mercado === "futuros" ? s.maxlev : 1, comisionPct: s.fee, futuros: mercado === "futuros", soloLargo: mercado === "cripto", atrv: lecturas[2].atr });
+      est.riesgo = "listo"; pasos(est);
+      ultimo = { fecha: new Date().toISOString(), sym, mercado, estilo, precio, a, g, noticias, dia };
+      C.historial = [{ fecha: ultimo.fecha, sym, mercado, estilo, decision: a.decision, resumen: a.resumen, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, precio }].concat(C.historial || []).slice(0, 15);
+      guardar();
+      pintar(ultimo); pintarHistorial();
+      setTimeout(() => $("e-pasos").classList.add("hide"), 900);
+    } catch (e) {
+      Object.keys(est).forEach(k => { if (est[k] === "trabajando") est[k] = "error"; }); pasos(est);
+      $("e-msg").innerHTML = '<div class="alert bad">' + esc(errorClaude(e)) + '</div>';
+    } finally { $("e-go").disabled = false; }
+  }
+
+  const usd = x => (x === null || x === undefined || !isFinite(x)) ? "—" : Number(x).toLocaleString("es-SV", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const f = (x, d) => (x === null || x === undefined || !isFinite(x)) ? "—" : Number(x).toLocaleString("es-SV", { maximumFractionDigits: d === undefined ? SMC.decimales(x) : d });
+  function pintar(u) {
+    const { a, g, noticias, dia } = u;
+    const titulo = a.decision === "entrar_long" ? "Entrada en LONG (compra)" : a.decision === "entrar_short" ? "Entrada en SHORT (venta)" : "Mejor esperar";
+    let luz = a.decision === "esperar" ? "y" : "g";
+    const bloqueos = [];
+    if (dia.blocked) bloqueos.push("Hoy ya llegaste a tu límite de pérdidas. Aunque el plan se vea bien, hoy no se opera.");
+    if (noticias.impacto === "alto") bloqueos.push("Hay noticias de impacto alto. Mirá la parte de noticias antes de entrar.");
+    if (g && !g.ok) bloqueos.push("El guardián del riesgo no aprueba esta entrada. Mirá por qué abajo.");
+    if (a.decision !== "esperar" && (dia.blocked || (g && !g.ok))) luz = "r";
+    const puntos = "●".repeat(Math.max(1, Math.min(5, a.confianza))) + "○".repeat(5 - Math.max(1, Math.min(5, a.confianza)));
+    let h = '<div class="light ' + luz + '"><div class="dot"></div><div><b>' + titulo + '</b><span>' + esc(u.sym) + ' · ' + esc(ESTILOS[u.estilo].nombre) + ' · confianza <span class="num" title="' + a.confianza + ' de 5">' + puntos + '</span></span></div></div>';
+    if (bloqueos.length) h += '<div class="alert ' + (luz === "r" ? "bad" : "warn") + '" style="margin-top:10px">' + bloqueos.map(esc).join("<br>") + '</div>';
+    h += '<h2>La idea</h2><div class="card stack"><p style="margin:0">' + esc(a.resumen) + '</p><p class="muted" style="margin:0">' + esc(a.explicacion_simple) + '</p></div>';
+    if (a.decision !== "esperar") {
+      h += '<h2>El plan</h2><div class="card stack"><dl class="out">' +
+        '<dt>Cómo entrar</dt><dd>' + ({ orden_limite_en_zona: "Orden límite en la zona", a_mercado: "A precio de mercado", esperar_confirmacion: "Esperar confirmación", ninguna: "—" }[a.plan.tipo_entrada] || "—") + '</dd>' +
+        '<dt>Entrada</dt><dd class="big">' + f(a.plan.entrada) + '</dd><dt>Stop loss</dt><dd class="neg">' + f(a.plan.stop) + '</dd>' +
+        '<dt>Objetivo 1</dt><dd class="pos">' + f(a.plan.tp1) + (g && g.rr1 ? ' <span class="muted">(1:' + f(g.rr1, 1) + ')</span>' : '') + '</dd>' +
+        '<dt>Objetivo 2</dt><dd class="pos">' + f(a.plan.tp2) + (g && g.rr2 ? ' <span class="muted">(1:' + f(g.rr2, 1) + ')</span>' : '') + '</dd></dl>' +
+        '<p class="muted" style="margin:0"><b>Zona:</b> ' + esc(a.plan.zona) + '</p>' +
+        (a.plan.confluencias.length ? '<ul class="lista">' + a.plan.confluencias.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : '') +
+        '<p class="muted" style="margin:0"><b>La idea se cae si:</b> ' + esc(a.plan.invalida_si) + '</p></div>';
+      if (g) {
+        h += '<h2>Guardián del riesgo</h2><div class="card stack"><dl class="out">' +
+          '<dt>Lo máximo que perdés si toca el stop</dt><dd class="big">' + usd(g.arriesgar) + ' USDT</dd>' +
+          '<dt>Tamaño de la posición</dt><dd>' + usd(g.tamano) + ' USDT</dd>' +
+          '<dt>Cantidad</dt><dd>' + f(g.cantidad, 6) + '</dd>' +
+          (u.mercado === "futuros" ? '<dt>Apalancamiento</dt><dd>' + g.lev + 'x</dd><dt>Margen a usar</dt><dd>' + usd(g.margen) + ' USDT</dd>' : '') +
+          '<dt>Distancia al stop</dt><dd>' + f(g.distPct, 2) + ' %</dd></dl>' +
+          (g.avisos.length ? g.avisos.map(x => '<div class="alert warn">' + esc(x) + '</div>').join("") : '<div class="alert good">El riesgo cuadra con tus reglas.</div>') +
+          (u.mercado === "forex" || u.mercado === "metales" || u.mercado === "acciones" ? '<p class="muted" style="margin:0">En ' + esc(MERCADOS[u.mercado].nombre) + ' el tamaño cambia según tu broker (lotes o acciones). Usá el monto en USDT como guía.</p>' : '') +
+          '</div>';
+      }
+    }
+    h += '<h2>' + (a.decision === "esperar" ? "Qué tendría que pasar para entrar" : "Cómo manejarla") + '</h2><div class="card"><p style="margin:0">' + esc(a.que_esperar) + '</p></div>';
+    h += '<h2>Cada temporalidad</h2><div class="card">' + a.por_temporalidad.map(t => '<div class="ind"><span class="tag">' + esc(t.tf) + '</span><p>' + esc(t.lectura) + '</p></div>').join("") + '</div>';
+    if (a.alertas_precio.length) h += '<h2>Precios para poner alerta en Binance</h2><div class="card"><dl class="out">' + a.alertas_precio.map(x => '<dt>' + esc(x.motivo) + '</dt><dd>' + f(x.precio) + '</dd>').join("") + '</dl></div>';
+    h += '<h2>Noticias · impacto ' + esc(noticias.impacto) + '</h2><div class="card"><div class="texto-ia">' + esc(noticias.texto) + '</div></div>';
+    if (a.riesgos.length) h += '<h2>Lo que puede salir mal</h2><div class="card"><ul class="lista">' + a.riesgos.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul></div>';
+    h += '<div style="height:12px"></div><div class="row">' +
+      (a.decision !== "esperar" ? '<button class="btn primary" id="e-calc">Pasar a la calculadora</button><button class="btn" id="e-anotar">Ya entré: anotar en el diario</button>' : '') +
+      '<button class="btn" id="e-otra">Analizar de nuevo</button></div>' +
+      '<p class="muted">Esto es un análisis, no una garantía. El mercado puede hacer lo contrario. Vos decidís y ejecutás cada operación en Binance.</p>';
+    $("e-res").innerHTML = h;
+    if ($("e-calc")) $("e-calc").onclick = () => B().aCalculadora({ mkt: u.mercado === "cripto" ? "spot" : "fut", side: u.a.decision === "entrar_short" ? "short" : "long", entry: a.plan.entrada, stop: a.plan.stop, tp: a.plan.tp1, lev: g ? g.lev : 1 });
+    if ($("e-anotar")) $("e-anotar").onclick = () => {
+      const d = new Date(), hoy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      B().addTrade({ date: hoy, pair: u.sym.includes("/") ? u.sym : u.sym.replace(/(USDT|USDC|FDUSD|BTC|ETH)$/, "/$1"), mkt: u.mercado === "cripto" ? "spot" : "fut", side: a.decision === "entrar_short" ? "short" : "long", amt: g ? +g.margen.toFixed(2) : 0, lev: g ? g.lev : 1, entry: a.plan.entrada, stop: a.plan.stop, pat: "", why: "Plan del equipo (" + ESTILOS[u.estilo].nombre + "): " + a.resumen, mood: "Tranquilo", rules: "si", pnl: null });
+      $("e-anotar").textContent = "Anotada ✓ (ajustala en Diario)"; $("e-anotar").disabled = true;
+    };
+    $("e-otra").onclick = analizar;
+    $("e-res").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function pintarHistorial() {
+    const L = C.historial || [];
+    $("e-hist").innerHTML = L.length ? L.map(x => {
+      const d = new Date(x.fecha);
+      const dec = x.decision === "entrar_long" ? '<span class="pill long">Long</span>' : x.decision === "entrar_short" ? '<span class="pill short">Short</span>' : '<span class="pill">Esperar</span>';
+      return '<div class="trade"><div><div class="t1">' + esc(x.sym) + dec + '<span class="pill">' + esc(ESTILOS[x.estilo] ? ESTILOS[x.estilo].nombre : "") + '</span></div><div class="t2">' + d.toLocaleString("es-SV", { dateStyle: "short", timeStyle: "short" }) + ' · precio ' + f(x.precio) + '</div><div class="t2">' + esc(x.resumen) + '</div></div><div class="pnl muted">' + (x.entrada ? f(x.entrada) : "") + '</div></div>';
+    }).join("") : '<p class="muted" style="margin:0">Todavía no has pedido análisis.</p>';
+  }
+
+  /* ================= coach del diario ================= */
+  async function coach() {
+    $("e-coach-go").disabled = true; $("e-coach").innerHTML = '<p class="muted"><span class="girando"></span> El coach está leyendo tu diario…</p>';
+    try {
+      const T = B().S.trades.filter(t => !t.ej).slice(-40);
+      if (T.length < 3) throw new Error("Anotá al menos 3 operaciones tuyas en el Diario para que el coach tenga qué revisar.");
+      const { texto } = await claude({
+        system: "Sos el coach de trading de Jose, un barbero de El Salvador que está aprendiendo. Español salvadoreño con voseo, como un amigo honesto. Revisás su diario y le decís en qué está acertando, en qué está fallando y una o dos cosas concretas para la próxima semana. Te basás solo en los datos. Sin rodeos, sin regaños, sin prometer ganancias. Máximo 180 palabras, en párrafos cortos.",
+        mensajes: [{ role: "user", content: "Mis reglas: " + JSON.stringify(B().S.settings) + "\nMis últimas operaciones (pnl en USDT, null = sigue abierta; mood = cómo me sentía; rules = si respeté mis reglas):\n" + JSON.stringify(T.map(t => ({ fecha: t.date, par: t.pair, mercado: t.mkt, lado: t.side, monto: t.amt, apal: t.lev, entrada: t.entry, stop: t.stop, patron: t.pat, porque: t.why, mood: t.mood, reglas: t.rules, pnl: t.pnl }))) }],
+        esfuerzo: "medium", max: 6000
+      });
+      $("e-coach").innerHTML = '<div class="texto-ia">' + esc(texto) + '</div>';
+    } catch (e) { $("e-coach").innerHTML = '<div class="alert bad">' + esc(errorClaude(e)) + '</div>'; }
+    finally { $("e-coach-go").disabled = false; }
+  }
+
+  /* ================= tu cuenta de Binance (solo lectura) ================= */
+  async function verCuenta() {
+    const o = $("e-bn"); o.innerHTML = '<p class="muted"><span class="girando"></span> Leyendo tu cuenta' + (C.bnModo === "demo" ? " demo" : "") + '…</p>';
+    let h = "";
+    try {
+      const sp = await consultarCuenta("spot", "/api/v3/account", { omitZeroBalances: "true" });
+      const bal = (sp.balances || []).map(b => ({ a: b.asset, n: +b.free + +b.locked })).filter(b => b.n > 0).sort((x, y) => y.n - x.n).slice(0, 12);
+      h += '<h3 class="sub">Spot</h3>' + (bal.length ? '<dl class="out">' + bal.map(b => '<dt>' + esc(b.a) + '</dt><dd>' + f(b.n, 8) + '</dd>').join("") + '</dl>' : '<p class="muted">Sin saldo en Spot.</p>');
+    } catch (e) { h += '<div class="alert warn">Spot: ' + esc(e.message) + '</div>'; }
+    try {
+      let fb; try { fb = await consultarCuenta("fut", "/fapi/v2/balance"); } catch (e) { fb = await consultarCuenta("fut", "/fapi/v3/balance"); }
+      const fbal = (fb || []).filter(b => +b.balance !== 0);
+      let pos; try { pos = await consultarCuenta("fut", "/fapi/v2/positionRisk"); } catch (e) { pos = await consultarCuenta("fut", "/fapi/v3/positionRisk"); }
+      const abiertas = (pos || []).filter(p => +p.positionAmt !== 0);
+      h += '<h3 class="sub">Futuros</h3>' + (fbal.length ? '<dl class="out">' + fbal.map(b => '<dt>' + esc(b.asset) + ' (disponible ' + usd(+b.availableBalance) + ')</dt><dd>' + usd(+b.balance) + '</dd>').join("") + '</dl>' : '<p class="muted">Sin saldo en Futuros.</p>');
+      h += abiertas.length ? abiertas.map(p => {
+        const pnl = +p.unRealizedProfit, largo = +p.positionAmt > 0;
+        return '<div class="trade"><div><div class="t1">' + esc(p.symbol) + '<span class="pill ' + (largo ? "long" : "short") + '">' + (largo ? "Long" : "Short") + '</span>' + (p.leverage ? '<span class="pill">' + esc(p.leverage) + 'x</span>' : '') + '</div><div class="t2">Entrada ' + f(+p.entryPrice) + ' · ahora ' + f(+p.markPrice) + (+p.liquidationPrice ? ' · liquidación ' + f(+p.liquidationPrice) : '') + '</div></div><div class="pnl ' + (pnl >= 0 ? "pos" : "neg") + '">' + (pnl > 0 ? "+" : "") + usd(pnl) + '</div></div>';
+      }).join("") : '<p class="muted" style="margin:0">No tenés posiciones abiertas en Futuros.</p>';
+    } catch (e) { h += '<div class="alert warn">Futuros: ' + esc(e.message) + '</div>'; }
+    o.innerHTML = h;
+  }
+
+  async function traerFuturos() {
+    const o = $("e-bn"); o.innerHTML = '<p class="muted"><span class="girando"></span> Trayendo tus resultados de Futuros de los últimos 7 días…</p>';
+    try {
+      const desde = Date.now() - 7 * 864e5;
+      const inc = await consultarCuenta("fut", "/fapi/v1/income", { startTime: desde, limit: 1000 });
+      const fills = {};
+      (inc || []).filter(x => x.incomeType === "REALIZED_PNL" || x.incomeType === "COMMISSION").forEach(x => {
+        const k = x.symbol + ":" + (x.tradeId || x.tranId);
+        (fills[k] = fills[k] || { sym: x.symbol, tradeId: String(x.tradeId || ""), t: x.time, pnl: 0, cierre: false });
+        fills[k].pnl += +x.income; if (x.incomeType === "REALIZED_PNL") fills[k].cierre = true; fills[k].t = Math.min(fills[k].t, x.time);
+      });
+      const cierres = Object.values(fills).filter(x => x.cierre).sort((a, b) => a.t - b.t);
+      if (!cierres.length) { o.innerHTML = '<p class="muted">No encontré operaciones cerradas en Futuros en los últimos 7 días.</p>'; return; }
+      /* Lado y tamaño de cada cierre, desde tu historial de órdenes ejecutadas (solo lectura). */
+      const porSym = {};
+      for (const s of [...new Set(cierres.map(x => x.sym))]) {
+        try { (await consultarCuenta("fut", "/fapi/v1/userTrades", { symbol: s, startTime: desde, limit: 1000 })).forEach(t => porSym[s + ":" + t.id] = t); } catch (e) { }
+      }
+      const grupos = [];
+      cierres.forEach(x => {
+        const g = grupos[grupos.length - 1];
+        if (g && g.sym === x.sym && x.t - g.fin < 10 * 60000) { g.pnl += x.pnl; g.fin = x.t; g.ids.push(x.tradeId); }
+        else grupos.push({ sym: x.sym, t: x.t, fin: x.t, pnl: x.pnl, ids: [x.tradeId] });
+      });
+      let nuevas = 0;
+      const T = B().S.trades;
+      grupos.forEach(gr => {
+        const clave = "bnf:" + gr.sym + ":" + gr.ids[0];
+        if (T.some(t => t.bn === clave)) return;
+        const tr = gr.ids.map(id => porSym[gr.sym + ":" + id]).filter(Boolean);
+        const lado = tr.length ? (tr[0].side === "SELL" ? "long" : "short") : "long";
+        const monto = tr.reduce((a, t) => a + +t.quoteQty, 0);
+        const precio = tr.length ? +tr[0].price : null;
+        const d = new Date(gr.t), fecha = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        B().addTrade({ bn: clave, imp: true, date: fecha, pair: gr.sym.replace(/(USDT|USDC|FDUSD|BUSD)$/, "/$1"), mkt: "fut", side: lado, amt: +monto.toFixed(2), lev: 1, entry: null, stop: null, salida: precio, pat: "", why: "Traída de Binance Futuros" + (C.bnModo === "demo" ? " (demo)" : "") + ". Agregale por qué entraste, cómo te sentías y si respetaste tus reglas.", mood: "Tranquilo", rules: "si", pnl: +gr.pnl.toFixed(4) });
+        nuevas++;
+      });
+      o.innerHTML = '<div class="alert good">' + (nuevas ? "Agregué " + nuevas + " operación" + (nuevas > 1 ? "es" : "") + " cerrada" + (nuevas > 1 ? "s" : "") + " a tu Diario, con comisiones incluidas en el resultado. Abrilas para completar por qué entraste y cómo te sentías." : "Tu Diario ya tenía todas tus operaciones de estos 7 días.") + '</div>';
+    } catch (e) { o.innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
+  }
+
+  async function verSpot() {
+    const sym = simbolo("cripto", $("e-sym").value), o = $("e-bn");
+    o.innerHTML = '<p class="muted"><span class="girando"></span> Leyendo tus compras y ventas de ' + esc(sym) + '…</p>';
+    try {
+      const t = (await consultarCuenta("spot", "/api/v3/myTrades", { symbol: sym, limit: 20 })).reverse();
+      o.innerHTML = t.length ? '<h3 class="sub">Tus últimas operaciones de ' + esc(sym) + ' en Spot</h3>' + t.map(x => '<div class="trade"><div><div class="t1">' + (x.isBuyer ? '<span class="pill long" style="margin:0">Compra</span>' : '<span class="pill short" style="margin:0">Venta</span>') + ' ' + f(+x.qty, 8) + ' a ' + f(+x.price) + '</div><div class="t2">' + new Date(x.time).toLocaleString("es-SV", { dateStyle: "short", timeStyle: "short" }) + ' · comisión ' + f(+x.commission, 8) + ' ' + esc(x.commissionAsset) + '</div></div><div class="pnl">' + usd(+x.quoteQty) + '</div></div>').join("") : '<p class="muted">No encontré operaciones de ' + esc(sym) + ' en Spot.</p>';
+    } catch (e) { o.innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
+  }
+
+  function pintarCuenta() {
+    const con = !!(C.bnKey && C.bnSec);
+    $("e-bn-estado").innerHTML = con ? 'Conectada en modo <b>' + (C.bnModo === "demo" ? "demo" : "real") + '</b>, solo lectura.' : 'Todavía no está conectada. Hacelo en <a href="#" id="e-ir-ajustes">Ajustes › Tu equipo de IA</a>.';
+    $("e-bn-botones").classList.toggle("hide", !con);
+    const ir = $("e-ir-ajustes"); if (ir) ir.onclick = ev => { ev.preventDefault(); B().show("ajustes"); setTimeout(() => $("a-ia").scrollIntoView({ block: "start" }), 50); };
+    $("e-aviso-app").classList.toggle("hide", APP || !con);
+  }
+
+  /* ================= ajustes ================= */
+  function llenarAjustes() {
+    $("a-claude").value = C.claude; $("a-modelo").value = C.modelo; $("a-twelve").value = C.twelve;
+    $("a-bnkey").value = C.bnKey; $("a-bnsec").value = C.bnSec;
+    $("a-bnmodo").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === C.bnModo));
+    $("a-bn-ayuda-real").classList.toggle("hide", C.bnModo !== "real"); $("a-bn-ayuda-demo").classList.toggle("hide", C.bnModo !== "demo");
+  }
+  function msg(id, html) { $(id).innerHTML = html; }
+
+  function iniciar() {
+    if (!window.Bitacora || !window.SMC) return setTimeout(iniciar, 50);
+    segUI("e-mercado", v => { mercado = v; $("e-sym").dataset.auto = "1"; ponerLista(); });
+    segUI("e-estilo", v => { estilo = v; ponerEstilo(); });
+    $("e-sym").addEventListener("input", () => delete $("e-sym").dataset.auto);
+    $("e-go").onclick = analizar;
+    $("e-coach-go").onclick = coach;
+    $("e-bn-ver").onclick = verCuenta;
+    $("e-bn-fut").onclick = traerFuturos;
+    $("e-spot-trades").onclick = verSpot;
+    ponerLista(); ponerEstilo(); pintarHistorial(); pintarCuenta(); llenarAjustes();
+
+    $("a-bnmodo").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { C.bnModo = b.dataset.v; llenarAjustes(); }));
+    $("a-ia-ok").onclick = async () => {
+      C.claude = $("a-claude").value.trim(); C.modelo = $("a-modelo").value; C.twelve = $("a-twelve").value.trim(); guardar();
+      if (!C.claude) return msg("a-ia-msg", '<div class="alert warn">Guardado. Falta la clave de Claude para usar el equipo.</div>');
+      msg("a-ia-msg", '<p class="muted"><span class="girando"></span> Probando tu clave de Claude…</p>');
+      try { await claude({ system: "Respondé solo con la palabra listo.", mensajes: [{ role: "user", content: "Prueba" }], esfuerzo: "low", max: 2000 }); msg("a-ia-msg", '<div class="alert good">Listo: Claude responde.' + (C.twelve ? "" : " Si vas a analizar forex, oro o acciones, poné también la clave de Twelve Data.") + '</div>'); }
+      catch (e) { msg("a-ia-msg", '<div class="alert bad">' + esc(errorClaude(e)) + '</div>'); }
+    };
+    $("a-bn-ok").onclick = async () => {
+      const key = $("a-bnkey").value.trim(), sec = $("a-bnsec").value.trim();
+      if (!key || !sec) return msg("a-bn-msg", '<div class="alert warn">Pegá la API Key y la Secret Key.</div>');
+      const antes = { k: C.bnKey, s: C.bnSec };
+      C.bnKey = key; C.bnSec = sec;
+      msg("a-bn-msg", '<p class="muted"><span class="girando"></span> Revisando los permisos de la clave con Binance…</p>');
+      try {
+        const r = await revisarPermisos();
+        if (!r.ok) { C.bnKey = antes.k; C.bnSec = antes.s; $("a-bnsec").value = ""; return msg("a-bn-msg", '<div class="alert bad">' + esc(r.nota) + '</div>'); }
+        guardar(); pintarCuenta(); msg("a-bn-msg", '<div class="alert good">' + esc(r.nota) + '</div>');
+      } catch (e) { C.bnKey = antes.k; C.bnSec = antes.s; msg("a-bn-msg", '<div class="alert bad">' + esc(e.message) + '</div>'); }
+    };
+    $("a-bn-x").onclick = () => { C.bnKey = ""; C.bnSec = ""; guardar(); llenarAjustes(); pintarCuenta(); msg("a-bn-msg", '<div class="alert good">Clave de Binance borrada de este teléfono.</div>'); };
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar); else iniciar();
+})();

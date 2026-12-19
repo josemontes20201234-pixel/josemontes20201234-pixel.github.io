@@ -1,0 +1,39 @@
+name: Bitácora Trader APK
+on:
+  push:
+    branches: [main]
+    paths: ['trading/android/**', '.github/workflows/bitacora.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Pruebas del candado de solo lectura
+        run: |
+          d=$(mktemp -d)
+          javac -encoding UTF-8 -d "$d" trading/android/app/src/main/java/com/josemontes/bitacora/Reglas.java trading/android/pruebas/ReglasPrueba.java
+          java -cp "$d" com.josemontes.bitacora.ReglasPrueba
+      - name: Compilar APK
+        env:
+          ENFOQUE_KEY_PASSWORD: ${{ secrets.ENFOQUE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ENFOQUE_KEY_PASSWORD" ]; then echo "::error::Falta el secreto ENFOQUE_KEY_PASSWORD en Settings > Secrets and variables > Actions"; exit 1; fi
+          gradle -p trading/android assembleRelease --no-daemon --stacktrace
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp trading/android/app/build/outputs/apk/release/app-release.apk bitacora-trader.apk
+          gh release view bitacora-trader >/dev/null 2>&1 || gh release create bitacora-trader --title "Bitácora Trader" --notes "Descargá bitacora-trader.apk e instalalo en tu Android." --latest=false
+          gh release upload bitacora-trader bitacora-trader.apk --clobber
+          gh release edit bitacora-trader --title "Bitácora Trader 1.0.${GITHUB_RUN_NUMBER}" --notes "Bitácora Trader 1.0.${GITHUB_RUN_NUMBER}. Descargá bitacora-trader.apk e instalalo en tu Android." --latest=false

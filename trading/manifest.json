@@ -1,7 +1,7 @@
 {
   "name": "Bitácora Trader",
   "short_name": "Bitácora",
-  "description": "Calculadora de riesgo, checklist y diario para operar en Binance con disciplina.",
+  "description": "Tu equipo de IA para analizar el mercado, calcular el riesgo y llevar tu diario de trading. Vos decidís y ejecutás.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,0 +1,238 @@
+/* Bitácora Trader · motor de lectura del gráfico (Smart Money Concepts + indicadores).
+   Todo se calcula aquí con números, sin inteligencia artificial: el analista de IA recibe
+   este resumen y razona sobre él, así no inventa niveles. No predice el futuro. */
+(function (g) {
+  "use strict";
+
+  function ema(c, n) {
+    const k = 2 / (n + 1), out = [];
+    let e = null;
+    for (let i = 0; i < c.length; i++) {
+      if (i < n - 1) { out.push(null); continue; }
+      if (e === null) { let s = 0; for (let j = i - n + 1; j <= i; j++) s += c[j]; e = s / n; }
+      else e = c[i] * k + e * (1 - k);
+      out.push(e);
+    }
+    return out;
+  }
+
+  function rsi(c, n = 14) {
+    if (c.length <= n) return null;
+    let gn = 0, ls = 0;
+    for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) gn += d; else ls -= d; }
+    gn /= n; ls /= n;
+    for (let i = n + 1; i < c.length; i++) {
+      const d = c[i] - c[i - 1];
+      gn = (gn * (n - 1) + Math.max(d, 0)) / n;
+      ls = (ls * (n - 1) + Math.max(-d, 0)) / n;
+    }
+    return ls === 0 ? 100 : 100 - 100 / (1 + gn / ls);
+  }
+
+  function atr(h, l, c, n = 14) {
+    const tr = [];
+    for (let i = 1; i < c.length; i++) tr.push(Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+    if (tr.length < n) return tr.length ? tr.reduce((a, b) => a + b, 0) / tr.length : 0;
+    let a = 0; for (let i = 0; i < n; i++) a += tr[i]; a /= n;
+    for (let i = n; i < tr.length; i++) a = (a * (n - 1) + tr[i]) / n;
+    return a;
+  }
+
+  /* Puntos de giro (fractales): un máximo con n velas más bajas a cada lado. */
+  function giros(h, l, n) {
+    const sh = new Array(h.length).fill(false), sl = new Array(h.length).fill(false);
+    for (let i = n; i < h.length - n; i++) {
+      let esH = true, esL = true;
+      for (let j = i - n; j <= i + n; j++) {
+        if (j === i) continue;
+        if (h[j] > h[i] || (j < i && h[j] === h[i])) esH = false;
+        if (l[j] < l[i] || (j < i && l[j] === l[i])) esL = false;
+      }
+      sh[i] = esH; sl[i] = esL;
+    }
+    return { sh, sl };
+  }
+
+  function decimales(p) {
+    const a = Math.abs(p);
+    if (a >= 1000) return 2;
+    if (a >= 10) return 3;
+    if (a >= 1) return 4;
+    if (a >= 0.01) return 5;
+    return 8;
+  }
+
+  /* Lee una temporalidad. velas: [{t,o,h,l,c,v}] de la más vieja a la más nueva. */
+  function leer(velas, opciones = {}) {
+    const n = opciones.n || 3;
+    const o = velas.map(x => x.o), h = velas.map(x => x.h), l = velas.map(x => x.l), c = velas.map(x => x.c), v = velas.map(x => x.v || 0);
+    const N = c.length;
+    if (N < 30) return { error: "Muy pocas velas para leer el gráfico" };
+    const precio = c[N - 1];
+    const d = decimales(precio);
+    const r = x => (x === null || x === undefined || !isFinite(x)) ? null : +x.toFixed(d);
+    const A = atr(h, l, c);
+    const { sh, sl } = giros(h, l, n);
+
+    /* Estructura: recorre las velas, confirma giros n velas después y marca quiebres por cierre. */
+    let altoActivo = null, bajoActivo = null, tendencia = 0;
+    const eventos = [], zonasOB = [];
+    for (let k = 0; k < N; k++) {
+      if (k - n >= 0 && sh[k - n]) altoActivo = { i: k - n, p: h[k - n], roto: false };
+      if (k - n >= 0 && sl[k - n]) bajoActivo = { i: k - n, p: l[k - n], roto: false };
+      if (altoActivo && !altoActivo.roto && c[k] > altoActivo.p) {
+        altoActivo.roto = true;
+        const tipo = tendencia === -1 ? "CHoCH alcista" : "BOS alcista";
+        tendencia = 1;
+        eventos.push({ tipo, nivel: altoActivo.p, vela: k });
+        /* Order block alcista: la última vela bajista antes del impulso que rompió. */
+        const desde = bajoActivo ? bajoActivo.i : Math.max(0, k - 15);
+        for (let j = k - 1; j >= desde; j--) {
+          if (c[j] < o[j]) { zonasOB.push({ lado: "demanda", arriba: h[j], abajo: l[j], vela: j, creada: k }); break; }
+        }
+      }
+      if (bajoActivo && !bajoActivo.roto && c[k] < bajoActivo.p) {
+        bajoActivo.roto = true;
+        const tipo = tendencia === 1 ? "CHoCH bajista" : "BOS bajista";
+        tendencia = -1;
+        eventos.push({ tipo, nivel: bajoActivo.p, vela: k });
+        const desde = altoActivo ? altoActivo.i : Math.max(0, k - 15);
+        for (let j = k - 1; j >= desde; j--) {
+          if (c[j] > o[j]) { zonasOB.push({ lado: "oferta", arriba: h[j], abajo: l[j], vela: j, creada: k }); break; }
+        }
+      }
+    }
+
+    /* Order blocks vigentes: ni rotos por cierre ni usados (tocados) después de crearse. */
+    const obs = zonasOB.map(z => {
+      let tocado = false, roto = false;
+      for (let k = z.creada + 1; k < N; k++) {
+        if (z.lado === "demanda") { if (c[k] < z.abajo) { roto = true; break; } if (l[k] <= z.arriba) tocado = true; }
+        else { if (c[k] > z.arriba) { roto = true; break; } if (h[k] >= z.abajo) tocado = true; }
+      }
+      return Object.assign({}, z, { tocado, roto });
+    }).filter(z => !z.roto);
+    const ultimosOB = lado => obs.filter(z => z.lado === lado).slice(-2).reverse()
+      .map(z => ({ arriba: r(z.arriba), abajo: r(z.abajo), hace_velas: N - 1 - z.vela, ya_tocado: z.tocado }));
+
+    /* Fair Value Gaps sin llenar (huecos de 3 velas mayores a 0.2 ATR). */
+    const fvg = [];
+    for (let i = 2; i < N; i++) {
+      if (l[i] > h[i - 2] && l[i] - h[i - 2] > 0.2 * A) fvg.push({ lado: "alcista", arriba: l[i], abajo: h[i - 2], vela: i });
+      if (h[i] < l[i - 2] && l[i - 2] - h[i] > 0.2 * A) fvg.push({ lado: "bajista", arriba: l[i - 2], abajo: h[i], vela: i });
+    }
+    const fvgAbiertos = fvg.map(z => {
+      let lleno = false, mitad = false;
+      for (let k = z.vela + 1; k < N; k++) {
+        if (z.lado === "alcista") { if (l[k] <= z.abajo) { lleno = true; break; } if (l[k] <= (z.arriba + z.abajo) / 2) mitad = true; }
+        else { if (h[k] >= z.arriba) { lleno = true; break; } if (h[k] >= (z.arriba + z.abajo) / 2) mitad = true; }
+      }
+      return Object.assign({}, z, { lleno, mitad });
+    }).filter(z => !z.lleno && N - 1 - z.vela <= 120);
+    const ultimosFVG = lado => fvgAbiertos.filter(z => z.lado === lado).slice(-3).reverse()
+      .map(z => ({ arriba: r(z.arriba), abajo: r(z.abajo), hace_velas: N - 1 - z.vela, medio_lleno: z.mitad }));
+
+    /* Liquidez: máximos o mínimos iguales que nadie ha barrido, y barridas recientes. */
+    const altos = [], bajos = [];
+    for (let i = 0; i < N; i++) { if (sh[i]) altos.push({ i, p: h[i] }); if (sl[i]) bajos.push({ i, p: l[i] }); }
+    const tol = 0.15 * A;
+    const iguales = (lista, arriba) => {
+      const out = [];
+      for (let a = 0; a < lista.length; a++) for (let b = a + 1; b < lista.length; b++) {
+        if (Math.abs(lista[a].p - lista[b].p) <= tol) {
+          const nivel = arriba ? Math.max(lista[a].p, lista[b].p) : Math.min(lista[a].p, lista[b].p);
+          let barrido = false;
+          for (let k = lista[b].i + 1; k < N; k++) if (arriba ? h[k] > nivel : l[k] < nivel) { barrido = true; break; }
+          if (!barrido) out.push(r(nivel));
+        }
+      }
+      return [...new Set(out)].slice(-3);
+    };
+    const barridas = [];
+    for (let k = Math.max(1, N - 8); k < N; k++) {
+      const prevAltos = altos.filter(x => x.i < k - n), prevBajos = bajos.filter(x => x.i < k - n);
+      const ua = prevAltos[prevAltos.length - 1], ub = prevBajos[prevBajos.length - 1];
+      if (ua && h[k] > ua.p && c[k] < ua.p) barridas.push({ lado: "arriba", nivel: r(ua.p), hace_velas: N - 1 - k });
+      if (ub && l[k] < ub.p && c[k] > ub.p) barridas.push({ lado: "abajo", nivel: r(ub.p), hace_velas: N - 1 - k });
+    }
+
+    /* Rango de negociación: del último giro bajo al último alto. Premium arriba del 50 %, descuento abajo. */
+    const ua = altos[altos.length - 1], ub = bajos[bajos.length - 1];
+    let rango = null;
+    if (ua && ub) {
+      const top = Math.max(ua.p, ...h.slice(Math.min(ua.i, ub.i))), bot = Math.min(ub.p, ...l.slice(Math.min(ua.i, ub.i)));
+      const pos = top > bot ? (precio - bot) / (top - bot) : 0.5;
+      rango = { alto: r(top), bajo: r(bot), equilibrio: r((top + bot) / 2), posicion_pct: Math.round(pos * 100), zona: pos > 0.55 ? "premium" : pos < 0.45 ? "descuento" : "equilibrio" };
+    }
+
+    /* Indicadores clásicos */
+    const e20 = ema(c, 20), e50 = ema(c, 50), e200 = ema(c, 200);
+    const volProm = v.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
+
+    /* Velas de las últimas tres */
+    const patrones = [];
+    const cuerpo = i => Math.abs(c[i] - o[i]), rangoV = i => h[i] - l[i] || 1e-12;
+    const i = N - 1, p = N - 2;
+    if (cuerpo(i) / rangoV(i) < 0.1) patrones.push("Doji en la última vela");
+    const mechaAbajo = Math.min(o[i], c[i]) - l[i], mechaArriba = h[i] - Math.max(o[i], c[i]);
+    if (mechaAbajo > 2 * cuerpo(i) && mechaArriba < cuerpo(i)) patrones.push("Martillo o pin bar alcista (mecha larga abajo)");
+    if (mechaArriba > 2 * cuerpo(i) && mechaAbajo < cuerpo(i)) patrones.push("Estrella fugaz o pin bar bajista (mecha larga arriba)");
+    if (c[i] > o[i] && c[p] < o[p] && c[i] >= o[p] && o[i] <= c[p]) patrones.push("Envolvente alcista");
+    if (c[i] < o[i] && c[p] > o[p] && c[i] <= o[p] && o[i] >= c[p]) patrones.push("Envolvente bajista");
+    if (h[i] < h[p] && l[i] > l[p]) patrones.push("Inside bar (vela dentro de la anterior)");
+
+    const ultimoEv = eventos[eventos.length - 1];
+    return {
+      precio: r(precio),
+      velas_leidas: N,
+      atr: r(A),
+      atr_pct: +(A / precio * 100).toFixed(2),
+      estructura: tendencia === 1 ? "alcista" : tendencia === -1 ? "bajista" : "sin definir",
+      ultimos_quiebres: eventos.slice(-3).reverse().map(e => ({ tipo: e.tipo, nivel: r(e.nivel), hace_velas: N - 1 - e.vela })),
+      ultimo_quiebre: ultimoEv ? ultimoEv.tipo : null,
+      giro_alto_reciente: ua ? r(ua.p) : null,
+      giro_bajo_reciente: ub ? r(ub.p) : null,
+      order_blocks_demanda: ultimosOB("demanda"),
+      order_blocks_oferta: ultimosOB("oferta"),
+      fvg_alcistas_abiertos: ultimosFVG("alcista"),
+      fvg_bajistas_abiertos: ultimosFVG("bajista"),
+      liquidez_maximos_iguales: iguales(altos.slice(-8), true),
+      liquidez_minimos_iguales: iguales(bajos.slice(-8), false),
+      barridas_recientes: barridas.slice(-2),
+      rango,
+      ema20: r(e20[N - 1]), ema50: r(e50[N - 1]), ema200: r(e200[N - 1]),
+      rsi14: (x => x === null ? null : Math.round(x))(rsi(c)),
+      volumen_vs_promedio: volProm > 0 ? +(v[N - 1] / volProm).toFixed(2) : null,
+      patrones_velas: patrones,
+      ultimas_velas: velas.slice(-12).map(x => [r(x.o), r(x.h), r(x.l), r(x.c)])
+    };
+  }
+
+  /* El guardián del riesgo: cuánto meter para no perder más de tu % si toca el stop. Puro cálculo. */
+  function riesgo({ capital, riesgoPct, entrada, stop, tp1, tp2, maxLev, comisionPct, futuros, soloLargo, atrv }) {
+    const out = { avisos: [], ok: true };
+    if (!(entrada > 0) || !(stop > 0) || entrada === stop) { out.ok = false; out.avisos.push("Falta una entrada y un stop válidos."); return out; }
+    const largo = entrada > stop;
+    const distPct = Math.abs(entrada - stop) / entrada * 100;
+    const arriesgar = capital * riesgoPct / 100;
+    const fee = (comisionPct || 0) * 2;
+    const tamano = arriesgar / ((distPct + fee) / 100);
+    const cantidad = tamano / entrada;
+    const lev = futuros ? Math.max(1, Math.ceil(tamano / capital)) : 1;
+    const rr = tp => tp ? Math.abs(tp - entrada) / Math.abs(entrada - stop) : null;
+    Object.assign(out, { largo, distPct, arriesgar, tamano, cantidad, lev, margen: futuros ? tamano / lev : tamano, rr1: rr(tp1), rr2: rr(tp2) });
+    if (largo && tp1 && tp1 <= entrada) out.avisos.push("El objetivo está por debajo de la entrada en un long.");
+    if (!largo && tp1 && tp1 >= entrada) out.avisos.push("El objetivo está por encima de la entrada en un short.");
+    if (soloLargo && !largo) { out.ok = false; out.avisos.push("En Spot no podés vender en corto. Para un short necesitás Futuros."); }
+    if (out.rr1 !== null && out.rr1 < 1.5) out.avisos.push("La ganancia esperada es menor a 1.5 veces lo que arriesgás. No vale la pena.");
+    if (soloLargo && tamano > capital) { out.avisos.push("Para respetar tu riesgo necesitarías más capital del que tenés. Usá un stop más cerca o no entrés."); }
+    if (futuros && lev > maxLev) { out.ok = false; out.avisos.push("Necesitarías " + lev + "x y tu máximo es " + maxLev + "x. Buscá un stop más cerca o no entrés."); }
+    if (atrv && Math.abs(entrada - stop) < 0.5 * atrv) out.avisos.push("El stop está muy pegado: el precio se mueve más que eso en una vela normal y te puede sacar por ruido.");
+    if (distPct < fee * 1.5) out.avisos.push("El stop es tan corto que las comisiones se comen buena parte.");
+    return out;
+  }
+
+  const SMC = { leer, riesgo, ema, rsi, atr, decimales };
+  g.SMC = SMC;
+  if (typeof module !== "undefined" && module.exports) module.exports = SMC;
+})(typeof window !== "undefined" ? window : globalThis);

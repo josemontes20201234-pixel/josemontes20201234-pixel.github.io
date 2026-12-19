@@ -84,8 +84,8 @@ textarea{min-height:60px;resize:vertical}
 .bar{height:8px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
 .bar i{display:block;height:100%;background:var(--accent)}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
-nav .tabs{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
-nav button{border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;color:var(--muted);padding:10px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+nav .tabs{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr)}
+nav button{border:0;background:transparent;font:inherit;font-size:11px;font-weight:600;color:var(--muted);padding:10px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
 nav button.on{color:var(--accent)}
 .muted{color:var(--muted);font-size:13px}
@@ -140,6 +140,23 @@ body.bento nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-botto
   background:color-mix(in srgb,var(--surface) 55%,transparent);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:var(--sombra)}
 body.bento nav button{position:relative;isolation:isolate}
 body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;border-radius:16px;background:color-mix(in srgb,var(--accent) 16%,transparent);z-index:-1}
+/* ===== Equipo de IA ===== */
+.seg.seg3{grid-template-columns:repeat(3,1fr)} .seg.seg5{grid-template-columns:repeat(5,1fr)} .seg.seg5 button{font-size:12px;padding:8px 2px}
+.paso{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.paso:last-child{border-bottom:0}
+.paso .ic{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;border:1px solid var(--line);color:var(--muted)}
+.paso.listo .ic{color:var(--good);border-color:var(--good);background:var(--good-bg)}
+.paso.error .ic{color:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
+.paso.trabajando .ic{color:var(--accent);border-color:var(--accent)}
+.girando{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-1px}
+@media (prefers-reduced-motion: no-preference){.girando{animation:gira .8s linear infinite}}
+@keyframes gira{to{transform:rotate(360deg)}}
+.lista{margin:0;padding-left:20px;font-size:14px}
+.lista li{margin:3px 0}
+.texto-ia{white-space:pre-wrap;font-size:14px;line-height:1.5}
+h3.sub{font-size:14px;margin:14px 0 6px}
+h3.sub:first-child{margin-top:0}
+.light span{font-size:13px;font-weight:600}
 </style>
 </head>
 <body>
@@ -209,6 +226,43 @@ body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;bord
   <p class="muted">Usá la Guía junto con lo que te enseñan en el curso. Si la Guía y tu análisis no coinciden, no entrés.</p>
 </section>
 
+<!-- ===== EQUIPO DE IA ===== -->
+<section id="v-equipo" class="hide">
+  <h2>Tu equipo de IA</h2>
+  <div class="card stack">
+    <label>Mercado</label>
+    <div class="seg seg5" id="e-mercado"><button data-v="cripto" class="on">Cripto</button><button data-v="futuros">Futuros</button><button data-v="forex">Forex</button><button data-v="metales">Oro</button><button data-v="acciones">Acciones</button></div>
+    <label>Activo<input id="e-sym" list="e-lista" autocapitalize="characters" autocomplete="off"><datalist id="e-lista"></datalist></label>
+    <div class="muted" id="e-fuente"></div>
+    <label>Forma de operar</label>
+    <div class="seg seg3" id="e-estilo"><button data-v="scalping">Scalping</button><button data-v="intradia" class="on">Intradía</button><button data-v="swing">Swing</button></div>
+    <div class="muted" id="e-tfs"></div>
+    <button class="btn primary" id="e-go">Analizar con el equipo</button>
+    <div id="e-msg"></div>
+    <div id="e-pasos" class="hide"></div>
+  </div>
+  <div id="e-res"></div>
+
+  <h2>Tu cuenta de Binance · solo lectura</h2>
+  <div class="card stack">
+    <p class="muted" style="margin:0" id="e-bn-estado"></p>
+    <div class="alert warn hide" id="e-aviso-app">En el navegador Binance suele bloquear la lectura de tu cuenta. Si no carga, usá la app de Android Bitácora Trader.</div>
+    <div class="row hide" id="e-bn-botones"><button class="btn small" id="e-bn-ver">Ver saldo y posiciones</button><button class="btn small" id="e-bn-fut">Traer resultados de Futuros al Diario</button><button class="btn small" id="e-spot-trades">Ver mis compras y ventas del par</button></div>
+    <div id="e-bn"></div>
+    <p class="muted" style="margin:0">La app solo lee. No puede comprar, vender, cancelar ni retirar: cada operación la hacés vos en Binance.</p>
+  </div>
+
+  <h2>Coach del diario</h2>
+  <div class="card stack">
+    <p class="muted" style="margin:0">Lee tus últimas operaciones del Diario y te dice en qué estás acertando y en qué estás fallando.</p>
+    <div class="row"><button class="btn" id="e-coach-go">Revisar mi diario</button></div>
+    <div id="e-coach"></div>
+  </div>
+
+  <h2>Análisis anteriores</h2>
+  <div class="card" id="e-hist"></div>
+</section>
+
 <!-- ===== DIARIO ===== -->
 <section id="v-diario" class="hide">
   <h2 id="formTitle">Nueva operación</h2>
@@ -274,6 +328,30 @@ body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;bord
     <p class="muted" style="margin:0">Recomendado para empezar: riesgo 1%, máximo 3 pérdidas o 3% al día, apalancamiento 5x como mucho.</p>
     <div class="row"><button class="btn primary" id="saveSettings">Guardar reglas</button></div>
   </div>
+  <h2 id="a-ia">Tu equipo de IA</h2>
+  <div class="card stack">
+    <p class="muted" style="margin:0">Las claves se guardan solo en este teléfono.</p>
+    <label>Clave de Claude<input id="a-claude" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
+    <label>Modelo<select id="a-modelo">
+      <option value="claude-opus-5-5">Opus 5.5 · el más inteligente · unos 20 centavos por análisis</option>
+      <option value="claude-sonnet-5-5">Sonnet 5.5 · muy bueno · unos 10 centavos</option>
+      <option value="claude-haiku-5-5">Haiku 5.5 · el más barato · unos 4 centavos</option>
+    </select></label>
+    <label>Clave de Twelve Data (para forex, oro y acciones)<input id="a-twelve" type="password" placeholder="Gratis en twelvedata.com" autocomplete="off"></label>
+    <p class="muted" style="margin:0">Claude: sacá la clave en platform.claude.com › API Keys (necesita saldo). Twelve Data: creá una cuenta gratis en twelvedata.com; da 800 consultas al día y cada análisis usa 3.</p>
+    <div class="row"><button class="btn primary" id="a-ia-ok">Guardar y probar</button></div>
+    <div id="a-ia-msg"></div>
+  </div>
+  <h2>Binance · solo lectura</h2>
+  <div class="card stack">
+    <div class="seg" id="a-bnmodo"><button type="button" data-v="real">Cuenta real</button><button type="button" data-v="demo">Cuenta demo</button></div>
+    <div class="muted" id="a-bn-ayuda-real">En Binance: Perfil › Gestión de API › Crear API › «Generada por el sistema». Dejá marcado <b>solo «Habilitar lectura»</b>. No actives trading, futuros, margen ni retiros. La app revisa los permisos y no guarda una clave que pueda operar o retirar.</div>
+    <div class="muted hide" id="a-bn-ayuda-demo">En la demo de Binance (demo.binance.com): Gestión de API › Crear API. Dejá marcado <b>solo «Habilitar lectura»</b>. Así ves tu saldo y tus operaciones de práctica.</div>
+    <label>API Key<input id="a-bnkey" type="password" autocomplete="off"></label>
+    <label>Secret Key<input id="a-bnsec" type="password" autocomplete="off"></label>
+    <div class="row"><button class="btn primary" id="a-bn-ok">Guardar y revisar permisos</button><button class="btn" id="a-bn-x">Borrar clave</button></div>
+    <div id="a-bn-msg"></div>
+  </div>
   <h2>Estilo de la app</h2>
   <div class="card stack">
     <div class="seg" id="estiloSeg"><button type="button" data-e="bento">Bento de vidrio</button><button type="button" data-e="clasico">Clásico</button></div>
@@ -281,7 +359,10 @@ body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;bord
   </div>
   <h2>Datos</h2>
   <div class="card stack">
-    <p class="muted" style="margin:0">Tus operaciones se guardan solo en este teléfono.</p>
+    <p class="muted" style="margin:0">Tus operaciones se guardan solo en este teléfono. Para pasarlas a otro teléfono o a la app de Android, copiá el respaldo y pegalo allá.</p>
+    <div class="row"><button class="btn" id="bkCopy">Copiar respaldo</button><button class="btn" id="bkPaste">Pegar respaldo</button></div>
+    <textarea id="bkTxt" class="hide" placeholder="Pegá aquí el respaldo"></textarea>
+    <div id="bkMsg"></div>
     <div class="row"><button class="btn" id="clearEx">Borrar ejemplos</button><button class="btn" id="clearAll">Borrar todo</button></div>
     <div id="confirmBox"></div>
   </div>
@@ -290,6 +371,7 @@ body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;bord
 
 <nav><div class="tabs">
   <button data-v="operar" class="on"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-7"/></svg>Operar</button>
+  <button data-v="equipo"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/></svg>Equipo</button>
   <button data-v="guia"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Guía</button>
   <button data-v="diario"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM9 8h6M9 12h6M9 16h4"/></svg>Diario</button>
   <button data-v="numeros"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>Números</button>
@@ -319,7 +401,7 @@ load();
 /* ---- tabs ---- */
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.v)));
 function show(v){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
-  ["operar","guia","diario","numeros","ajustes"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==v));
+  ["operar","equipo","guia","diario","numeros","ajustes"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==v));
   if(v==="numeros"){renderStats();renderWeek();} if(v==="operar")renderDay(); window.scrollTo(0,0);}
 
 /* ---- today ---- */
@@ -553,6 +635,23 @@ function aplicarEstilo(){const e=estiloApp();document.body.classList.toggle("ben
 $("estiloSeg").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{try{localStorage.setItem("trader_estilo",b.dataset.e)}catch(e){}aplicarEstilo();}));
 aplicarEstilo();
 
+/* ---- respaldo ---- */
+$("bkCopy").addEventListener("click",()=>{const t=JSON.stringify({bitacora:1,datos:S});const fin=()=>$("bkMsg").innerHTML='<div class="alert good">Respaldo copiado. Pegalo en el otro teléfono con «Pegar respaldo».</div>';
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(fin).catch(()=>{$("bkTxt").classList.remove("hide");$("bkTxt").value=t;$("bkTxt").select();});else{$("bkTxt").classList.remove("hide");$("bkTxt").value=t;$("bkTxt").select();}});
+$("bkPaste").addEventListener("click",()=>{const ta=$("bkTxt");if(ta.classList.contains("hide")||!ta.value.trim()){ta.classList.remove("hide");ta.value="";ta.focus();$("bkMsg").innerHTML='<p class="muted">Pegá el respaldo en el cuadro y tocá «Pegar respaldo» otra vez.</p>';return;}
+  try{const o=JSON.parse(ta.value);if(!o.bitacora||!o.datos||!Array.isArray(o.datos.trades))throw 0;const ids=new Set(S.trades.map(t=>t.id));let n=0;o.datos.trades.forEach(t=>{if(!ids.has(t.id)&&!t.ej){S.trades.push(t);n++;}});
+    if(o.datos.settings)S.settings=Object.assign(S.settings,o.datos.settings);save();fillSettings();renderList();renderDay();ta.value="";ta.classList.add("hide");$("bkMsg").innerHTML='<div class="alert good">Listo: agregué '+n+' operaciones y tus reglas.</div>';}
+  catch(e){$("bkMsg").innerHTML='<div class="alert bad">Ese texto no es un respaldo de Bitácora Trader.</div>';}});
+
+/* ---- para el equipo de IA (equipo.js) ---- */
+window.Bitacora={get S(){return S},save,renderList,renderDay,dayState,show,
+  addTrade(t){t.id=Date.now()+Math.floor(Math.random()*1000);S.trades.push(t);save();renderList();renderDay();},
+  aCalculadora({mkt:m,side:sd,entry,stop,tp,lev}){
+    const bm=document.querySelector('#mkt button[data-v="'+m+'"]');if(bm)bm.click();
+    const bs=document.querySelector('#side button[data-v="'+sd+'"]');if(bs&&m==="fut")bs.click();
+    if(entry)$("c-entry").value=entry;if(stop)$("c-stop").value=stop;if(tp)$("c-tp").value=tp;if(lev&&$("c-lev"))$("c-lev").value=lev;
+    calc();renderChecklist();show("operar");}};
+
 /* ---- init ---- */
 function padNav(){const n=document.querySelector("nav");if(n)document.body.style.paddingBottom=(n.offsetHeight+40)+"px";}
 addEventListener("resize",padNav);padNav();setTimeout(padNav,500);
@@ -560,6 +659,8 @@ fillSettings();resetForm();calc();renderList();renderDay();
 if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeusercontent/.test(location.hostname)){try{navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}}
 })();
 </script>
+<script src="smc.js"></script>
+<script src="equipo.js"></script>
 
 </body>
 </html>
