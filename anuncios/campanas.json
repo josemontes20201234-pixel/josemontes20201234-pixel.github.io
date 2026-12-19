@@ -1,6 +1,14 @@
 {
   "campanas": [
     {
+      "id": "toca-corte-fin-de-ano-2026-12",
+      "titulo": "Les toca su corte · Fin de año",
+      "seg": "toca",
+      "hasta": "2026-12-31",
+      "imagen": "https://josemontes20201234-pixel.github.io/meraki/publicidad/navidad-publicacion.jpg",
+      "mensaje": "{nombre}, ya pasó un buen rato desde tu último corte en Meraki. Para que llegués fresco a Navidad, apartá tu hora en merakibarbershop.com/citas o respondeme por aquí y te la aparto yo. Te espero de martes a domingo, de 6 a.m. a 5 p.m."
+    },
+    {
       "id": "toca-corte-navidad-2026-12",
       "titulo": "Les toca su corte · Navidad",
       "seg": "toca",
