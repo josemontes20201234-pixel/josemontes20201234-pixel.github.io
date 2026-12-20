@@ -232,7 +232,8 @@ h3.sub:first-child{margin-top:0}
   <div class="card stack">
     <label>Mercado</label>
     <div class="seg seg5" id="e-mercado"><button data-v="cripto" class="on">Cripto</button><button data-v="futuros">Futuros</button><button data-v="forex">Forex</button><button data-v="metales">Oro</button><button data-v="acciones">Acciones</button></div>
-    <label>Activo<input id="e-sym" list="e-lista" autocapitalize="characters" autocomplete="off"><datalist id="e-lista"></datalist></label>
+    <label>Activo<select id="e-elige"></select></label>
+    <label id="e-otro" class="hide">Escribí el activo<input id="e-sym" autocapitalize="characters" autocomplete="off"></label>
     <div class="muted" id="e-fuente"></div>
     <label>Forma de operar</label>
     <div class="seg seg3" id="e-estilo"><button data-v="scalping">Scalping</button><button data-v="intradia" class="on">Intradía</button><button data-v="swing">Swing</button></div>

@@ -34,11 +34,11 @@
 
   /* ================= datos del mercado ================= */
   const MERCADOS = {
-    cripto: { nombre: "Cripto Spot", fuente: "binance", ej: "BTCUSDT", lista: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"] },
-    futuros: { nombre: "Cripto Futuros", fuente: "binance-fut", ej: "BTCUSDT", lista: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "DOGEUSDT"] },
-    forex: { nombre: "Forex", fuente: "twelve", ej: "EUR/USD", lista: ["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/MXN"] },
+    cripto: { nombre: "Cripto Spot", fuente: "binance", ej: "BTCUSDT", lista: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "TONUSDT", "TRXUSDT", "DOTUSDT", "LTCUSDT", "SUIUSDT", "PEPEUSDT"] },
+    futuros: { nombre: "Cripto Futuros", fuente: "binance-fut", ej: "BTCUSDT", lista: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "TONUSDT", "TRXUSDT", "DOTUSDT", "LTCUSDT", "SUIUSDT", "1000PEPEUSDT"] },
+    forex: { nombre: "Forex", fuente: "twelve", ej: "EUR/USD", lista: ["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD", "EUR/GBP", "EUR/JPY", "GBP/JPY", "USD/MXN"] },
     metales: { nombre: "Oro y plata", fuente: "twelve", ej: "XAU/USD", lista: ["XAU/USD", "XAG/USD"] },
-    acciones: { nombre: "Acciones y ETF", fuente: "twelve", ej: "AAPL", lista: ["AAPL", "TSLA", "NVDA", "SPY", "QQQ"] }
+    acciones: { nombre: "Acciones y ETF", fuente: "twelve", ej: "AAPL", lista: ["AAPL", "TSLA", "NVDA", "MSFT", "AMZN", "META", "GOOGL", "AMD", "SPY", "QQQ"] }
   };
   const ESTILOS = {
     scalping: { nombre: "Scalping", tfs: ["15m", "5m", "1m"], dura: "minutos", guia: "Scalping: operaciones de minutos. El 15m da el contexto, el 5m la estructura y el 1m el gatillo de entrada. Objetivos cortos, stop ajustado, salir rápido. Evitá horas de poco volumen." },
@@ -257,12 +257,15 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
   }
   function ponerLista() {
     const m = MERCADOS[mercado];
-    $("e-lista").innerHTML = m.lista.map(s => '<option value="' + esc(s) + '">').join("");
-    $("e-sym").placeholder = m.ej;
-    if (!$("e-sym").value || $("e-sym").dataset.auto) { $("e-sym").value = m.ej; $("e-sym").dataset.auto = "1"; }
-    $("e-fuente").textContent = m.fuente === "twelve" ? "Datos de Twelve Data (necesita tu clave gratis en Ajustes)." : "Datos públicos de Binance.";
+    $("e-elige").innerHTML = m.lista.map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join("") + '<option value="otro">Otro: escribirlo yo</option>';
+    $("e-elige").value = m.lista[0]; $("e-otro").classList.add("hide"); $("e-sym").value = ""; $("e-sym").placeholder = m.ej;
+    $("e-fuente").textContent = m.fuente === "twelve" ? "Datos de Twelve Data (necesita tu clave gratis en Ajustes). Forex y acciones cierran el fin de semana: ese día solo se ven las últimas velas del viernes." : "Datos públicos de Binance. No necesita otra clave.";
     $("e-spot-trades").classList.toggle("hide", mercado !== "cripto");
   }
+  const activo = () => $("e-elige").value === "otro" ? $("e-sym").value : $("e-elige").value;
+  /* Al cambiar mercado, estilo o activo se borra el resultado y cualquier error viejo. */
+  let corrida = 0;
+  function limpiar() { corrida++; $("e-go").disabled = false; $("e-msg").innerHTML = ""; $("e-res").innerHTML = ""; $("e-pasos").innerHTML = ""; $("e-pasos").classList.add("hide"); }
   function ponerEstilo() { const s = ESTILOS[estilo]; $("e-tfs").textContent = "Revisa " + s.tfs.map(t => TF_NOMBRE[t]).join(", ") + ". Operaciones de " + s.dura + "."; }
 
   const PASOS = [["mercado", "Analista del mercado", "lee los 3 gráficos"], ["noticias", "Analista de noticias", "busca lo que puede mover el precio"], ["plan", "Analista principal", "arma el plan"], ["riesgo", "Guardián del riesgo", "calcula cuánto meter"]];
@@ -275,22 +278,25 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
   }
 
   async function analizar() {
-    const sym = simbolo(mercado, $("e-sym").value);
-    if (!sym) { $("e-sym").focus(); return; }
+    const sym = simbolo(mercado, activo());
+    if (!sym) { $("e-otro").classList.remove("hide"); $("e-sym").focus(); return; }
+    const mia = ++corrida;
     $("e-go").disabled = true; $("e-res").innerHTML = ""; $("e-msg").textContent = "";
-    const est = { mercado: "trabajando", noticias: "trabajando" }; pasos(est); $("e-pasos").classList.remove("hide");
+    const est = { mercado: "trabajando", noticias: "trabajando" };
+    const verPasos = () => { if (mia === corrida) pasos(est); };
+    verPasos(); $("e-pasos").classList.remove("hide");
     try {
       if (!C.claude) throw new Error("Falta tu clave de Claude. Ponela en Ajustes › Tu equipo de IA.");
       const tfs = ESTILOS[estilo].tfs;
-      const pNoticias = analistaNoticias(mercado, sym, estilo).then(n => { est.noticias = "listo"; pasos(est); return n; })
-        .catch(e => { est.noticias = "error"; pasos(est); return { texto: "No se pudieron revisar las noticias: " + errorClaude(e), impacto: "desconocido" }; });
+      const pNoticias = analistaNoticias(mercado, sym, estilo).then(n => { est.noticias = "listo"; verPasos(); return n; })
+        .catch(e => { est.noticias = "error"; verPasos(); return { texto: "No se pudieron revisar las noticias: " + errorClaude(e), impacto: "desconocido" }; });
       const series = [];
       for (const tf of tfs) series.push(await velas(mercado, sym, tf));
       const lecturas = series.map((v, i) => Object.assign({ temporalidad: TF_NOMBRE[tfs[i]] }, SMC.leer(v, { n: i === 0 ? 2 : 3 })));
       const malas = lecturas.find(x => x.error); if (malas) throw new Error(malas.error);
-      est.mercado = "listo"; pasos(est);
+      est.mercado = "listo"; verPasos();
       const noticias = await pNoticias;
-      est.plan = "trabajando"; pasos(est);
+      est.plan = "trabajando"; verPasos();
       const s = B().S.settings, dia = B().dayState();
       const precio = lecturas[2].precio;
       const contexto = {
@@ -302,18 +308,20 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
         nota: "Los niveles vienen de un cálculo automático: order_blocks y fvg ordenados del más reciente al más viejo; hace_velas cuenta velas de esa temporalidad. ultimas_velas = [apertura, máximo, mínimo, cierre]."
       };
       const a = await analistaMercado(contexto);
-      est.plan = "listo"; est.riesgo = "trabajando"; pasos(est);
+      if (mia !== corrida) return;
+      est.plan = "listo"; est.riesgo = "trabajando"; verPasos();
       const g = a.decision === "esperar" ? null : SMC.riesgo({ capital: s.cap, riesgoPct: s.risk, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2, maxLev: mercado === "futuros" ? s.maxlev : 1, comisionPct: s.fee, futuros: mercado === "futuros", soloLargo: mercado === "cripto", atrv: lecturas[2].atr });
-      est.riesgo = "listo"; pasos(est);
+      est.riesgo = "listo"; verPasos();
       ultimo = { fecha: new Date().toISOString(), sym, mercado, estilo, precio, a, g, noticias, dia };
       C.historial = [{ fecha: ultimo.fecha, sym, mercado, estilo, decision: a.decision, resumen: a.resumen, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, precio }].concat(C.historial || []).slice(0, 15);
       guardar();
       pintar(ultimo); pintarHistorial();
       setTimeout(() => $("e-pasos").classList.add("hide"), 900);
     } catch (e) {
-      Object.keys(est).forEach(k => { if (est[k] === "trabajando") est[k] = "error"; }); pasos(est);
+      if (mia !== corrida) return;
+      Object.keys(est).forEach(k => { if (est[k] === "trabajando") est[k] = "error"; }); verPasos();
       $("e-msg").innerHTML = '<div class="alert bad">' + esc(errorClaude(e)) + '</div>';
-    } finally { $("e-go").disabled = false; }
+    } finally { if (mia === corrida) $("e-go").disabled = false; }
   }
 
   const usd = x => (x === null || x === undefined || !isFinite(x)) ? "—" : Number(x).toLocaleString("es-SV", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -462,7 +470,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
   }
 
   async function verSpot() {
-    const sym = simbolo("cripto", $("e-sym").value), o = $("e-bn");
+    const sym = simbolo("cripto", activo()), o = $("e-bn");
     o.innerHTML = '<p class="muted"><span class="girando"></span> Leyendo tus compras y ventas de ' + esc(sym) + '…</p>';
     try {
       const t = (await consultarCuenta("spot", "/api/v3/myTrades", { symbol: sym, limit: 20 })).reverse();
@@ -489,9 +497,10 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
 
   function iniciar() {
     if (!window.Bitacora || !window.SMC) return setTimeout(iniciar, 50);
-    segUI("e-mercado", v => { mercado = v; $("e-sym").dataset.auto = "1"; ponerLista(); });
-    segUI("e-estilo", v => { estilo = v; ponerEstilo(); });
-    $("e-sym").addEventListener("input", () => delete $("e-sym").dataset.auto);
+    segUI("e-mercado", v => { mercado = v; limpiar(); ponerLista(); });
+    segUI("e-estilo", v => { estilo = v; limpiar(); ponerEstilo(); });
+    $("e-elige").addEventListener("change", () => { limpiar(); const o = $("e-elige").value === "otro"; $("e-otro").classList.toggle("hide", !o); if (o) $("e-sym").focus(); });
+    $("e-sym").addEventListener("input", limpiar);
     $("e-go").onclick = analizar;
     $("e-coach-go").onclick = coach;
     $("e-bn-ver").onclick = verCuenta;
