@@ -148,6 +148,8 @@ body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;bord
 .vivo-estado.on{color:var(--good)} .vivo-estado.on i{background:var(--good)}
 .vivo-estado.warn{color:var(--warn)} .vivo-estado.warn i{background:var(--warn)}
 #e-vivo-graf{height:90px}
+.ticket dd{white-space:nowrap}
+.ticket .lado{font-family:var(--display);font-weight:800;font-size:18px}
 .btn.copiar{padding:2px 8px;font-size:12px;margin-left:6px;vertical-align:2px}
 .seg.seg3{grid-template-columns:repeat(3,1fr)} .seg.seg5{grid-template-columns:repeat(5,1fr)} .seg.seg5 button{font-size:12px;padding:8px 2px}
 .paso{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -333,7 +335,7 @@ h3.sub:first-child{margin-top:0}
 
 <!-- ===== AJUSTES ===== -->
 <section id="v-ajustes" class="hide">
-  <h2>Tus reglas</h2>
+  <h2>Tus reglas y tu plan de capital</h2>
   <div class="card stack">
     <div class="grid2">
       <label>Capital total (USDT)<input id="s-cap" type="number" inputmode="decimal" step="any"></label>
@@ -342,7 +344,10 @@ h3.sub:first-child{margin-top:0}
       <label>Máx. pérdida diaria (%)<input id="s-maxday" type="number" inputmode="decimal" step="0.5"></label>
       <label>Apalancamiento máximo (x)<input id="s-maxlev" type="number" inputmode="numeric"></label>
       <label>Comisión Binance (%)<input id="s-fee" type="number" inputmode="decimal" step="0.01"></label>
+      <label>Monto por operación (USDT)<input id="s-monto" type="number" inputmode="decimal" step="any" placeholder="Ej: 5"></label>
+      <label>Operaciones a la vez<select id="s-una"><option value="1">Una a la vez</option><option value="0">Varias</option></select></label>
     </div>
+    <p class="muted" style="margin:0">Con esto, cada análisis te deja la orden lista: cuánto meter, cantidad, entrada, stop y objetivo, para copiar en Binance. Ejemplo: capital 20, riesgo 1 % y 5 por operación = perdés como mucho 0.20 si toca el stop.</p>
     <p class="muted" style="margin:0">Recomendado para empezar: riesgo 1%, máximo 3 pérdidas o 3% al día, apalancamiento 5x como mucho.</p>
     <div class="row"><button class="btn primary" id="saveSettings">Guardar reglas</button></div>
   </div>
@@ -559,9 +564,9 @@ function renderStats(){
 }
 
 /* ---- settings ---- */
-function fillSettings(){const s=S.settings;$("s-cap").value=s.cap;$("s-risk").value=s.risk;$("s-maxloss").value=s.maxloss;$("s-maxday").value=s.maxday;$("s-maxlev").value=s.maxlev;$("s-fee").value=s.fee;
+function fillSettings(){const s=S.settings;$("s-cap").value=s.cap;$("s-risk").value=s.risk;$("s-maxloss").value=s.maxloss;$("s-maxday").value=s.maxday;$("s-maxlev").value=s.maxlev;$("s-fee").value=s.fee;$("s-monto").value=s.monto||"";$("s-una").value=s.una===false?"0":"1";
   $("c-cap").value=s.cap;$("c-risk").value=s.risk;}
-$("saveSettings").addEventListener("click",()=>{S.settings={cap:+$("s-cap").value||0,risk:+$("s-risk").value||1,maxloss:+$("s-maxloss").value||3,maxday:+$("s-maxday").value||3,maxlev:+$("s-maxlev").value||5,fee:+$("s-fee").value||0};
+$("saveSettings").addEventListener("click",()=>{S.settings={cap:+$("s-cap").value||0,risk:+$("s-risk").value||1,maxloss:+$("s-maxloss").value||3,maxday:+$("s-maxday").value||3,maxlev:+$("s-maxlev").value||5,fee:+$("s-fee").value||0,monto:+$("s-monto").value||0,una:$("s-una").value!=="0"};
   save();fillSettings();calc();renderDay();$("saveSettings").textContent="Guardado ✓";setTimeout(()=>$("saveSettings").textContent="Guardar reglas",1500);});
 $("clearEx").addEventListener("click",()=>{S.trades=S.trades.filter(t=>!t.ej);save();renderList();renderDay();$("confirmBox").innerHTML='<div class="alert good">Ejemplos borrados.</div>';});
 $("clearAll").addEventListener("click",()=>{$("confirmBox").innerHTML='<div class="alert bad stack">Esto borra todas tus operaciones y no se puede deshacer.<div class="row"><button class="btn small" id="yesAll">Sí, borrar todo</button><button class="btn small" id="noAll">Cancelar</button></div></div>';

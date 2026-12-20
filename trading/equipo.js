@@ -311,8 +311,11 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       if (mia !== corrida) return;
       est.plan = "listo"; est.riesgo = "trabajando"; verPasos();
       const g = a.decision === "esperar" ? null : SMC.riesgo({ capital: s.cap, riesgoPct: s.risk, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2, maxLev: mercado === "futuros" ? s.maxlev : 1, comisionPct: s.fee, futuros: mercado === "futuros", soloLargo: mercado === "cripto", atrv: lecturas[2].atr });
+      let tk = null;
+      if (g && (mercado === "cripto" || mercado === "futuros")) tk = await ticket(mercado, sym, a, s);
       est.riesgo = "listo"; verPasos();
-      ultimo = { fecha: new Date().toISOString(), sym, mercado, estilo, precio, atr: lecturas[2].atr, a, g, noticias, dia };
+      ultimo = { fecha: new Date().toISOString(), sym, mercado, estilo, precio, atr: lecturas[2].atr, a, g, tk, noticias, dia };
+      C.ultimoAnalisis = ultimo;
       C.historial = [{ fecha: ultimo.fecha, sym, mercado, estilo, decision: a.decision, resumen: a.resumen, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, precio }].concat(C.historial || []).slice(0, 15);
       guardar();
       pintar(ultimo); pintarHistorial();
@@ -326,7 +329,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
 
   const usd = x => (x === null || x === undefined || !isFinite(x)) ? "—" : Number(x).toLocaleString("es-SV", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const f = (x, d) => (x === null || x === undefined || !isFinite(x)) ? "—" : Number(x).toLocaleString("es-SV", { maximumFractionDigits: d === undefined ? SMC.decimales(x) : d });
-  function pintar(u) {
+  function pintar(u, sinMover) {
     const { a, g, noticias, dia } = u;
     const titulo = a.decision === "entrar_long" ? "Entrada en LONG (compra)" : a.decision === "entrar_short" ? "Entrada en SHORT (venta)" : "Mejor esperar";
     let luz = a.decision === "esperar" ? "y" : "g";
@@ -335,6 +338,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     if (noticias.impacto === "alto") bloqueos.push("Hay noticias de impacto alto. Mirá la parte de noticias antes de entrar.");
     if (g && !g.ok) bloqueos.push("El guardián del riesgo no aprueba esta entrada. Mirá por qué abajo.");
     if (a.decision !== "esperar" && (dia.blocked || (g && !g.ok))) luz = "r";
+    const copiar = u.tk ? (() => "") : copiarBtn;
     const puntos = "●".repeat(Math.max(1, Math.min(5, a.confianza))) + "○".repeat(5 - Math.max(1, Math.min(5, a.confianza)));
     let h = '<div class="light ' + luz + '"><div class="dot"></div><div><b>' + titulo + '</b><span>' + esc(u.sym) + ' · ' + esc(ESTILOS[u.estilo].nombre) + ' · confianza <span class="num" title="' + a.confianza + ' de 5">' + puntos + '</span></span></div></div>';
     if (bloqueos.length) h += '<div class="alert ' + (luz === "r" ? "bad" : "warn") + '" style="margin-top:10px">' + bloqueos.map(esc).join("<br>") + '</div>';
@@ -346,11 +350,12 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
         '<dt>Entrada</dt><dd class="big">' + f(a.plan.entrada) + copiar(a.plan.entrada) + '</dd><dt>Stop loss</dt><dd class="neg">' + f(a.plan.stop) + copiar(a.plan.stop) + '</dd>' +
         '<dt>Objetivo 1</dt><dd class="pos">' + f(a.plan.tp1) + copiar(a.plan.tp1) + (g && g.rr1 ? ' <span class="muted">(1:' + f(g.rr1, 1) + ')</span>' : '') + '</dd>' +
         '<dt>Objetivo 2</dt><dd class="pos">' + f(a.plan.tp2) + copiar(a.plan.tp2) + (g && g.rr2 ? ' <span class="muted">(1:' + f(g.rr2, 1) + ')</span>' : '') + '</dd></dl>' +
-        (u.mercado === "cripto" || u.mercado === "futuros" ? '<button class="btn primary" type="button" data-binance="1">Abrir ' + esc(u.sym) + ' en Binance ' + (u.mercado === "futuros" ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "") + '</button><p class="muted" style="margin:0">Tocá «copiar» en cada precio y pegalo en Binance. La orden la ponés vos allá.</p>' : '') +
+        (!u.tk && (u.mercado === "cripto" || u.mercado === "futuros") ? '<button class="btn primary" type="button" data-binance="1">Abrir ' + esc(u.sym) + ' en Binance ' + (u.mercado === "futuros" ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "") + '</button><p class="muted" style="margin:0">Tocá «copiar» en cada precio y pegalo en Binance. La orden la ponés vos allá.</p>' : '') +
         '<p class="muted" style="margin:0"><b>Zona:</b> ' + esc(a.plan.zona) + '</p>' +
         (a.plan.confluencias.length ? '<ul class="lista">' + a.plan.confluencias.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : '') +
         '<p class="muted" style="margin:0"><b>La idea se cae si:</b> ' + esc(a.plan.invalida_si) + '</p></div>';
-      if (g) {
+      if (u.tk) h += pintarTicket(u);
+      if (g && !u.tk) {
         h += '<h2>Guardián del riesgo</h2><div class="card stack"><dl class="out">' +
           '<dt>Lo máximo que perdés si toca el stop</dt><dd class="big">' + usd(g.arriesgar) + ' USDT</dd>' +
           '<dt>Tamaño de la posición</dt><dd>' + usd(g.tamano) + ' USDT</dd>' +
@@ -381,7 +386,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       $("e-anotar").textContent = "Anotada ✓ (ajustala en Diario)"; $("e-anotar").disabled = true;
     };
     $("e-otra").onclick = analizar;
-    $("e-res").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!sinMover) $("e-res").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function pintarHistorial() {
@@ -512,6 +517,96 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
   document.addEventListener("visibilitychange", () => { if (!document.hidden && (!ws || ws.readyState > 1) && vivoFuente !== "twelve") iniciarVivo(); });
 
 
+
+  /* ================= la orden lista para copiar (tu plan de capital) ================= */
+  const reglasCache = {};
+  async function reglasPar(merc, sym) {
+    const k = merc + ":" + sym;
+    if (reglasCache[k]) return reglasCache[k];
+    let info = null;
+    if (merc === "futuros") {
+      const r = await leer("https://fapi.binance.com/fapi/v1/exchangeInfo");
+      info = r.json && (r.json.symbols || []).find(x => x.symbol === sym);
+    } else {
+      for (const h of ["https://data-api.binance.vision", "https://api.binance.com"]) {
+        const r = await leer(h + "/api/v3/exchangeInfo?symbol=" + sym);
+        if (r.json && r.json.symbols && r.json.symbols[0]) { info = r.json.symbols[0]; break; }
+      }
+    }
+    const fl = t => info && (info.filters || []).find(x => x.filterType === t) || {};
+    const out = {
+      tick: +(fl("PRICE_FILTER").tickSize) || 0,
+      step: +(fl("LOT_SIZE").stepSize) || 0,
+      minQty: +(fl("LOT_SIZE").minQty) || 0,
+      minNotional: +(fl("NOTIONAL").minNotional || fl("MIN_NOTIONAL").minNotional || fl("MIN_NOTIONAL").notional) || 5
+    };
+    reglasCache[k] = out;
+    return out;
+  }
+  const decs = x => { const s = String(x); if (/e-/.test(s)) return +s.split("e-")[1]; const i = s.indexOf("."); return i < 0 ? 0 : s.length - i - 1; };
+  const redondear = (v, paso, modo) => { if (!paso) return v; const n = (modo === "abajo" ? Math.floor : modo === "arriba" ? Math.ceil : Math.round)(v / paso + 1e-9); return +(n * paso).toFixed(decs(paso)); };
+
+  async function ticket(merc, sym, a, s) {
+    const R = await reglasPar(merc, sym).catch(() => ({ tick: 0, step: 0, minQty: 0, minNotional: 5 }));
+    const largo = a.decision === "entrar_long";
+    const e = redondear(a.plan.entrada, R.tick), st = redondear(a.plan.stop, R.tick, largo ? "abajo" : "arriba");
+    const t1 = a.plan.tp1 ? redondear(a.plan.tp1, R.tick) : null, t2 = a.plan.tp2 ? redondear(a.plan.tp2, R.tick) : null;
+    const fee = (s.fee || 0) / 100 * 2, dist = Math.abs(e - st) / e;
+    const riesgoMax = s.cap * s.risk / 100;
+    const ideal = riesgoMax / (dist + fee); /* lo más que podés meter sin pasarte de tu riesgo */
+    const avisos = [];
+    const fut = merc === "futuros";
+    let monto = s.monto > 0 ? s.monto : null, nocional, lev = 1, margen;
+    if (fut) {
+      margen = monto || Math.min(ideal, s.cap);
+      nocional = Math.min(ideal, margen * s.maxlev);
+      lev = Math.max(1, Math.ceil(nocional / margen - 1e-9));
+    } else {
+      nocional = monto ? Math.min(monto, ideal) : Math.min(ideal, s.cap);
+      margen = nocional;
+    }
+    let qty = redondear(nocional / e, R.step, "abajo");
+    let real = qty * e;
+    if (monto && !fut && ideal < monto) avisos.push("Para no perder más de " + usd(riesgoMax) + " con este stop, metés " + usd(real) + " en vez de tus " + usd(monto) + ".");
+    if (real < R.minNotional || qty < R.minQty) {
+      avisos.push("Con este stop, para respetar tu riesgo tendrías que meter " + usd(real) + " y Binance pide como mínimo " + usd(R.minNotional) + ". Esta no te sirve: esperá una entrada con el stop más cerca.");
+      return { ok: false, avisos, largo, e, st, t1, t2, qty: 0, real: 0, perdida: 0, gana1: null, gana2: null, lev, margen: 0, fut, riesgoMax, dist, minNotional: R.minNotional };
+    }
+    if (fut && lev > s.maxlev) avisos.push("Necesitarías " + lev + "x y tu máximo es " + s.maxlev + "x.");
+    const comision = real * fee;
+    const perdida = qty * Math.abs(e - st) + comision;
+    const gana = t => t ? qty * Math.abs(t - e) - comision : null;
+    if (perdida > riesgoMax * 1.05) avisos.push("Por el mínimo de Binance perderías " + usd(perdida) + " si toca el stop, un poco más de tu " + usd(riesgoMax) + ".");
+    const abiertas = B().S.trades.filter(t => !t.ej && (t.pnl === null || t.pnl === ""));
+    if (s.una !== false && abiertas.length) avisos.push("Tenés " + abiertas.length + " operación abierta en tu Diario (" + abiertas.map(t => t.pair).join(", ") + "). Tu plan es una a la vez: cerrala antes de abrir otra.");
+    if (s.cap > 0 && monto) avisos.push("Con " + usd(s.cap) + " de capital te alcanzan " + Math.floor(s.cap / monto) + " operaciones de " + usd(monto) + ".");
+    return { ok: !(fut && lev > s.maxlev), avisos, largo, e, st, t1, t2, qty, real, perdida, gana1: gana(t1), gana2: gana(t2), lev, margen: fut ? real / lev : real, fut, riesgoMax, dist, minNotional: R.minNotional };
+  }
+
+  function pintarTicket(u) {
+    const k = u.tk, s = B().S.settings;
+    let h = '<h2>Tu orden lista para Binance</h2><div class="card stack ticket">';
+    h += '<div class="lado ' + (k.largo ? "pos" : "neg") + '">' + (k.fut ? (k.largo ? "Long" : "Short") + " " + k.lev + "x" : "Comprar") + ' · ' + esc(u.sym) + '</div>';
+    h += '<p class="muted" style="margin:0">Tu plan: ' + usd(s.cap) + ' de capital' + (s.monto ? ', ' + usd(s.monto) + ' por operación' : '') + ', riesgo ' + s.risk + ' % = como mucho ' + usd(k.riesgoMax) + ' de pérdida.</p>';
+    if (k.qty > 0) {
+      h += '<dl class="out">' +
+        '<dt>' + (k.fut ? "Margen a usar" : "Monto a meter") + '</dt><dd class="big">' + usd(k.margen) + ' USDT' + copiarBtn(+k.margen.toFixed(2)) + '</dd>' +
+        '<dt>Cantidad</dt><dd>' + k.qty + copiarBtn(k.qty) + '</dd>' +
+        '<dt>Precio de entrada (límite)</dt><dd>' + k.e + copiarBtn(k.e) + '</dd>' +
+        '<dt>Stop loss</dt><dd class="neg">' + k.st + copiarBtn(k.st) + '</dd>' +
+        (k.t1 ? '<dt>Objetivo 1</dt><dd class="pos">' + k.t1 + copiarBtn(k.t1) + '</dd>' : '') +
+        (k.t2 ? '<dt>Objetivo 2</dt><dd class="pos">' + k.t2 + copiarBtn(k.t2) + '</dd>' : '') +
+        '<dt>Si toca el stop perdés</dt><dd class="neg">' + usd(k.perdida) + ' USDT</dd>' +
+        (k.gana1 !== null ? '<dt>Si llega al objetivo 1 ganás</dt><dd class="pos">' + usd(k.gana1) + ' USDT</dd>' : '') +
+        '</dl>';
+    }
+    h += k.avisos.map(x => '<div class="alert ' + (k.qty > 0 ? "warn" : "bad") + '">' + esc(x) + '</div>').join("");
+    if (!k.avisos.length && k.qty > 0) h += '<div class="alert good">Cuadra con tu plan.</div>';
+    h += '<button class="btn primary" type="button" data-binance="1">Abrir ' + esc(u.sym) + ' en Binance ' + (k.fut ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "") + '</button>';
+    h += '<p class="muted" style="margin:0">En Binance escogé orden límite, pegá precio y cantidad, y poné el stop y el objetivo (TP/SL). La orden la confirmás vos allá.</p></div>';
+    return h;
+  }
+
   /* ================= abrir Binance y copiar precios ================= */
   function enlaceBinance(merc, sym) {
     const dom = C.bnModo === "demo" ? "https://demo.binance.com" : "https://www.binance.com";
@@ -525,7 +620,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     if (APP) location.href = url; /* la app de Android la abre en Binance o en Chrome */
     else window.open(url, "_blank", "noopener");
   }
-  const copiar = v => (v === null || v === undefined || !isFinite(v)) ? "" : ' <button class="btn small copiar" type="button" data-copiar="' + esc(String(+v)) + '">copiar</button>';
+  const copiarBtn = v => (v === null || v === undefined || !isFinite(v)) ? "" : ' <button class="btn small copiar" type="button" data-copiar="' + esc(String(+v)) + '">copiar</button>';
   function activarCopiar(raiz) {
     raiz.querySelectorAll("[data-copiar]").forEach(b => b.onclick = () => {
       const t = b.dataset.copiar, listo = () => { b.textContent = "copiado ✓"; setTimeout(() => b.textContent = "copiar", 1500); };
@@ -653,7 +748,17 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     $("e-bn-ver").onclick = verCuenta;
     $("e-bn-fut").onclick = traerFuturos;
     $("e-spot-trades").onclick = verSpot;
-    ponerLista(); ponerEstilo(); pintarHistorial(); pintarCuenta(); llenarAjustes(); iniciarVivo();
+    ponerLista(); ponerEstilo(); pintarHistorial(); pintarCuenta(); llenarAjustes();
+    const prev = C.ultimoAnalisis;
+    if (prev && prev.a && Date.now() - Date.parse(prev.fecha) < 24 * 3600e3 && MERCADOS[prev.mercado]) {
+      mercado = prev.mercado; estilo = prev.estilo;
+      $("e-mercado").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === mercado));
+      $("e-estilo").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === estilo));
+      ponerLista(); ponerEstilo();
+      if (MERCADOS[mercado].lista.includes(prev.sym)) $("e-elige").value = prev.sym; else { $("e-elige").value = "otro"; $("e-otro").classList.remove("hide"); $("e-sym").value = prev.sym; }
+      ultimo = prev; pintar(prev, true);
+    }
+    iniciarVivo();
     window.addEventListener("resize", dibujarVivo);
 
     $("a-bnmodo").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { C.bnModo = b.dataset.v; llenarAjustes(); }));
