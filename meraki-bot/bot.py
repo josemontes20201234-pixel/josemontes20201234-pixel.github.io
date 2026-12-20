@@ -9,7 +9,7 @@ import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
-VERSION = "2026-12-20.2"
+VERSION = "2026-12-20.3"
 AQUI = Path(__file__).resolve().parent
 SV = ZoneInfo("America/El_Salvador")
 LEO_SALUD = "https://meraki-leo.merakibarbershop.workers.dev/salud"
@@ -215,7 +215,8 @@ async def cmd_ayuda(update: Update, ctx):
         "/resumen — el resumen de la mañana, ahorita\n"
         "/estado — cómo está el servidor\n"
         "/actualizar — baja la versión nueva del bot y se reinicia\n"
-        "/version — qué versión tengo\n\n"
+        "/version — qué versión tengo\n"
+        "/llave — la llave pública del servidor (para GitHub)\n\n"
         "Solo: 6:00 a. m. resumen del día · 5:15 p. m. cierre de caja · alertas si algo falla.")
 
 
@@ -332,6 +333,48 @@ async def cmd_estado(update: Update, ctx):
         format(os.getloadavg()[0], ".2f") + "\nCaja: " + caja_ok + "\nLeo: " + ("🟢 vivo" if await leo_vivo() else "🔴 no responde"))
 
 
+# ---------- Llave para el repositorio privado ----------
+# Se crea aquí en el servidor. Solo la mitad pública sale de aquí; la privada nunca se muestra ni se manda.
+LLAVE = Path.home() / ".ssh" / "meraki_deploy"
+GITHUB_HOST = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+
+
+def preparar_llave():
+    ssh = Path.home() / ".ssh"
+    ssh.mkdir(mode=0o700, exist_ok=True)
+    nueva = False
+    if not LLAVE.exists():
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "meraki-nube-lectura", "-f", str(LLAVE)],
+                       check=True, capture_output=True, timeout=30)
+        nueva = True
+    cfg = ssh / "config"
+    txt = cfg.read_text() if cfg.exists() else ""
+    if "Host github-meraki" not in txt:
+        cfg.write_text(txt + ("\n" if txt and not txt.endswith("\n") else "") +
+                       "Host github-meraki\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/meraki_deploy\n  IdentitiesOnly yes\n")
+        cfg.chmod(0o600)
+    kh = ssh / "known_hosts"
+    k = kh.read_text() if kh.exists() else ""
+    if GITHUB_HOST not in k:
+        kh.write_text(k + ("\n" if k and not k.endswith("\n") else "") + GITHUB_HOST + "\n")
+    return nueva, Path(str(LLAVE) + ".pub").read_text().strip()
+
+
+def texto_llave(publica):
+    return ("🔑 Esta es la llave pública de meraki-nube. Es la mitad que sí se puede compartir: "
+            "copiala (tocala y se copia) y mandásela a Claude para conectar tu repositorio privado.\n\n<code>" +
+            e(publica) + "</code>")
+
+
+@solo_dueno
+async def cmd_llave(update: Update, ctx):
+    try:
+        _, publica = preparar_llave()
+    except Exception as x:
+        return await update.message.reply_text("⚠️ No pude preparar la llave: " + type(x).__name__)
+    await update.message.reply_text(texto_llave(publica), parse_mode="HTML")
+
+
 @solo_dueno
 async def cmd_version(update: Update, ctx):
     nota = AQUI / "ultima-actualizacion.txt"
@@ -414,10 +457,15 @@ async def job_vigilar(ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def al_encender(app: Application):
-    if tiempo_encendido()[0] < 600:
-        d = dueno()
-        if d:
-            await app.bot.send_message(d, "🔄 meraki-nube se reinició y Meraki Control ya está otra vez en línea.")
+    d = dueno()
+    if tiempo_encendido()[0] < 600 and d:
+        await app.bot.send_message(d, "🔄 meraki-nube se reinició y Meraki Control ya está otra vez en línea.")
+    try:
+        nueva, publica = preparar_llave()
+        if nueva and d:
+            await app.bot.send_message(d, texto_llave(publica), parse_mode="HTML")
+    except Exception:
+        pass
 
 
 def main():
@@ -427,7 +475,7 @@ def main():
     for nombre, f in (("start", cmd_start), ("ayuda", cmd_ayuda), ("help", cmd_ayuda), ("agenda", cmd_agenda),
                       ("clientes", cmd_clientes), ("caja", cmd_caja), ("cumples", cmd_cumples),
                       ("fiados", cmd_fiados), ("inventario", cmd_inventario), ("resumen", cmd_resumen),
-                      ("estado", cmd_estado), ("actualizar", cmd_actualizar), ("version", cmd_version)):
+                      ("estado", cmd_estado), ("actualizar", cmd_actualizar), ("version", cmd_version), ("llave", cmd_llave)):
         app.add_handler(CommandHandler(nombre, f))
     app.add_handler(CallbackQueryHandler(boton))
     jq = app.job_queue

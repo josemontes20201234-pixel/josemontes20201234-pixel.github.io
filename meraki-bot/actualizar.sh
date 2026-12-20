@@ -6,6 +6,10 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO="josemontes20201234-pixel/josemontes20201234-pixel.github.io"
 CARPETA="meraki-bot"
 SERVICIO="meraki-bot"
+# Repositorio privado: se lee con la llave de solo lectura del servidor (~/.ssh/meraki_deploy, alias github-meraki).
+PRIVADO="${PRIVADO_URL:-git@github-meraki:josemontes20201234-pixel/meraki-control.git}"
+CODIGO="${CODIGO_DIR:-$HOME/meraki-codigo}"
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20"
 cd "$DIR" || exit 1
 
 exec 9>"$DIR/.actualizar.lock"
@@ -27,18 +31,42 @@ bajar() { # bajar ARCHIVO DESTINO
     "https://api.github.com/repos/$REPO/contents/$CARPETA/$1?ref=main" -o "$2"
 }
 
+bajar_privado() {
+  [ -f "$HOME/.ssh/meraki_deploy" ] || return 1
+  if [ -d "$CODIGO/.git" ]; then
+    timeout 90 git -C "$CODIGO" fetch -q --depth 1 origin main 2>>"$T/git.txt" &&
+      git -C "$CODIGO" reset -q --hard FETCH_HEAD 2>>"$T/git.txt" || return 1
+  else
+    rm -rf "$CODIGO"
+    timeout 90 git clone -q --depth 1 --branch main "$PRIVADO" "$CODIGO" 2>>"$T/git.txt" || { rm -rf "$CODIGO"; return 1; }
+  fi
+  local f
+  for f in bot.py actualizar.sh requirements.txt; do [ -f "$CODIGO/$f" ] && cp "$CODIGO/$f" "$T/$f"; done
+  [ -s "$T/bot.py" ]
+}
+
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 
-if ! bajar bot.py "$T/bot.py" || [ ! -s "$T/bot.py" ]; then
-  avisar "⚠️ No pude bajar la versión nueva de GitHub. El bot sigue igual."; exit 1
+if bajar_privado; then
+  FUENTE="tu repositorio privado"
+  touch .fuente-privada
+elif [ -f .fuente-privada ]; then
+  # Una vez que el privado funcionó, nunca se vuelve a bajar de la carpeta pública.
+  avisar "⚠️ No pude bajar la versión nueva de tu repositorio privado. El bot sigue igual. Detalle: $(tail -c 200 "$T/git.txt" 2>/dev/null)"
+  exit 1
+else
+  FUENTE="GitHub"
+  if ! bajar bot.py "$T/bot.py" || [ ! -s "$T/bot.py" ]; then
+    avisar "⚠️ No pude bajar la versión nueva de GitHub. El bot sigue igual."; exit 1
+  fi
+  bajar actualizar.sh "$T/actualizar.sh" 2>/dev/null || true
+  bajar requirements.txt "$T/requirements.txt" 2>/dev/null || true
 fi
-bajar actualizar.sh "$T/actualizar.sh" 2>/dev/null || true
-bajar requirements.txt "$T/requirements.txt" 2>/dev/null || true
 
 if cmp -s "$T/bot.py" bot.py; then
   [ -s "$T/actualizar.sh" ] && ! cmp -s "$T/actualizar.sh" actualizar.sh && bash -n "$T/actualizar.sh" &&
     chmod +x "$T/actualizar.sh" && mv "$T/actualizar.sh" actualizar.sh
-  avisar "✅ Ya tenés la última versión del bot. No cambié nada."; exit 0
+  avisar "✅ Ya tenés la última versión del bot (revisé $FUENTE). No cambié nada."; exit 0
 fi
 
 if ! ./venv/bin/python -m py_compile "$T/bot.py" 2>"$T/error.txt"; then
@@ -67,7 +95,7 @@ if systemctl is-active --quiet "$SERVICIO" && [ "$ahora" = "$antes" ]; then
   TZ=America/El_Salvador date '+%d/%m/%Y %I:%M %p' > ultima-actualizacion.txt
   [ -s "$T/actualizar.sh" ] && ! cmp -s "$T/actualizar.sh" actualizar.sh && bash -n "$T/actualizar.sh" &&
     chmod +x "$T/actualizar.sh" && mv "$T/actualizar.sh" actualizar.sh
-  avisar "✅ Bot actualizado a la versión ${version:-nueva}. Mandá /ayuda para ver lo que sabe."
+  avisar "✅ Bot actualizado a la versión ${version:-nueva}, desde $FUENTE. Mandá /ayuda para ver lo que sabe."
   exit 0
 fi
 
