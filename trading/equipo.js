@@ -312,7 +312,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       est.plan = "listo"; est.riesgo = "trabajando"; verPasos();
       const g = a.decision === "esperar" ? null : SMC.riesgo({ capital: s.cap, riesgoPct: s.risk, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2, maxLev: mercado === "futuros" ? s.maxlev : 1, comisionPct: s.fee, futuros: mercado === "futuros", soloLargo: mercado === "cripto", atrv: lecturas[2].atr });
       est.riesgo = "listo"; verPasos();
-      ultimo = { fecha: new Date().toISOString(), sym, mercado, estilo, precio, a, g, noticias, dia };
+      ultimo = { fecha: new Date().toISOString(), sym, mercado, estilo, precio, atr: lecturas[2].atr, a, g, noticias, dia };
       C.historial = [{ fecha: ultimo.fecha, sym, mercado, estilo, decision: a.decision, resumen: a.resumen, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, precio }].concat(C.historial || []).slice(0, 15);
       guardar();
       pintar(ultimo); pintarHistorial();
@@ -338,13 +338,15 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     const puntos = "●".repeat(Math.max(1, Math.min(5, a.confianza))) + "○".repeat(5 - Math.max(1, Math.min(5, a.confianza)));
     let h = '<div class="light ' + luz + '"><div class="dot"></div><div><b>' + titulo + '</b><span>' + esc(u.sym) + ' · ' + esc(ESTILOS[u.estilo].nombre) + ' · confianza <span class="num" title="' + a.confianza + ' de 5">' + puntos + '</span></span></div></div>';
     if (bloqueos.length) h += '<div class="alert ' + (luz === "r" ? "bad" : "warn") + '" style="margin-top:10px">' + bloqueos.map(esc).join("<br>") + '</div>';
+    h += '<p class="muted" id="e-edad" style="margin:8px 0 0"></p>';
     h += '<h2>La idea</h2><div class="card stack"><p style="margin:0">' + esc(a.resumen) + '</p><p class="muted" style="margin:0">' + esc(a.explicacion_simple) + '</p></div>';
     if (a.decision !== "esperar") {
       h += '<h2>El plan</h2><div class="card stack"><dl class="out">' +
         '<dt>Cómo entrar</dt><dd>' + ({ orden_limite_en_zona: "Orden límite en la zona", a_mercado: "A precio de mercado", esperar_confirmacion: "Esperar confirmación", ninguna: "—" }[a.plan.tipo_entrada] || "—") + '</dd>' +
-        '<dt>Entrada</dt><dd class="big">' + f(a.plan.entrada) + '</dd><dt>Stop loss</dt><dd class="neg">' + f(a.plan.stop) + '</dd>' +
-        '<dt>Objetivo 1</dt><dd class="pos">' + f(a.plan.tp1) + (g && g.rr1 ? ' <span class="muted">(1:' + f(g.rr1, 1) + ')</span>' : '') + '</dd>' +
-        '<dt>Objetivo 2</dt><dd class="pos">' + f(a.plan.tp2) + (g && g.rr2 ? ' <span class="muted">(1:' + f(g.rr2, 1) + ')</span>' : '') + '</dd></dl>' +
+        '<dt>Entrada</dt><dd class="big">' + f(a.plan.entrada) + copiar(a.plan.entrada) + '</dd><dt>Stop loss</dt><dd class="neg">' + f(a.plan.stop) + copiar(a.plan.stop) + '</dd>' +
+        '<dt>Objetivo 1</dt><dd class="pos">' + f(a.plan.tp1) + copiar(a.plan.tp1) + (g && g.rr1 ? ' <span class="muted">(1:' + f(g.rr1, 1) + ')</span>' : '') + '</dd>' +
+        '<dt>Objetivo 2</dt><dd class="pos">' + f(a.plan.tp2) + copiar(a.plan.tp2) + (g && g.rr2 ? ' <span class="muted">(1:' + f(g.rr2, 1) + ')</span>' : '') + '</dd></dl>' +
+        (u.mercado === "cripto" || u.mercado === "futuros" ? '<button class="btn primary" type="button" data-binance="1">Abrir ' + esc(u.sym) + ' en Binance ' + (u.mercado === "futuros" ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "") + '</button><p class="muted" style="margin:0">Tocá «copiar» en cada precio y pegalo en Binance. La orden la ponés vos allá.</p>' : '') +
         '<p class="muted" style="margin:0"><b>Zona:</b> ' + esc(a.plan.zona) + '</p>' +
         (a.plan.confluencias.length ? '<ul class="lista">' + a.plan.confluencias.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : '') +
         '<p class="muted" style="margin:0"><b>La idea se cae si:</b> ' + esc(a.plan.invalida_si) + '</p></div>';
@@ -370,6 +372,8 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       '<button class="btn" id="e-otra">Analizar de nuevo</button></div>' +
       '<p class="muted">Esto es un análisis, no una garantía. El mercado puede hacer lo contrario. Vos decidís y ejecutás cada operación en Binance.</p>';
     $("e-res").innerHTML = h;
+    edad(); dibujarVivo();
+    activarCopiar($("e-res"));
     if ($("e-calc")) $("e-calc").onclick = () => B().aCalculadora({ mkt: u.mercado === "cripto" ? "spot" : "fut", side: u.a.decision === "entrar_short" ? "short" : "long", entry: a.plan.entrada, stop: a.plan.stop, tp: a.plan.tp1, lev: g ? g.lev : 1 });
     if ($("e-anotar")) $("e-anotar").onclick = () => {
       const d = new Date(), hoy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -387,6 +391,148 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       const dec = x.decision === "entrar_long" ? '<span class="pill long">Long</span>' : x.decision === "entrar_short" ? '<span class="pill short">Short</span>' : '<span class="pill">Esperar</span>';
       return '<div class="trade"><div><div class="t1">' + esc(x.sym) + dec + '<span class="pill">' + esc(ESTILOS[x.estilo] ? ESTILOS[x.estilo].nombre : "") + '</span></div><div class="t2">' + d.toLocaleString("es-SV", { dateStyle: "short", timeStyle: "short" }) + ' · precio ' + f(x.precio) + '</div><div class="t2">' + esc(x.resumen) + '</div></div><div class="pnl muted">' + (x.entrada ? f(x.entrada) : "") + '</div></div>';
     }).join("") : '<p class="muted" style="margin:0">Todavía no has pedido análisis.</p>';
+  }
+
+
+  /* ================= precio en vivo (solo lectura) =================
+     Cripto: WebSocket público de Binance, se mueve igual que en Binance.
+     Forex, oro y acciones: Twelve Data cada minuto (el plan gratis no da más). */
+  let ws = null, vivoId = 0, poll = null, serie = [], ultT = 0, vivoPrecio = null, intentos = 0, pendiente = false, vivoFuente = "";
+  function estadoVivo(tipo, texto) { const e = $("e-vivo-estado"); e.className = "vivo-estado" + (tipo ? " " + tipo : ""); e.querySelector("span").textContent = texto; }
+  function pararVivo() { vivoId++; if (ws) { ws.onclose = null; ws.onerror = null; try { ws.close(); } catch (e) { } ws = null; } clearInterval(poll); poll = null; }
+  async function iniciarVivo() {
+    pararVivo();
+    const yo = vivoId, sym = simbolo(mercado, activo()), fuente = MERCADOS[mercado].fuente;
+    serie = []; ultT = 0; vivoPrecio = null; intentos = 0; vivoFuente = fuente;
+    $("e-vivo-precio").textContent = "—"; $("e-vivo-cambio").textContent = ""; $("e-vivo-info").textContent = sym ? sym + " · velas de 1 minuto" : "";
+    $("e-vivo-bn").classList.toggle("hide", fuente === "twelve" || !sym);
+    $("e-vivo-bn").textContent = "Abrir en Binance " + (fuente === "binance-fut" ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "");
+    $("e-vivo-bn").onclick = () => abrirBinance(mercado, sym);
+    dibujarVivo();
+    if (!sym) { estadoVivo("", "Escogé un activo"); return; }
+    estadoVivo("", "Conectando…");
+    if (fuente === "twelve") {
+      if (!C.twelve) { estadoVivo("warn", "Falta clave de Twelve Data"); return; }
+      try { const v = await velas(mercado, sym, "1m"); if (yo !== vivoId) return; v.slice(-60).forEach(x => serie.push({ t: x.t, c: x.c })); if (serie.length) ponerPrecio(serie[serie.length - 1].c); } catch (e) { if (yo === vivoId) estadoVivo("warn", "Sin datos"); }
+      const tick = async () => {
+        if (document.hidden || yo !== vivoId) return;
+        const r = await leer("https://api.twelvedata.com/quote?symbol=" + encodeURIComponent(sym) + "&apikey=" + encodeURIComponent(C.twelve));
+        if (yo !== vivoId) return;
+        const q = r.json;
+        if (r.estado !== 200 || !q || q.status === "error" || !q.close) { estadoVivo("warn", "Sin datos ahora"); return; }
+        const p = +q.close, t = Date.now();
+        if (serie.length && t - serie[serie.length - 1].t < 60000) serie[serie.length - 1].c = p; else serie.push({ t, c: p });
+        serie = serie.slice(-60);
+        $("e-vivo-cambio").innerHTML = cambio(+q.percent_change) + (q.high ? ' · máx ' + f(+q.high) + ' · mín ' + f(+q.low) : '');
+        ponerPrecio(p);
+        estadoVivo(q.is_market_open === false ? "warn" : "on", q.is_market_open === false ? "Mercado cerrado" : "Cada minuto");
+      };
+      tick(); poll = setInterval(tick, 60000);
+      return;
+    }
+    try {
+      const v = await velas(mercado, sym, "1m");
+      if (yo !== vivoId) return;
+      v.slice(-60).forEach(x => serie.push({ t: x.t, c: x.c })); if (serie.length) { ultT = serie[serie.length - 1].t; ponerPrecio(serie[serie.length - 1].c); }
+    } catch (e) { if (yo === vivoId) { estadoVivo("warn", "No encontré " + sym); return; } }
+    conectar(sym, fuente === "binance-fut", yo);
+  }
+  function conectar(sym, fut, yo) {
+    if (yo !== vivoId) return;
+    const s = sym.toLowerCase(), q = "/stream?streams=" + s + "@miniTicker/" + s + "@kline_1m";
+    const base = fut ? "wss://fstream.binance.com" : (intentos % 2 ? "wss://data-stream.binance.vision" : "wss://stream.binance.com:9443");
+    let w;
+    try { w = new WebSocket(base + q); } catch (e) { return reintentar(sym, fut, yo); }
+    ws = w;
+    w.onopen = () => { if (yo === vivoId) { intentos = 0; estadoVivo("on", "En vivo"); } };
+    w.onmessage = ev => {
+      if (yo !== vivoId) return;
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      const d = m.data || {};
+      if (d.e === "24hrMiniTicker") {
+        const c = +d.c, o = +d.o;
+        $("e-vivo-cambio").innerHTML = cambio(o ? (c - o) / o * 100 : 0) + ' · máx ' + f(+d.h) + ' · mín ' + f(+d.l);
+        ponerPrecio(c);
+      } else if (d.e === "kline" && d.k) {
+        const k = d.k, c = +k.c;
+        if (k.t > ultT) { serie.push({ t: k.t, c }); ultT = k.t; serie = serie.slice(-60); } else if (serie.length) serie[serie.length - 1].c = c;
+        ponerPrecio(c);
+      }
+    };
+    w.onerror = () => { };
+    w.onclose = () => { if (yo === vivoId) reintentar(sym, fut, yo); };
+  }
+  function reintentar(sym, fut, yo) {
+    intentos++; estadoVivo("warn", "Reconectando…");
+    setTimeout(() => { if (yo === vivoId && !document.hidden) conectar(sym, fut, yo); }, Math.min(15000, 1500 * intentos));
+  }
+  const cambio = pct => '<span class="' + (pct >= 0 ? "pos" : "neg") + '">' + (pct >= 0 ? "+" : "") + pct.toFixed(2) + ' %</span> en 24 h';
+  function ponerPrecio(p) {
+    vivoPrecio = p; $("e-vivo-precio").textContent = f(p);
+    if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; dibujarVivo(); edad(); }); }
+  }
+  function dibujarVivo() {
+    const cv = $("e-vivo-graf"); if (!cv || !cv.getContext) return;
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = Math.max(1, r.width), H = 90;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); if (!g) return;
+    g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+    if (serie.length < 2) return;
+    const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim() || "#888";
+    const vals = serie.map(x => x.c);
+    const niveles = [];
+    const u = ultimo;
+    if (u && u.a && u.a.decision !== "esperar" && u.mercado === mercado && u.sym === simbolo(mercado, activo()))
+      [[u.a.plan.entrada, "--accent"], [u.a.plan.stop, "--bad"], [u.a.plan.tp1, "--good"]].forEach(([v, c]) => { if (v) niveles.push([v, c]); });
+    let lo = Math.min(...vals, ...niveles.map(n => n[0])), hi = Math.max(...vals, ...niveles.map(n => n[0]));
+    if (hi === lo) { hi += 1; lo -= 1; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const y = v => H - (v - lo) / (hi - lo) * H, x = i => i / (vals.length - 1) * (W - 4) + 2;
+    niveles.forEach(([v, c]) => { g.strokeStyle = col(c); g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(0, y(v)); g.lineTo(W, y(v)); g.stroke(); });
+    g.setLineDash([]); g.strokeStyle = col("--fg"); g.lineWidth = 1.6; g.beginPath();
+    vals.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))); g.stroke();
+    g.fillStyle = col("--accent"); g.beginPath(); g.arc(x(vals.length - 1), y(vals[vals.length - 1]), 3, 0, 7); g.fill();
+  }
+  /* Cuánto tiempo tiene el análisis y cuánto se movió el precio desde entonces. */
+  function edad() {
+    const e = $("e-edad"); if (!e || !ultimo) return;
+    const min = Math.floor((Date.now() - Date.parse(ultimo.fecha)) / 60000);
+    const hora = new Date(ultimo.fecha).toLocaleTimeString("es-SV", { hour: "numeric", minute: "2-digit" });
+    let t = "Análisis de las " + hora + (min >= 1 ? " (hace " + min + " min)" : " (recién)") + ", con precio " + f(ultimo.precio) + ".";
+    const mismo = ultimo.mercado === mercado && ultimo.sym === simbolo(mercado, activo());
+    if (mismo && vivoPrecio !== null) {
+      t += " Ahora: " + f(vivoPrecio) + ".";
+      const movido = ultimo.atr && Math.abs(vivoPrecio - ultimo.precio) > ultimo.atr;
+      const viejo = min > ({ scalping: 5, intradia: 30, swing: 240 }[ultimo.estilo] || 30);
+      if (movido || viejo) { e.innerHTML = '<span class="alert warn" style="display:block">' + esc(t) + ' El precio ya cambió o el análisis está viejo: volvé a analizar antes de entrar.</span>'; return; }
+    }
+    e.textContent = t;
+  }
+  setInterval(edad, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && (!ws || ws.readyState > 1) && vivoFuente !== "twelve") iniciarVivo(); });
+
+
+  /* ================= abrir Binance y copiar precios ================= */
+  function enlaceBinance(merc, sym) {
+    const dom = C.bnModo === "demo" ? "https://demo.binance.com" : "https://www.binance.com";
+    if (merc === "futuros") return dom + "/es/futures/" + sym;
+    let par = sym;
+    for (const q of ["USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB"]) if (sym.endsWith(q) && sym.length > q.length) { par = sym.slice(0, -q.length) + "_" + q; break; }
+    return dom + "/es/trade/" + par + "?type=spot";
+  }
+  function abrirBinance(merc, sym) {
+    const url = enlaceBinance(merc, sym);
+    if (APP) location.href = url; /* la app de Android la abre en Binance o en Chrome */
+    else window.open(url, "_blank", "noopener");
+  }
+  const copiar = v => (v === null || v === undefined || !isFinite(v)) ? "" : ' <button class="btn small copiar" type="button" data-copiar="' + esc(String(+v)) + '">copiar</button>';
+  function activarCopiar(raiz) {
+    raiz.querySelectorAll("[data-copiar]").forEach(b => b.onclick = () => {
+      const t = b.dataset.copiar, listo = () => { b.textContent = "copiado ✓"; setTimeout(() => b.textContent = "copiar", 1500); };
+      const viejo = () => { const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); listo(); } catch (e) { } ta.remove(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(listo).catch(viejo); else viejo();
+    });
+    raiz.querySelectorAll("[data-binance]").forEach(b => b.onclick = () => ultimo && abrirBinance(ultimo.mercado, ultimo.sym));
   }
 
   /* ================= coach del diario ================= */
@@ -497,16 +643,18 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
 
   function iniciar() {
     if (!window.Bitacora || !window.SMC) return setTimeout(iniciar, 50);
-    segUI("e-mercado", v => { mercado = v; limpiar(); ponerLista(); });
+    segUI("e-mercado", v => { mercado = v; limpiar(); ponerLista(); iniciarVivo(); });
     segUI("e-estilo", v => { estilo = v; limpiar(); ponerEstilo(); });
-    $("e-elige").addEventListener("change", () => { limpiar(); const o = $("e-elige").value === "otro"; $("e-otro").classList.toggle("hide", !o); if (o) $("e-sym").focus(); });
+    $("e-elige").addEventListener("change", () => { limpiar(); const o = $("e-elige").value === "otro"; $("e-otro").classList.toggle("hide", !o); if (o) $("e-sym").focus(); else iniciarVivo(); });
+    $("e-sym").addEventListener("change", iniciarVivo);
     $("e-sym").addEventListener("input", limpiar);
     $("e-go").onclick = analizar;
     $("e-coach-go").onclick = coach;
     $("e-bn-ver").onclick = verCuenta;
     $("e-bn-fut").onclick = traerFuturos;
     $("e-spot-trades").onclick = verSpot;
-    ponerLista(); ponerEstilo(); pintarHistorial(); pintarCuenta(); llenarAjustes();
+    ponerLista(); ponerEstilo(); pintarHistorial(); pintarCuenta(); llenarAjustes(); iniciarVivo();
+    window.addEventListener("resize", dibujarVivo);
 
     $("a-bnmodo").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { C.bnModo = b.dataset.v; llenarAjustes(); }));
     $("a-ia-ok").onclick = async () => {

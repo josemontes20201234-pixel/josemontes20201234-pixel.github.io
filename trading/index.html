@@ -141,6 +141,14 @@ body.bento nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-botto
 body.bento nav button{position:relative;isolation:isolate}
 body.bento nav button.on::before{content:"";position:absolute;inset:4px 6px;border-radius:16px;background:color-mix(in srgb,var(--accent) 16%,transparent);z-index:-1}
 /* ===== Equipo de IA ===== */
+.vivo{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.vivo-precio{font-size:26px;font-weight:700;letter-spacing:-.01em}
+.vivo-estado{font-size:12px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:6px}
+.vivo-estado i{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+.vivo-estado.on{color:var(--good)} .vivo-estado.on i{background:var(--good)}
+.vivo-estado.warn{color:var(--warn)} .vivo-estado.warn i{background:var(--warn)}
+#e-vivo-graf{height:90px}
+.btn.copiar{padding:2px 8px;font-size:12px;margin-left:6px;vertical-align:2px}
 .seg.seg3{grid-template-columns:repeat(3,1fr)} .seg.seg5{grid-template-columns:repeat(5,1fr)} .seg.seg5 button{font-size:12px;padding:8px 2px}
 .paso{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .paso:last-child{border-bottom:0}
@@ -235,6 +243,15 @@ h3.sub:first-child{margin-top:0}
     <label>Activo<select id="e-elige"></select></label>
     <label id="e-otro" class="hide">Escribí el activo<input id="e-sym" autocapitalize="characters" autocomplete="off"></label>
     <div class="muted" id="e-fuente"></div>
+    <div class="vivo" id="e-vivo">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <div><div class="vivo-precio num" id="e-vivo-precio">—</div><div class="muted num" id="e-vivo-cambio"></div></div>
+        <div class="vivo-estado" id="e-vivo-estado"><i></i><span>Conectando…</span></div>
+      </div>
+      <canvas id="e-vivo-graf" height="90"></canvas>
+      <div class="muted num" id="e-vivo-info"></div>
+      <button class="btn small hide" type="button" id="e-vivo-bn">Abrir en Binance</button>
+    </div>
     <label>Forma de operar</label>
     <div class="seg seg3" id="e-estilo"><button data-v="scalping">Scalping</button><button data-v="intradia" class="on">Intradía</button><button data-v="swing">Swing</button></div>
     <div class="muted" id="e-tfs"></div>
