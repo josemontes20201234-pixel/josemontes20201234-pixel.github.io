@@ -22,6 +22,8 @@ jobs:
           fi
           if [ -z "$id" ]; then echo "::error::No se pudo crear el KV"; exit 1; fi
           printf '\n[[kv_namespaces]]\nbinding = "KV"\nid = "%s"\n' "$id" >> conector/wrangler.toml
+      - name: Pruebas
+        run: node conector/prueba-zeus.mjs && node conector/prueba-lectura.mjs
       - name: Publicar
         uses: cloudflare/wrangler-action@v3
         with:

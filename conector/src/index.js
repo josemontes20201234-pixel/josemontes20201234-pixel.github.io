@@ -344,14 +344,17 @@ async function llamar(env, n, a) {
 }
 
 // ---------- MCP (HTTP sin sesión)
-async function rpc(env, m) {
+// Herramientas que solo leen (para la dirección de solo lectura del bot de Telegram).
+const LEER = new Set(HERR.filter(h => h.annotations && h.annotations.readOnlyHint).map(h => h.name));
+async function rpc(env, m, soloLeer = false) {
   const ok = result => ({ jsonrpc: "2.0", id: m.id, result }), err = (code, message) => ({ jsonrpc: "2.0", id: m.id, error: { code, message } });
   if (m.id === undefined || m.id === null) return null; // notificación
   if (m.method === "initialize") return ok({ protocolVersion: (m.params && m.params.protocolVersion) || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "Meraki Caja", version: "1.0.0" },
     instructions: "Caja de Meraki Barbershop (Apopa, El Salvador), la misma de la app Meraki CRM de Jose. Usá estas herramientas cuando Jose pida anotar un cobro, un gasto, un fiado, ver cuánto lleva, quién le debe, inventario o a quién le toca su corte. Montos en dólares. Respondé corto y en español salvadoreño." });
   if (m.method === "ping") return ok({});
-  if (m.method === "tools/list") return ok({ tools: HERR });
+  if (m.method === "tools/list") return ok({ tools: soloLeer ? HERR.filter(h => LEER.has(h.name)) : HERR });
   if (m.method === "tools/call") {
+    if (soloLeer && !LEER.has(m.params && m.params.name)) return ok({ content: [{ type: "text", text: "Error: esta dirección solo puede leer." }], isError: true });
     try { const t = await llamar(env, m.params.name, m.params.arguments); return ok({ content: [{ type: "text", text: t }] }); }
     catch (e) { return ok({ content: [{ type: "text", text: "Error: " + e.message }], isError: true }); }
   }
@@ -377,15 +380,25 @@ export default {
       let tok = await env.KV.get("tok"); if (!tok || b.nueva) { tok = hex(24); await env.KV.put("tok", tok); }
       return json({ url: u.origin + "/mcp/" + tok });
     }
-    const m = u.pathname.match(/^\/mcp\/([a-f0-9]{48})\/?$/);
+    // Con la dirección completa se pide (o cambia) la dirección de solo lectura, que nunca puede anotar ni borrar.
+    const ml = u.pathname.match(/^\/mcp\/([a-f0-9]{48})\/lectura\/?$/);
+    if (ml) {
+      const tok = await env.KV.get("tok"); if (!tok || ml[1] !== tok) return json({ error: "no" }, 404);
+      if (req.method !== "POST") return json({ error: "no" }, 405);
+      const b = await req.json().catch(() => ({}));
+      let tl = await env.KV.get("tok_lectura"); if (!tl || (b && b.nueva)) { tl = hex(24); await env.KV.put("tok_lectura", tl); }
+      return json({ url: u.origin + "/lectura/" + tl });
+    }
+    const m = u.pathname.match(/^\/(mcp|lectura)\/([a-f0-9]{48})\/?$/);
     if (m) {
-      const tok = await env.KV.get("tok"); if (!tok || m[1] !== tok) return json({ error: "no" }, 404);
+      const soloLeer = m[1] === "lectura";
+      const tok = await env.KV.get(soloLeer ? "tok_lectura" : "tok"); if (!tok || m[2] !== tok) return json({ error: "no" }, 404);
       if (req.method === "GET") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } });
       if (req.method === "DELETE") return new Response(null, { status: 204 });
       if (req.method !== "POST") return json({ error: "no" }, 405);
       const body = await req.json().catch(() => null); if (!body) return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, 400);
-      if (Array.isArray(body)) { const out = (await Promise.all(body.map(x => rpc(env, x)))).filter(Boolean); return out.length ? json(out) : new Response(null, { status: 202 }); }
-      const out = await rpc(env, body); return out ? json(out) : new Response(null, { status: 202 });
+      if (Array.isArray(body)) { const out = (await Promise.all(body.map(x => rpc(env, x, soloLeer)))).filter(Boolean); return out.length ? json(out) : new Response(null, { status: 202 }); }
+      const out = await rpc(env, body, soloLeer); return out ? json(out) : new Response(null, { status: 202 });
     }
     return json({ error: "no" }, 404);
   }
