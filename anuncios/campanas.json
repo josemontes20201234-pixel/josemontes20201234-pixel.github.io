@@ -1,6 +1,13 @@
 {
   "campanas": [
     {
+      "id": "redes-2026-12",
+      "titulo": "Enlace de nuestras redes",
+      "seg": "clientes",
+      "hasta": "2027-01-31",
+      "mensaje": "¡Hola, {nombre}! 🙌\n\nGuardá este enlace: es el oficial de Meraki Barbershop para nuestras redes sociales 👇\nhttps://merakibarbershop.com/redes\n\nAhí encontrás Instagram, TikTok, Facebook, WhatsApp y dónde apartar tu cita.\n\nSeguinos en todas, porque las próximas promociones las vamos a anunciar por ahí. ¡No te las perdás! 💈"
+    },
+    {
       "id": "toca-corte-fin-de-ano-2026-12",
       "titulo": "Les toca su corte · Fin de año",
       "seg": "toca",
