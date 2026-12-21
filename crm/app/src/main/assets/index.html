@@ -1123,11 +1123,16 @@ function campana(op) {
   let fotoCamp = null;
   const conFoto = () => APP && typeof Android.whatsapp === "function";
   const lista = () => {
-    const L = segmento(seg).slice(0, 80), txt = ($("#cMsg") || {}).value || "";
-    $("#cLista").innerHTML = L.length ? L.map((p, i) => '<div class="persona"><div class="t"><div class="n">' + esc(p.nombre || p.usuario || "Sin nombre") + '</div><div class="m">' + esc(p.tel || (p.usuario ? "@" + p.usuario.replace(/^@/, "") : "")) + '</div></div><button class="btn sm" data-m="' + i + '">Mandar</button></div>').join("") : '<div class="empty">Nadie en este grupo.</div>';
+    const txt = ($("#cMsg") || {}).value || "";
+    const yaEnviado = p => { if (!txt.trim()) return false; const k = "Campaña: «" + txt.replace(/\{nombre\}/g, primerNombre(p.nombre || String(p.usuario || "").replace(/^@/, ""))).trim().slice(0, 80) + "»"; return (p.historial || []).some(h => h && typeof h.x === "string" && h.x.startsWith(k)); };
+    const marcas = segmento(seg).map(p => ({p, ya: yaEnviado(p)})).sort((a, b) => a.ya - b.ya), L = marcas.map(x => x.p), nYa = marcas.filter(x => x.ya).length;
+    $("#cLista").innerHTML = L.length ? (txt.trim() ? '<div class="small mut" style="margin-bottom:8px">Enviados: ' + nYa + ' de ' + L.length + (nYa && nYa < L.length ? ' · los que faltan van primero' : '') + '</div>' : '') +
+      marcas.map(({p, ya}, i) => '<div class="persona"' + (ya ? ' style="opacity:.6"' : '') + '><div class="t"><div class="n">' + esc(p.nombre || p.usuario || "Sin nombre") + '</div><div class="m">' + esc(p.tel || (p.usuario ? "@" + p.usuario.replace(/^@/, "") : "")) + '</div></div><button class="' + (ya ? 'mini' : 'btn sm') + '" data-m="' + i + '">' + (ya ? '✓ Enviado' : 'Mandar') + '</button></div>').join("") : '<div class="empty">Nadie en este grupo.</div>';
     $("#cLista").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; if (!$("#cMsg").value.trim()) { toast("Primero escribí o pegá el mensaje"); $("#cMsg").focus(); return; } const p = L[b.dataset.m], t = $("#cMsg").value.replace(/\{nombre\}/g, primerNombre(p.nombre || String(p.usuario || "").replace(/^@/, ""))).trim(); const n = telSV(p.tel); if (fotoCamp && n && conFoto()) { const r = Android.whatsapp(n, t, fotoCamp); if (r !== "ok") { toast(r === "sin-whatsapp" ? "No encontré WhatsApp" : "No se pudo con la imagen: va solo el texto"); escribir(p, t); } } else { if (fotoCamp && n && !conFoto()) toast("Actualizá el CRM para mandar con imagen"); escribir(p, t); } const q = real(p); q.historial = q.historial || []; q.historial.push({t:Date.now(), x:"Campaña: «" + t.slice(0, 80) + "»" + (fotoCamp ? " + imagen" : "")}); guardarPersona(q); b.textContent = "✓ Enviado"; b.className = "mini"; };
   };
-  lista(); if (op.msg) $("#cMsg").value = op.msg;
+  if (op.msg) $("#cMsg").value = op.msg;
+  lista();
+  $("#cMsg").addEventListener("input", () => { clearTimeout(lista.k); lista.k = setTimeout(lista, 400); });
   const pintarListas = L => {
     const box = C.querySelector("#cListas"); if (!box) return;
     box.innerHTML = L && L.length ? '<label class="l">Listas para mandar</label>' + L.map((c, i) => '<div class="persona">' +
