@@ -123,6 +123,15 @@ public class Burbuja extends Service {
         try { voz.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "burbuja"); } catch (Exception ignored) { }
     }
 
+    /** Convierte la temporalidad que Claude leyó (ej. «15 min», «1H», «4h») a una de las nuestras. */
+    static String tfDe(String t, String porDefecto) {
+        String x = t == null ? "" : t.toLowerCase(Locale.ROOT).replace(" ", "").replace("min", "m").replace("hora", "h").replace("horas", "h");
+        if (x.startsWith("15m")) return "15m"; if (x.startsWith("5m")) return "5m";
+        if (x.startsWith("1h") || x.equals("60m")) return "1h"; if (x.startsWith("4h")) return "4h";
+        if (x.startsWith("1d") || x.startsWith("d") || x.contains("dia")) return "1d";
+        return porDefecto;
+    }
+
     private static String tfHablado(String tf) {
         switch (tf == null ? "" : tf) {
             case "5m": return "5 minutos"; case "15m": return "15 minutos"; case "1h": return "1 hora";
@@ -587,9 +596,24 @@ public class Burbuja extends Service {
         if (b64 == null) { ocupado = false; error("No pude tomar la captura", err); return; }
         bola.estado(ORO_C, true);
         mostrarCargando("Claude está mirando tu gráfica…");
-        final String clave = pr.getString("claude", ""), modelo = modelo(), contexto = pr.getString("contexto", null);
+        // ya no le paso a Claude los datos del último análisis gratis: podían ser de otro par (ej. BTC cuando mirabas DISUSDT)
+        final String clave = pr.getString("claude", ""), modelo = modelo(), contexto = null, tfActual = tf(), twelve = pr.getString("twelve", "");
         new Thread(() -> {
             Datos.Opinion o = Datos.claude(clave, modelo, b64, contexto);
+            // con el par que Claude leyó en tu pantalla, hago el análisis gratis de ESE par para compararlo
+            String comparacion = "";
+            if (o.r != null) {
+                String parL = o.r.optString("par", "").toUpperCase(Locale.ROOT).replace("PERP", "").replaceAll("[^A-Z0-9]", "");
+                String tfL = tfDe(o.r.optString("temporalidad", ""), tfActual);
+                if (parL.matches("[A-Z0-9]{2,20}USDT")) {
+                    try {
+                        Indicadores.Senal sg = Indicadores.analizar(Datos.velas(parL, tfL, twelve));
+                        comparacion = "Análisis gratis de " + nombre(parL) + " " + tfL + ": " + sg.titulo()
+                                + String.format(Locale.US, " (RSI %.0f, tendencia %s)", sg.rsi, sg.tendencia);
+                    } catch (Exception e) { comparacion = "No pude hacer el análisis gratis de " + nombre(parL) + ": " + e.getMessage(); }
+                }
+            }
+            final String comp = comparacion;
             ui.post(() -> {
                 ocupado = false;
                 if (o.costo > 0) pr.edit().putFloat(claveMes(), (float) (pr.getFloat(claveMes(), 0f) + o.costo)).apply();
@@ -610,11 +634,11 @@ public class Burbuja extends Service {
                     JSONObject g = new JSONObject().put("fuente", "claude").put("par", r.optString("par")).put("tf", r.optString("temporalidad"))
                             .put("veredicto", ver)
                             .put("titulo", (ver > 0 ? "Posible COMPRA" : ver < 0 ? "Posible VENTA (solo Futuros)" : "ESPERÁ") + "  ·  confianza " + r.optInt("confianza") + "/5")
-                            .put("resumen", r.optString("resumen")).put("precio", r.optString("entrada"))
+                            .put("resumen", r.optString("resumen")).put("precio", r.optString("precio", r.optString("entrada")))
                             .put("soporte", r.optString("soporte")).put("resistencia", r.optString("resistencia"))
                             .put("stop", r.optString("stop")).put("objetivo", r.optString("objetivo"))
                             .put("razones", r.optJSONArray("razones")).put("hora", hora())
-                            .put("extra", String.format(Locale.US, "Tendencia %s · este análisis costó $%.4f", r.optString("tendencia"), o.costo));
+                            .put("extra", (comp.isEmpty() ? "" : comp + "\n") + String.format(Locale.US, "Tendencia %s · este análisis costó $%.4f", r.optString("tendencia"), o.costo));
                     pr.edit().putString("ultimo", g.toString()).apply();
                     pintarGuardado(g);
                     String dicho = parHablado(r.optString("par")) + ". " + (ver > 0 ? "Posible compra" : ver < 0 ? "Posible venta en Futuros" : "Esperá") + ", confianza " + r.optInt("confianza") + " de 5. " + r.optString("resumen");
