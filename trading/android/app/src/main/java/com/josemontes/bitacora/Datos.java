@@ -145,7 +145,7 @@ final class Datos {
             c.setRequestMethod(metodo);
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
-            c.setReadTimeout(120000);
+            c.setReadTimeout(90000);
             if (encabezados != null) for (java.util.Iterator<String> k = encabezados.keys(); k.hasNext(); ) { String n = k.next(); c.setRequestProperty(n, encabezados.getString(n)); }
             if (cuerpo != null) { c.setDoOutput(true); try (OutputStream o = c.getOutputStream()) { o.write(cuerpo.getBytes(StandardCharsets.UTF_8)); } }
             int estado = c.getResponseCode();

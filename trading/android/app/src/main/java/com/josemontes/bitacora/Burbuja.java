@@ -73,6 +73,9 @@ public class Burbuja extends Service {
     private WindowManager wm;
     private SharedPreferences pr;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    /** Hilo aparte para la captura: así el teléfono nunca se traba esperando la imagen de la pantalla. */
+    private android.os.HandlerThread hiloCaptura;
+    private Handler fondo;
     private Bola bola;
     private WindowManager.LayoutParams pBola, pPanel;
     private View panel;
@@ -96,6 +99,9 @@ public class Burbuja extends Service {
         super.onCreate();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         pr = prefs(this);
+        hiloCaptura = new android.os.HandlerThread("captura");
+        hiloCaptura.start();
+        fondo = new Handler(hiloCaptura.getLooper());
     }
 
     @Override
@@ -143,7 +149,7 @@ public class Burbuja extends Service {
         stopSelf();
     }
 
-    @Override public void onDestroy() { cerrarProyeccion(); super.onDestroy(); }
+    @Override public void onDestroy() { cerrarProyeccion(); if (hiloCaptura != null) hiloCaptura.quitSafely(); super.onDestroy(); }
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -456,7 +462,7 @@ public class Burbuja extends Service {
             lector = ImageReader.newInstance(b.width(), b.height(), PixelFormat.RGBA_8888, 2);
             // La pantalla virtual arranca SIN superficie: no se dibuja nada para la app hasta que toqués.
             pantalla = proyeccion.createVirtualDisplay("bitacora-burbuja", b.width(), b.height(), getResources().getDisplayMetrics().densityDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, ui);
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, fondo);
             if (capturaPendiente) { capturaPendiente = false; ui.postDelayed(this::tomarCaptura, 400); }
         } catch (Exception e) {
             cerrarProyeccion();
@@ -477,44 +483,54 @@ public class Burbuja extends Service {
         pantalla = null; lector = null; proyeccion = null;
     }
 
+    private int turnoCaptura;
+
     private void tomarCaptura() {
         if (pantalla == null || ocupado) return;
         ocupado = true;
+        final int turno = ++turnoCaptura;
         // escondo la burbuja y el panel para que no salgan en la foto
         bola.setVisibility(View.INVISIBLE);
         if (panel != null) panel.setVisibility(View.INVISIBLE);
-        ui.postDelayed(() -> {
-            try { pantalla.setSurface(lector.getSurface()); } catch (Exception e) { terminarCaptura(null, e.getMessage()); return; }
-            esperarImagen(0);
-        }, 220);
+        // si en 7 segundos no hay foto, me rindo y te aviso (nunca se queda trabada)
+        ui.postDelayed(() -> { if (turno == turnoCaptura && ocupado && bola.getVisibility() != View.VISIBLE) terminarCaptura(turno, null, "La pantalla no mandó la imagen a tiempo. Probá otra vez."); }, 7000);
+        final VirtualDisplay vd = pantalla; final ImageReader lr = lector;
+        ui.postDelayed(() -> fondo.post(() -> {
+            String err = null, b64 = null;
+            try {
+                vd.setSurface(lr.getSurface());
+                Image im = null;
+                long fin = System.currentTimeMillis() + 3000;
+                Thread.sleep(300);
+                while (im == null && System.currentTimeMillis() < fin) {
+                    try { im = lr.acquireLatestImage(); } catch (IllegalStateException ignored) { }
+                    if (im == null) Thread.sleep(120);
+                }
+                try { vd.setSurface(null); } catch (Exception ignored) { } // deja de ver la pantalla al instante
+                if (im == null) err = "La pantalla no mandó imagen";
+                else {
+                    try { b64 = aJpeg(aBitmap(im)); } finally { im.close(); }
+                }
+                for (int i = 0; i < 4; i++) { Image r = null; try { r = lr.acquireLatestImage(); } catch (Exception ignored) { } if (r == null) break; r.close(); }
+            } catch (Throwable t) {
+                try { vd.setSurface(null); } catch (Exception ignored) { }
+                err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            }
+            final String e = err, foto = b64;
+            ui.post(() -> terminarCaptura(turno, foto, e));
+        }), 220);
     }
 
-    private void esperarImagen(int intento) {
-        ui.postDelayed(() -> {
-            Image im = null;
-            try { im = lector.acquireLatestImage(); } catch (Exception ignored) { }
-            if (im == null && intento < 12) { esperarImagen(intento + 1); return; }
-            Bitmap bm = null; String err = null;
-            try { if (im != null) bm = aBitmap(im); else err = "La pantalla no mandó imagen"; }
-            catch (Exception e) { err = e.getMessage(); }
-            finally { if (im != null) im.close(); }
-            terminarCaptura(bm, err);
-        }, intento == 0 ? 350 : 150);
-    }
-
-    private void terminarCaptura(Bitmap bm, String err) {
-        try { if (pantalla != null) pantalla.setSurface(null); } catch (Exception ignored) { } // deja de ver la pantalla al instante
-        // vacía lo que haya quedado en el lector
-        try { Image r; while (lector != null && (r = lector.acquireLatestImage()) != null) r.close(); } catch (Exception ignored) { }
+    private void terminarCaptura(int turno, String b64, String err) {
+        if (turno != turnoCaptura || bola == null) return;
+        turnoCaptura++; // lo que llegue tarde de esta captura se ignora
         bola.setVisibility(View.VISIBLE);
         if (panel != null) panel.setVisibility(View.VISIBLE);
-        if (bm == null) { ocupado = false; error("No pude tomar la captura", err); return; }
+        if (b64 == null) { ocupado = false; error("No pude tomar la captura", err); return; }
         bola.estado(ORO_C, true);
         mostrarCargando("Claude está mirando tu gráfica…");
-        final Bitmap foto = bm;
         final String clave = pr.getString("claude", ""), modelo = modelo(), contexto = pr.getString("contexto", null);
         new Thread(() -> {
-            String b64 = aJpeg(foto);
             Datos.Opinion o = Datos.claude(clave, modelo, b64, contexto);
             ui.post(() -> {
                 ocupado = false;
