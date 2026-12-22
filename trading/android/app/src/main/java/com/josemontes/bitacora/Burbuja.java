@@ -111,7 +111,8 @@ public class Burbuja extends Service {
         primerPlano(false);
         if (bola == null) mostrarBola();
         if (CAPTURA_OK.equals(a)) {
-            primerPlano(true);
+            try { primerPlano(true); }
+            catch (RuntimeException e) { capturaPendiente = false; error("Android no dejó ver la pantalla", e.getMessage()); return START_NOT_STICKY; }
             iniciarProyeccion(i.getIntExtra("codigo", Activity.RESULT_CANCELED), i.getParcelableExtra("datos"));
         } else if (CAPTURA_NO.equals(a)) {
             capturaPendiente = false;
@@ -132,12 +133,18 @@ public class Burbuja extends Service {
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Apagar", apagar).build())
                 .build();
-        if (Build.VERSION.SDK_INT >= 34) {
-            int tipo = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE | (conPantalla ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0);
-            startForeground(NOTI, n, tipo);
-        } else if (Build.VERSION.SDK_INT >= 29 && conPantalla) {
-            startForeground(NOTI, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-        } else startForeground(NOTI, n);
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                int tipo = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE | (conPantalla ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0);
+                startForeground(NOTI, n, tipo);
+            } else if (Build.VERSION.SDK_INT >= 29 && conPantalla) {
+                startForeground(NOTI, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else startForeground(NOTI, n);
+        } catch (RuntimeException e) {
+            // si Android no deja el modo pantalla, sigo como burbuja normal en vez de trabarme
+            if (conPantalla) { primerPlano(false); throw e; }
+            throw e;
+        }
     }
 
     private void apagar() {
@@ -256,6 +263,10 @@ public class Burbuja extends Service {
         return v;
     }
 
+    private String version() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+
     private String par() { return pr.getString("par", "BTCUSDT"); }
     private String tf() { return pr.getString("tf", "15m"); }
     private String modelo() { return pr.getString("modelo", Datos.ECONOMICO); }
@@ -268,7 +279,7 @@ public class Burbuja extends Service {
         sv.addView(c);
 
         LinearLayout tope = new LinearLayout(this); tope.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tit = texto("BITÁCORA · ANÁLISIS", 13, ORO_C, true); tit.setLetterSpacing(0.12f);
+        TextView tit = texto("BITÁCORA · ANÁLISIS · v" + version(), 13, ORO_C, true); tit.setLetterSpacing(0.12f);
         tope.addView(tit, new LinearLayout.LayoutParams(0, -2, 1));
         TextView x = texto("✕", 20, GRIS, false); x.setPadding(dp(10), 0, dp(4), 0); x.setOnClickListener(v -> cerrarPanel());
         tope.addView(x);

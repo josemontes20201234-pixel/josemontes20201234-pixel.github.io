@@ -172,7 +172,7 @@ h3.sub:first-child{margin-top:0}
 <body>
 <div class="fondo-bento" aria-hidden="true"></div>
 <header><div class="wrap">
-  <div class="brand">Bitácora <span>Trader</span></div>
+  <div class="brand">Bitácora <span>Trader</span><small class="muted num hide" id="appVersion" style="display:block;font-size:11px;font-weight:500;letter-spacing:0"></small></div>
   <button class="btn small primary hide" type="button" id="burbujaBtn" title="Encender la burbuja flotante">◉ Burbuja</button>
   <div class="today num" id="todayBox"></div>
 </div></header>
@@ -693,6 +693,7 @@ if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeus
 <script>
 /* Botón de la burbuja flotante: solo aparece dentro de la app de Android (1.0.6 o más nueva) */
 (function(){
+  if (window.Android && window.Android.version) { var v=document.getElementById("appVersion"); try { var t=window.Android.version(); if (t && v) { v.textContent="App v"+t; v.classList.remove("hide"); } } catch(e){} }
   if (!(window.Android && window.Android.burbuja)) return;
   ["burbujaBtn","burbujaCard"].forEach(function(i){ var e=document.getElementById(i); if(e) e.classList.remove("hide"); });
   ["burbujaBtn","burbujaBtn2"].forEach(function(i){ var e=document.getElementById(i); if(e) e.addEventListener("click", function(){ window.Android.burbuja(); }); });

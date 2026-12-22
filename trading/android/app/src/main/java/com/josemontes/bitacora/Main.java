@@ -57,6 +57,66 @@ public class Main extends Activity {
             public void onPageFinished(WebView v, String url) { pagina = url == null ? "" : url; pasarClavesABurbuja(); }
         });
         if (b != null) web.restoreState(b); else web.loadUrl(Reglas.PAGINA);
+        new Thread(this::revisarTrabas).start();
+    }
+
+    /** Si la app se trabó (ANR) o se cerró por un error la última vez, Android guarda en qué línea estaba.
+     *  Lo muestro una vez con un botón para copiarlo y mandárselo a Claude. */
+    private void revisarTrabas() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        try {
+            android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+            java.util.List<android.app.ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(null, 0, 5);
+            android.content.SharedPreferences p = Burbuja.prefs(this);
+            long visto = p.getLong("traba_vista", 0), nuevo = visto;
+            for (android.app.ApplicationExitInfo e : l) {
+                if (e.getTimestamp() <= visto) continue;
+                nuevo = Math.max(nuevo, e.getTimestamp());
+                int r = e.getReason();
+                if (r != android.app.ApplicationExitInfo.REASON_ANR && r != android.app.ApplicationExitInfo.REASON_CRASH && r != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) continue;
+                StringBuilder t = new StringBuilder();
+                t.append(r == android.app.ApplicationExitInfo.REASON_ANR ? "TRABA (ANR)" : "ERROR").append(" · ")
+                 .append(new java.text.SimpleDateFormat("d MMM h:mm a", java.util.Locale.US).format(new java.util.Date(e.getTimestamp())))
+                 .append(" · v").append(versionApp()).append(" · Android ").append(android.os.Build.VERSION.RELEASE).append('\n')
+                 .append(String.valueOf(e.getDescription())).append('\n');
+                try (java.io.InputStream in = e.getTraceInputStream()) {
+                    if (in != null) {
+                        java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+                        String linea; boolean enMain = false; int n = 0;
+                        while ((linea = br.readLine()) != null && n < 60) {
+                            if (linea.startsWith("\"main\"")) enMain = true;
+                            if (enMain) { if (linea.trim().isEmpty() && n > 3) break; t.append(linea.trim()).append('\n'); n++; }
+                        }
+                    }
+                } catch (Exception ignored) { }
+                final String informe = t.toString();
+                p.edit().putLong("traba_vista", nuevo).apply();
+                runOnUiThread(() -> mostrarInforme(informe));
+                return;
+            }
+            if (nuevo != visto) p.edit().putLong("traba_vista", nuevo).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    private void mostrarInforme(String informe) {
+        android.widget.TextView tv = new android.widget.TextView(this);
+        tv.setText(informe); tv.setTextSize(11); tv.setTextIsSelectable(true); tv.setPadding(40, 20, 40, 20);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this); sv.addView(tv);
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("La app se trabó la última vez")
+            .setMessage("Copiá este informe y pegáselo a Claude en el chat para que lo arregle.")
+            .setView(sv)
+            .setPositiveButton("Copiar informe", (d, w) -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Informe de Bitácora", informe));
+                android.widget.Toast.makeText(this, "Copiado. Pegalo en el chat con Claude.", android.widget.Toast.LENGTH_LONG).show();
+            })
+            .setNegativeButton("Cerrar", null)
+            .show();
+    }
+
+    private String versionApp() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
     }
 
     /** La burbuja corre fuera de la página, así que le copio (solo dentro del teléfono) la clave de Claude y la de
@@ -86,6 +146,12 @@ public class Main extends Activity {
     private void js(String codigo) { runOnUiThread(() -> web.evaluateJavascript(codigo, null)); }
 
     private class Puente {
+        /** La versión instalada (ej. 1.0.8), para mostrarla arriba en la página. */
+        @JavascriptInterface
+        public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
+
         /** El botón «Burbuja» de la página: pide los permisos que falten y enciende la burbuja flotante. */
         @JavascriptInterface
         public void burbuja() {
