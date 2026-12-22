@@ -58,9 +58,9 @@ async function listar(env, col) {
   return todos;
 }
 async function cargar(env) {
-  const docs = await listar(env, "crm"), D = { ventas: [], gastos: [], fiados: [], inv: [], personas: [] };
+  const docs = await listar(env, "crm"), D = { ventas: [], gastos: [], fiados: [], inv: [], personas: [], tstock: [] };
   const map = { v_: "ventas", g_: "gastos", f_: "fiados", i_: "inv", p_: "personas" };
-  for (const d of docs) { const k = map[d.__id.slice(0, 2)]; if (!k) continue; try { D[k].push(JSON.parse(d.d)); } catch {} }
+  for (const d of docs) { const k = d.__id.startsWith("ts_") ? "tstock" : map[d.__id.slice(0, 2)]; if (!k) continue; try { D[k].push(JSON.parse(d.d)); } catch {} }
   for (const b of INV_BASE) if (!D.inv.some(x => x.id === b.id)) D.inv.push(Object.assign({}, b));
   return D;
 }
@@ -169,15 +169,136 @@ function cumplesEn(tm, dias) {
   return out.sort((x, y) => x.en - y.en);
 }
 
+// ---------- Tienda Meraki (L3VEL3), clientes de un vistazo y comprobantes (lo mismo que hace el CRM)
+// La lista de productos es la de la página (meraki/tienda/productos.js), la misma que lee el CRM.
+// Las existencias viven en «crm/ts_<producto-tamaño>», igual que en el CRM.
+const TIENDA_URL = "https://josemontes20201234-pixel.github.io/meraki/tienda/productos.js";
+const slugT = (id, pres) => (String(id) + "-" + String(pres || "")).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+async function catalogo() {
+  let texto = "";
+  try { const r = await fetch(TIENDA_URL + "?t=" + Math.floor(Date.now() / 6e5), { cf: { cacheTtl: 600 } }); if (r.ok) texto = await r.text(); } catch {}
+  const m = String(texto).match(/window\.TIENDA\s*=\s*(\[[\s\S]*?\]);/);
+  if (!m) throw new Error("No pude leer los productos de la tienda en la página. Probá otra vez en un rato.");
+  const lista = JSON.parse(m[1].replace(/([{,]\s*)(id|cat|n|d|t)\s*:/g, '$1"$2":').replace(/,\s*([\]}])/g, "$1"));
+  const L = [];
+  for (const p of lista) if (p && p.id && p.n && Array.isArray(p.t))
+    for (const x of p.t) if (Array.isArray(x) && Number(x[1]) > 0) L.push({ k: slugT(p.id, x[0]), id: String(p.id), pres: String(x[0] || ""), n: String(p.n) + (x[0] ? " " + x[0] : ""), base: String(p.n), m: r2(x[1]) });
+  return L;
+}
+const stockT = (D, k) => { const s = D.tstock.find(x => x.id === k && !x.borrado); return s ? Number(s.stock) || 0 : 0; };
+async function moverStockT(env, D, k, n) {
+  let s = D.tstock.find(x => x.id === k);
+  if (!s) { s = { id: k, stock: 0 }; D.tstock.push(s); }
+  s.stock = (Number(s.stock) || 0) + n; s.borrado = false; await guardar(env, "ts_", s);
+  return s.stock;
+}
+// Uno solo que calce: primero igualito, después que empiece o contenga. Si calzan varios, no escoge.
+function unico(lista, txt, nom) {
+  const q = sinTilde(txt); if (!q) return { x: null, varios: [] };
+  let L = lista.filter(x => sinTilde(nom(x)) === q);
+  if (!L.length) { const pal = q.split(/\s+/); L = lista.filter(x => { const s = sinTilde(nom(x)); return pal.every(w => s.includes(w)); }); }
+  return L.length === 1 ? { x: L[0], varios: [] } : { x: null, varios: L };
+}
+const soloNum = t => String(t || "").replace(/\D/g, "");
+const telSV = t => { let n = soloNum(t); if (n.length === 8) n = "503" + n; return n; };
+const telBonito = t => { const n = telSV(t); return n.startsWith("503") && n.length === 11 ? n.slice(3, 7) + "-" + n.slice(7) : n ? "+" + n : ""; };
+const cardNo = id => String(id || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(-8);
+// Las personas del CRM más los clientes de la Tarjeta Meraki, sin repetir (igual que gente() del CRM).
+function gente(D, tm) {
+  const L = D.personas.filter(p => !p.borrado).map(p => Object.assign({}, p, { tm: p.tmId ? tm.find(c => c.__id === p.tmId) || null : null }));
+  const usados = new Set(L.map(p => p.tmId).filter(Boolean));
+  for (const c of tm) {
+    if (usados.has(c.__id)) continue;
+    const mismo = c.telefono && L.find(p => !p.tmId && soloNum(p.tel).slice(-8) === soloNum(c.telefono).slice(-8));
+    if (mismo) { mismo.tm = c; continue; }
+    L.push({ id: "tm_" + c.__id, virtual: true, tmId: c.__id, tm: c, nombre: c.nombre || "", tel: c.telefono || "" });
+  }
+  L.forEach(p => { if (p.tm && !p.tel) p.tel = p.tm.telefono || ""; });
+  return L;
+}
+// Busca a un cliente por nombre, teléfono o N.º de Tarjeta Meraki.
+function buscarGente(G, q) {
+  const s = String(q || "").trim(), dig = soloNum(s), code = s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length === 8 && /[A-Z]/.test(code)) { const L = G.filter(p => p.tmId && cardNo(p.tmId) === code); if (L.length) return L; }
+  if (dig.length >= 7 && dig.length >= s.replace(/[\s()+-]/g, "").length) return G.filter(p => p.tel && soloNum(p.tel).slice(-dig.length).slice(-8) === dig.slice(-8));
+  const r = unico(G.filter(p => p.nombre), s, p => p.nombre);
+  return r.x ? [r.x] : r.varios;
+}
+// Vuelve real a alguien que solo estaba en la Tarjeta Meraki (como real() del CRM).
+async function real(env, D, p) {
+  if (!p.virtual) return D.personas.find(x => x.id === p.id) || p;
+  const n = { id: uid(), tmId: p.tmId, nombre: p.nombre, tel: p.tel || "", red: "tarjeta", estado: "cliente", usuario: "", notas: "", historial: [], creado: Date.now() };
+  D.personas.push(n); await guardar(env, "p_", n); return n;
+}
+// N.º de comprobante (igual que folioDe del CRM): AAMMDD-n, el número de cobro del día.
+const folioDe = (D, v) => { if (v.folio) return v.folio; const d = ymdSV(v.t); const n = D.ventas.filter(x => ymdSV(x.t) === d && x.t <= v.t).length; return d.slice(2).replace(/-/g, "") + "-" + n; };
+const PAGO_N = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia", regalo: "Tarjeta de regalo", fiado: "Fiado (pendiente de pago)" };
+async function llaveRecibo(env) {
+  let k = await env.KV.get("recibo_llave"); if (!k) { k = hex(32); await env.KV.put("recibo_llave", k); }
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(k), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+async function firmaRecibo(env, id) {
+  const s = await crypto.subtle.sign("HMAC", await llaveRecibo(env), new TextEncoder().encode("recibo:" + id));
+  return [...new Uint8Array(s)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+let ORIGEN = "https://meraki-conector.merakibarbershop.workers.dev";
+const horaSV = t => { const s = new Date(t - SV).toISOString(); let h = Number(s.slice(11, 13)); const m = s.slice(14, 16), ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m !== "00" ? ":" + m : "") + " " + ap; };
+const fechaLarga = t => { const s = ymdSV(t); return Number(s.slice(8)) + "/" + Number(s.slice(5, 7)) + "/" + s.slice(0, 4) + "  " + horaSV(t); };
+const escH = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// La página del comprobante: dibuja la misma imagen negra y dorada del CRM, para guardarla o mandarla.
+function paginaRecibo(v, folio) {
+  const datos = { fecha: fechaLarga(v.t), folio, cliente: v.nombre || "Cliente de Meraki", items: (v.items || []).map(i => ({ n: String(i.n), m: plata(i.m) })), total: plata(v.total), pago: PAGO_N[v.pago] || v.pago || "", gracias: (v.items || []).some(i => esServ(i.n)) ? "¡Gracias por tu visita!" : "¡Gracias por tu compra!" };
+  const J = JSON.stringify(datos).replace(/</g, "\\u003c");
+  const filas = datos.items.map(i => "<tr><td>" + escH(i.n) + "</td><td>" + escH(i.m) + "</td></tr>").join("");
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Comprobante ${escH(folio)} · Meraki Barbershop</title>
+<meta property="og:title" content="Comprobante de Meraki Barbershop"><meta property="og:description" content="Tu comprobante de pago, N.º ${escH(folio)}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,800&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0b0a08;color:#f5f1e8;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+img{width:100%;max-width:520px;border-radius:14px;display:block}#txt{max-width:520px;width:100%}table{width:100%;border-collapse:collapse}td{padding:6px 0}td+td{text-align:right}
+p{color:#a8a297;font-size:14px;text-align:center;max-width:520px;line-height:1.5}</style></head><body>
+<div id="txt"><h1 style="color:#d9b55c;text-align:center">MERAKI BARBERSHOP</h1><p>Comprobante de pago N.º ${escH(folio)} · ${escH(datos.fecha)}</p><p>${escH(datos.cliente)}</p><table>${filas}<tr><td><b>TOTAL</b></td><td><b>${escH(datos.total)}</b></td></tr></table><p>${escH(datos.pago)}</p></div>
+<p id="pie" hidden>Mantené presionada la imagen para guardarla.</p>
+<script>
+const V=${J};
+(async()=>{try{await document.fonts.load("italic 800 72px 'Playfair Display'")}catch(e){}try{
+const W=900,H=1010+V.items.length*62,c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d");
+const oro="#d9b55c",oro2="#f1d58a",crema="#f5f1e8",gris="#a8a297";
+g.fillStyle="#0b0a08";g.fillRect(0,0,W,H);g.strokeStyle=oro;g.lineWidth=4;g.strokeRect(26,26,W-52,H-52);g.lineWidth=1.5;g.strokeRect(40,40,W-80,H-80);
+g.textAlign="center";g.textBaseline="middle";g.beginPath();g.arc(W/2,150,60,0,Math.PI*2);g.lineWidth=4;g.stroke();
+g.fillStyle=oro2;g.font="italic 800 72px 'Playfair Display', Georgia, serif";g.fillText("M",W/2,154);
+g.fillStyle=crema;g.font="700 44px Georgia, serif";g.fillText("MERAKI BARBERSHOP",W/2,266);
+g.fillStyle=gris;g.font="500 24px system-ui, sans-serif";g.fillText("Apopa, San Salvador  |  WhatsApp 6061-8603",W/2,308);
+g.fillStyle=oro;g.font="800 30px system-ui, sans-serif";g.fillText("COMPROBANTE DE PAGO",W/2,372);
+const fila=(izq,der,y,f1,c1,f2,c2)=>{g.font=f1;g.fillStyle=c1;g.textAlign="left";let t=String(izq);while(g.measureText(t).width>560&&t.length>4)t=t.slice(0,-2);if(t!==String(izq))t=t.slice(0,-1)+"…";g.fillText(t,90,y);g.font=f2||f1;g.fillStyle=c2||c1;g.textAlign="right";g.fillText(der,W-90,y);};
+const a="500 26px system-ui, sans-serif",b="600 26px system-ui, sans-serif";
+fila("Fecha",V.fecha,436,a,gris,b,crema);fila("N.º",V.folio,478,a,gris,b,crema);fila("Cliente",V.cliente,520,a,gris,b,crema);
+g.strokeStyle="#2e2a20";g.lineWidth=2;g.beginPath();g.moveTo(90,560);g.lineTo(W-90,560);g.stroke();
+let y=606;V.items.forEach(i=>{fila(i.n,i.m,y,"500 30px system-ui, sans-serif",crema,"700 30px system-ui, sans-serif",crema);y+=62;});
+g.strokeStyle=oro;g.beginPath();g.moveTo(90,y-18);g.lineTo(W-90,y-18);g.stroke();
+fila("TOTAL",V.total,y+36,"800 38px system-ui, sans-serif",oro2,"800 44px system-ui, sans-serif",oro2);
+fila("Forma de pago",V.pago,y+96,a,gris,b,crema);
+g.textAlign="center";g.fillStyle=crema;g.font="700 32px Georgia, serif";g.fillText(V.gracias,W/2,y+186);
+g.fillStyle=gris;g.font="500 24px system-ui, sans-serif";g.fillText("Apartá tu próxima cita: merakibarbershop.com/citas",W/2,y+232);g.fillText("Instagram @meraki20256",W/2,y+268);
+g.font="italic 400 20px system-ui, sans-serif";g.fillStyle="#6f6a60";g.fillText("Comprobante interno de pago. No es factura.",W/2,H-70);
+const im=document.createElement("img");im.alt="Comprobante de Meraki Barbershop N.º "+V.folio;im.src=c.toDataURL("image/jpeg",0.92);
+const t=document.getElementById("txt");t.replaceWith(im);document.getElementById("pie").hidden=false;}catch(e){}})();
+</script></body></html>`;
+}
+
 // ---------- herramientas
 const HERR = [
   { name: "resumen_caja", description: "Resumen de la Caja de Meraki Barbershop: ventas, gastos, ganancia, formas de pago, lo más vendido, fiados pendientes e inventario bajo.", inputSchema: { type: "object", properties: { periodo: { type: "string", enum: ["hoy", "ayer", "semana", "semana_pasada", "mes"], description: "Por defecto hoy" } } }, annotations: { readOnlyHint: true } },
   { name: "precios", description: "Lista de servicios con sus precios vigentes hoy (el 15 de diciembre de 2026 suben solos) y de bebidas/productos del inventario.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
-  { name: "anotar_venta", description: "Anota un cobro en la Caja del CRM. Los precios salen solos de la lista vigente. Si el pago es 'fiado' queda en Fiados (necesita cliente). Las bebidas se descuentan del inventario. Confirmá con Jose lo que vas a anotar si algo no está claro.", inputSchema: { type: "object", required: ["pago"], properties: {
+  { name: "anotar_venta", description: "Anota un cobro en la Caja del CRM. Los precios salen solos: servicios de la lista vigente y productos de la Tienda Meraki (L3VEL3) de la página. Si el pago es 'fiado' queda en Fiados (necesita cliente). Las bebidas y los productos de la tienda bajan de las existencias. Con el cliente (nombre, teléfono o N.º de Tarjeta Meraki) la venta queda en su historial y con su WhatsApp para el comprobante. Confirmá con Jose lo que vas a anotar si algo no está claro.", inputSchema: { type: "object", required: ["pago"], properties: {
       servicios: { type: "array", items: { type: "string" }, description: "Nombres de servicios, ej. ['Combo el patrón']" },
       bebidas: { type: "array", items: { type: "string" }, description: "Nombres de bebidas o productos del inventario, ej. ['Gaseosa']" },
+      productos: { type: "array", items: { type: "string" }, description: "Productos de la Tienda Meraki con su tamaño si tiene, ej. ['Gel con color negro', 'Slime Gel 500 ml']. Repetí el nombre por cada unidad." },
+      de_pedido: { type: "boolean", description: "true si los productos se pidieron al proveedor para este cliente (no bajan de las existencias)" },
+      tel: { type: "string", description: "WhatsApp del cliente (opcional), si no está en la Tarjeta ni en el CRM" },
       extras: { type: "array", items: { type: "object", required: ["nombre", "monto"], properties: { nombre: { type: "string" }, monto: { type: "number" } } }, description: "Cobros que no están en la lista, ej. recargo de domicilio" },
-      pago: { type: "string", enum: PAGOS }, cliente: { type: "string", description: "Nombre del cliente (opcional; obligatorio si es fiado)" } } } },
+      pago: { type: "string", enum: PAGOS }, cliente: { type: "string", description: "Nombre, teléfono o N.º de Tarjeta Meraki del cliente (opcional; obligatorio si es fiado)" } } } },
   { name: "anotar_gasto", description: "Anota un gasto en la Caja del CRM.", inputSchema: { type: "object", required: ["monto"], properties: {
       monto: { type: "number" }, categoria: { type: "string", enum: Object.keys(CAT_G), description: "renta, bebidas, insumos, servicios (luz/agua/internet), apps, tarjeta, otro" },
       detalle: { type: "string" }, pago: { type: "string", enum: ["efectivo", "tarjeta", "transferencia"] } } } },
@@ -195,6 +316,12 @@ const HERR = [
       nombre: { type: "string", description: "Nombre del cliente" }, servicio: { type: "string", description: "Servicio (opcional), ej. «Corte clásico»" },
       tel: { type: "string", description: "WhatsApp del cliente (opcional), 8 dígitos" }, nota: { type: "string", description: "Nota corta (opcional)" } } } },
   { name: "cumpleanos", description: "Clientes de la Tarjeta Meraki que cumplen años hoy (o en los próximos días), con su teléfono.", inputSchema: { type: "object", properties: { dias: { type: "number", description: "0 = solo hoy; 7 = esta semana" } } }, annotations: { readOnlyHint: true } },
+  { name: "buscar_cliente", description: "Busca a un cliente de Meraki (Tarjeta Meraki y CRM) por nombre, teléfono o N.º de tarjeta: WhatsApp, sellos, última visita, lo que debe y su última compra.", inputSchema: { type: "object", required: ["buscar"], properties: { buscar: { type: "string", description: "Nombre (o parte), teléfono o N.º de tarjeta de 8 letras y números" } } }, annotations: { readOnlyHint: true } },
+  { name: "productos_tienda", description: "Productos de la Tienda Meraki (L3VEL3) con el precio de la página y cuántos quedan en existencias.", inputSchema: { type: "object", properties: { buscar: { type: "string", description: "Parte del nombre para filtrar (opcional)" } } }, annotations: { readOnlyHint: true } },
+  { name: "comprobante", description: "Hace el comprobante de pago de una venta con el diseño negro y dorado de Meraki: un enlace para que el cliente lo vea y lo guarde, y otro que abre WhatsApp con el mensaje listo para que Jose lo mande. Sin venta, usa la última venta de hoy (o la última de ese cliente).", inputSchema: { type: "object", properties: {
+      venta: { type: "string", description: "id de la venta (de ver_movimientos o anotar_venta), ej. v_abc123" },
+      cliente: { type: "string", description: "Nombre del cliente, para buscar su última venta de hoy" },
+      tel: { type: "string", description: "WhatsApp del cliente si la venta no lo tiene" } } } },
   { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
@@ -206,18 +333,42 @@ async function llamar(env, n, a) {
     const D = await cargar(env), items = [], malos = [];
     for (const s of a.servicios || []) { const x = buscar(servicios(), s, y => y[0]); if (x) items.push({ n: x[0], m: x[1] }); else malos.push(s); }
     for (const s of a.bebidas || []) { const x = buscar(D.inv.filter(y => !y.borrado), s, y => y.n); if (x) items.push({ n: x.n, m: x.p, inv: x.id }); else malos.push(s); }
+    if ((a.productos || []).length) {
+      const P = await catalogo();
+      for (const s of a.productos) {
+        const r = unico(P, s, y => y.n);
+        if (r.x) { items.push(a.de_pedido ? { n: r.x.n, m: r.x.m, tk: r.x.k, pedido: true } : { n: r.x.n, m: r.x.m, tk: r.x.k }); continue; }
+        const mismo = r.varios.length && r.varios.every(y => y.id === r.varios[0].id);
+        if (mismo) return "No anoté nada: «" + s + "» viene en varios tamaños: " + r.varios.map(y => y.n + " " + plata(y.m)).join(", ") + ". ¿Cuál fue?";
+        if (r.varios.length) return "No anoté nada: «" + s + "» puede ser " + r.varios.slice(0, 6).map(y => y.n).join(", ") + ". ¿Cuál fue?";
+        malos.push(s);
+      }
+    }
     for (const e of a.extras || []) if (Number(e.monto) > 0) items.push({ n: String(e.nombre || "Otro"), m: r2(e.monto) });
-    if (malos.length) return "No anoté nada: no encontré " + malos.join(", ") + ". Servicios válidos: " + servicios().map(s => s[0]).join(", ") + ". Bebidas: " + D.inv.map(x => x.n).join(", ") + ".";
+    if (malos.length) return "No anoté nada: no encontré " + malos.join(", ") + ". Servicios válidos: " + servicios().map(s => s[0]).join(", ") + ". Bebidas: " + D.inv.map(x => x.n).join(", ") + ". Los productos de la tienda salen con productos_tienda.";
     if (!items.length) return "No anoté nada: falta qué servicio o producto se cobró.";
-    const pago = PAGOS.includes(a.pago) ? a.pago : "efectivo", nom = String(a.cliente || "").trim();
+    const pago = PAGOS.includes(a.pago) ? a.pago : "efectivo";
+    let nom = String(a.cliente || "").trim(), quien = null;
     if (pago === "fiado" && !nom) return "Para fiar necesito el nombre del cliente.";
-    const quien = nom ? buscar(D.personas.filter(p => !p.borrado && p.nombre), nom, p => p.nombre) : null;
+    if (nom) {
+      const G = gente(D, await clientesTM(env)), L = buscarGente(G, nom);
+      if (L.length === 1) quien = L[0];
+      else if (L.length > 1 && a.tel) quien = L.find(p => soloNum(p.tel).slice(-8) === soloNum(a.tel).slice(-8)) || null;
+      if (quien) { quien = await real(env, D, quien); nom = quien.nombre || nom; }
+    }
+    const tel = telSV(a.tel || (quien && quien.tel) || "");
     const v = { id: uid(), t: Date.now(), items, total: r2(items.reduce((s, i) => s + i.m, 0)), pago, pid: quien ? quien.id : null, nombre: nom, via: "claude" };
+    if (tel.length >= 10) v.tel = tel;
     await guardar(env, "v_", v);
     for (const i of items) if (i.inv) { const x = D.inv.find(y => y.id === i.inv); if (x) { x.stock = (Number(x.stock) || 0) - 1; await guardar(env, "i_", x); } }
-    if (pago === "fiado") await guardar(env, "f_", { id: uid(), t: Date.now(), pid: v.pid, nombre: nom, tel: quien ? quien.tel || "" : "", monto: v.total, desc: items.map(i => i.n).join(", "), abonos: [], venta: v.id });
+    const movidos = {};
+    for (const i of items) if (i.tk && !i.pedido) movidos[i.tk] = (movidos[i.tk] || 0) + 1;
+    const quedan = [];
+    for (const k in movidos) { const n = await moverStockT(env, D, k, -movidos[k]); quedan.push(items.find(i => i.tk === k).n + ": quedan " + n); }
+    if (quien) { quien.historial = quien.historial || []; quien.historial.push({ t: Date.now(), x: "Cobro: " + items.map(i => i.n).join(", ") + " · " + plata(v.total) }); await guardar(env, "p_", quien); }
+    if (pago === "fiado") await guardar(env, "f_", { id: uid(), t: Date.now(), pid: v.pid, nombre: nom, tel: v.tel || "", monto: v.total, desc: items.map(i => i.n).join(", "), abonos: [], venta: v.id });
     const hoy = vivas(D).concat([v]).filter(x => x.t >= hoy0()).reduce((s, x) => s + dinero(x), 0);
-    return "✓ Anotado: " + items.map(i => i.n + " " + plata(i.m)).join(" + ") + " = " + plata(v.total) + " (" + pago + ")" + (nom ? " · " + nom : "") + ". Hoy lleva " + plata(hoy) + " en caja. (En el CRM aparece al tocar ↻.)";
+    return "✓ Anotado: " + items.map(i => i.n + " " + plata(i.m)).join(" + ") + " = " + plata(v.total) + " (" + pago + ")" + (nom ? " · " + nom : "") + (quien ? " (en su historial)" : nom ? " (no lo encontré en la Tarjeta ni en el CRM, quedó solo el nombre)" : "") + ". Hoy lleva " + plata(hoy) + " en caja." + (quedan.length ? " Tienda: " + quedan.join(", ") + "." : "") + " Venta v_" + v.id + (v.tel ? ", con WhatsApp para el comprobante" : "") + ". (En el CRM aparece al tocar ↻.)";
   }
   if (n === "anotar_gasto") {
     const m = r2(a.monto); if (!(m > 0)) return "Falta el monto del gasto.";
@@ -321,6 +472,52 @@ async function llamar(env, n, a) {
     if (!L.length) return dias ? "Nadie cumple años en los próximos " + dias + " días." : "Nadie cumple años hoy.";
     return "Cumpleaños:\n" + L.map(c => "- " + c.nombre + (c.tel ? " (" + c.tel + ")" : "") + ": " + (c.en === 0 ? "hoy" : c.en === 1 ? "mañana" : "en " + c.en + " días")).join("\n");
   }
+  if (n === "buscar_cliente") {
+    const [D, tm, prog] = await Promise.all([cargar(env), clientesTM(env), programaTM(env)]);
+    const L = buscarGente(gente(D, tm), a.buscar);
+    if (!L.length) return "No encontré a «" + a.buscar + "» en la Tarjeta Meraki ni en el CRM.";
+    const fp = D.fiados.filter(f => !f.borrado && saldo(f) > 0.001);
+    const linea = p => {
+      const c = p.tm, partes = [p.nombre || "(sin nombre)"];
+      if (p.tel) partes.push("WhatsApp " + telBonito(p.tel));
+      if (c) { partes.push("Tarjeta N.º " + cardNo(c.__id)); partes.push((Number(c.sellos) || 0) + " de " + prog.meta + " sellos"); if (c.ultimaVisita) partes.push("última visita " + fecha(new Date(c.ultimaVisita).getTime())); }
+      const debe = fp.filter(f => (p.virtual ? false : f.pid === p.id) || sinTilde(f.nombre) === sinTilde(p.nombre)).reduce((s, f) => s + saldo(f), 0);
+      if (debe > 0.001) partes.push("debe " + plata(debe));
+      const u = vivas(D).filter(v => (!p.virtual && v.pid === p.id) || (v.nombre && sinTilde(v.nombre) === sinTilde(p.nombre))).sort((x, y) => y.t - x.t)[0];
+      if (u) partes.push("última compra " + fecha(u.t) + ": " + (u.items || []).map(i => i.n).join(", ") + " " + plata(u.total));
+      return "- " + partes.join(" · ");
+    };
+    return (L.length > 1 ? "Encontré " + L.length + ":\n" : "") + L.slice(0, 8).map(linea).join("\n") + (L.length > 8 ? "\n…y " + (L.length - 8) + " más. Decime el apellido o el teléfono." : "");
+  }
+  if (n === "productos_tienda") {
+    const [D, P] = await Promise.all([cargar(env), catalogo()]);
+    const q = sinTilde(a.buscar), L = q ? P.filter(p => q.split(/\s+/).every(w => sinTilde(p.n).includes(w))) : P;
+    if (!L.length) return "No hay productos en la tienda que digan «" + a.buscar + "».";
+    return "Tienda Meraki (L3VEL3), precios de la página:\n" + L.map(p => "- " + p.n + ": " + plata(p.m) + " · quedan " + stockT(D, p.k)).join("\n");
+  }
+  if (n === "comprobante") {
+    const D = await cargar(env), V = vivas(D);
+    let v = null;
+    if (a.venta) { const id = String(a.venta).replace(/^v_/, ""); v = D.ventas.find(x => x.id === id); if (!v) return "No encontré la venta " + a.venta + "."; if (v.borrado) return "Esa venta está borrada."; }
+    else {
+      const deHoy = V.filter(x => x.t >= hoy0()).sort((x, y) => y.t - x.t);
+      v = a.cliente ? deHoy.find(x => x.nombre && sinTilde(x.nombre).includes(sinTilde(a.cliente))) : deHoy[0];
+      if (!v) return a.cliente ? "No encontré una venta de hoy de «" + a.cliente + "». Pasame el id con ver_movimientos." : "Hoy no hay ventas.";
+    }
+    let tel = telSV(v.tel || a.tel || "");
+    if (!tel && v.pid) { const p = D.personas.find(x => x.id === v.pid); if (p) tel = telSV(p.tel); }
+    if (!tel && v.nombre) { const L = buscarGente(gente(D, await clientesTM(env)), v.nombre).filter(p => p.tel); if (L.length === 1) tel = telSV(L[0].tel); }
+    let cambio = false;
+    if (!v.folio) { v.folio = folioDe(D, v); cambio = true; }
+    if (tel.length >= 10 && v.tel !== tel) { v.tel = tel; cambio = true; }
+    if (cambio) await guardar(env, "v_", v);
+    const url = ORIGEN + "/recibo/" + v.id + "/" + await firmaRecibo(env, v.id);
+    const serv = (v.items || []).some(i => esServ(i.n));
+    const texto = "¡Gracias por tu " + (serv ? "visita" : "compra") + (v.nombre ? ", " + String(v.nombre).trim().split(/\s+/)[0] : "") + "! 💈 Aquí está tu comprobante de Meraki Barbershop: " + url + " Cuando querás tu próxima cita: https://merakibarbershop.com/citas/";
+    return "Comprobante N.º " + v.folio + " · " + (v.nombre || "sin nombre") + " · " + (v.items || []).map(i => i.n).join(", ") + " · " + plata(v.total) + " (" + (PAGO_N[v.pago] || v.pago) + ")\nEnlace del comprobante: " + url +
+      (tel.length >= 10 ? "\nMandarlo por WhatsApp a " + telBonito(tel) + ": https://wa.me/" + tel + "?text=" + encodeURIComponent(texto) : "\nNo tengo su WhatsApp: pasámelo y te dejo el mensaje listo.") +
+      "\n(En el CRM, en esa venta, también sale «Mandarlo por WhatsApp».)";
+  }
   if (n === "agenda_zeus") {
     const [D, tm, prog] = await Promise.all([cargar(env), clientesTM(env), programaTM(env)]);
     const citas = await citasDel(env, [ymdSV(Date.now()), ymdSV(Date.now() + DIA)]);
@@ -350,7 +547,7 @@ async function rpc(env, m, soloLeer = false) {
   const ok = result => ({ jsonrpc: "2.0", id: m.id, result }), err = (code, message) => ({ jsonrpc: "2.0", id: m.id, error: { code, message } });
   if (m.id === undefined || m.id === null) return null; // notificación
   if (m.method === "initialize") return ok({ protocolVersion: (m.params && m.params.protocolVersion) || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "Meraki Caja", version: "1.0.0" },
-    instructions: "Caja de Meraki Barbershop (Apopa, El Salvador), la misma de la app Meraki CRM de Jose. Usá estas herramientas cuando Jose pida anotar un cobro, un gasto, un fiado, ver cuánto lleva, quién le debe, inventario o a quién le toca su corte. Montos en dólares. Respondé corto y en español salvadoreño." });
+    instructions: "Caja de Meraki Barbershop (Apopa, El Salvador), la misma de la app Meraki CRM de Jose. Usá estas herramientas cuando Jose pida anotar un cobro, un gasto, un fiado, ver cuánto lleva, quién le debe, inventario o a quién le toca su corte. Para una venta de un solo («Saúl compró un gel»): buscar_cliente si hace falta, anotar_venta con productos y cliente, y después comprobante. Montos en dólares. Respondé corto y en español salvadoreño." });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: soloLeer ? HERR.filter(h => LEER.has(h.name)) : HERR });
   if (m.method === "tools/call") {
@@ -369,7 +566,20 @@ export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (req.method === "OPTIONS") return json({});
+    ORIGEN = u.origin;
     if (u.pathname === "/") return json({ ok: true, servicio: "Meraki · conector de Claude" });
+    // El comprobante de una venta, con enlace firmado (solo lo abre quien tiene el enlace)
+    const mr = u.pathname.match(/^\/recibo\/([a-z0-9]{6,20})\/([a-f0-9]{32})\/?$/);
+    if (mr && req.method === "GET") {
+      const html = (cuerpo, s = 200) => new Response(cuerpo, { status: s, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "cache-control": "private, max-age=60" } });
+      if (mr[2] !== await firmaRecibo(env, mr[1])) return html("<!doctype html><meta charset=utf-8><p>Este comprobante no existe.</p>", 404);
+      let o = null; try { o = await leerDoc(env, "crm/v_" + mr[1]); } catch {}
+      let v = null; try { v = o && JSON.parse(o.d); } catch {}
+      if (!v) return html("<!doctype html><meta charset=utf-8><p>No pude abrir el comprobante. Probá otra vez en un rato.</p>", 503);
+      if (v.borrado) return html("<!doctype html><meta charset=utf-8><p>Este comprobante fue anulado.</p>", 410);
+      const D = v.folio ? null : await cargar(env).catch(() => null);
+      return html(paginaRecibo(v, v.folio || (D ? folioDe(D, v) : v.id)));
+    }
     // La app Meraki CRM manda la sesión de Jose. Solo se acepta si es de verdad la cuenta de Jose.
     if (u.pathname === "/vincular" && req.method === "POST") {
       const b = await req.json().catch(() => ({})); if (!b.rt) return json({ error: "falta rt" }, 400);
