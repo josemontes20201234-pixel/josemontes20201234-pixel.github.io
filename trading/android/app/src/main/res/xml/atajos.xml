@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="burbuja" android:enabled="true" android:icon="@drawable/icono_burbuja"
+        android:shortcutShortLabel="@string/atajo_corto" android:shortcutLongLabel="@string/atajo_largo">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.josemontes.bitacoratrader"
+            android:targetClass="com.josemontes.bitacora.Encender" />
+    </shortcut>
+</shortcuts>

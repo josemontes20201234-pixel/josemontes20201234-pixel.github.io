@@ -86,6 +86,13 @@ public class Main extends Activity {
     private void js(String codigo) { runOnUiThread(() -> web.evaluateJavascript(codigo, null)); }
 
     private class Puente {
+        /** El botón «Burbuja» de la página: pide los permisos que falten y enciende la burbuja flotante. */
+        @JavascriptInterface
+        public void burbuja() {
+            if (!Reglas.paginaPropia(pagina)) return;
+            runOnUiThread(() -> { pasarClavesABurbuja(); startActivity(new Intent(Main.this, Encender.class)); });
+        }
+
         @JavascriptInterface
         public void http(final String id, final String metodo, final String url, final String encabezados, final String cuerpo, final String tipo) {
             final String m = metodo == null ? "GET" : metodo.toUpperCase();

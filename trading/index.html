@@ -173,6 +173,7 @@ h3.sub:first-child{margin-top:0}
 <div class="fondo-bento" aria-hidden="true"></div>
 <header><div class="wrap">
   <div class="brand">Bitácora <span>Trader</span></div>
+  <button class="btn small primary hide" type="button" id="burbujaBtn" title="Encender la burbuja flotante">◉ Burbuja</button>
   <div class="today num" id="todayBox"></div>
 </div></header>
 
@@ -239,6 +240,11 @@ h3.sub:first-child{margin-top:0}
 <!-- ===== EQUIPO DE IA ===== -->
 <section id="v-equipo" class="hide">
   <h2>Tu equipo de IA</h2>
+  <div class="card stack hide" id="burbujaCard">
+    <b>Burbuja flotante</b>
+    <div class="muted">Una burbuja que flota encima de Binance. La tocás y te dice si conviene operar: gratis con los precios de Binance, o con Claude mirando tu pantalla. No lee nada hasta que la tocás.</div>
+    <button class="btn primary" type="button" id="burbujaBtn2">Encender la burbuja</button>
+  </div>
   <div class="card stack">
     <label>Mercado</label>
     <div class="seg seg5" id="e-mercado"><button data-v="cripto" class="on">Cripto</button><button data-v="futuros">Futuros</button><button data-v="forex">Forex</button><button data-v="metales">Oro</button><button data-v="acciones">Acciones</button></div>
@@ -684,6 +690,14 @@ if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeus
 </script>
 <script src="smc.js"></script>
 <script src="equipo.js"></script>
+<script>
+/* Botón de la burbuja flotante: solo aparece dentro de la app de Android (1.0.6 o más nueva) */
+(function(){
+  if (!(window.Android && window.Android.burbuja)) return;
+  ["burbujaBtn","burbujaCard"].forEach(function(i){ var e=document.getElementById(i); if(e) e.classList.remove("hide"); });
+  ["burbujaBtn","burbujaBtn2"].forEach(function(i){ var e=document.getElementById(i); if(e) e.addEventListener("click", function(){ window.Android.burbuja(); }); });
+})();
+</script>
 
 </body>
 </html>

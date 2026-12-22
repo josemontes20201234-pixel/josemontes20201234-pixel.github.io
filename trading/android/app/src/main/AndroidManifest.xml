@@ -18,6 +18,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- dejar presionado el ícono de Bitácora › «Encender burbuja» -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atajos" />
         </activity>
         <!-- Segundo ícono: «Burbuja Trader» enciende la burbuja flotante -->
         <activity android:name=".Encender" android:exported="true" android:label="Burbuja Trader"
