@@ -315,8 +315,6 @@ public class Burbuja extends Service {
 
         resultado = new LinearLayout(this); resultado.setOrientation(LinearLayout.VERTICAL);
         c.addView(margen(resultado, 6));
-        String ultimo = pr.getString("ultimo", null);
-        if (ultimo != null) try { pintarGuardado(new JSONObject(ultimo)); } catch (Exception ignored) { }
 
         TextView nota = texto("Es una ayuda para decidir, no un consejo financiero. Nadie puede asegurar ganancias: la decisión y el riesgo son tuyos. Nunca toca tu cuenta de Binance.", 11, 0xFF7A8088, false);
         c.addView(margen(nota, 12));
@@ -338,6 +336,9 @@ public class Burbuja extends Service {
         });
         panel = sv;
         wm.addView(panel, pPanel);
+        // el último análisis se pinta DESPUÉS de tener el panel: antes, pintarlo volvía a abrir el panel sin fin (la traba de la 1.0.6 a la 1.0.8)
+        String ultimo = pr.getString("ultimo", null);
+        if (ultimo != null) try { pintarGuardado(new JSONObject(ultimo)); } catch (Exception ignored) { }
     }
 
     private View margen(View v, int arriba) {
