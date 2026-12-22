@@ -82,6 +82,10 @@ public class Burbuja extends Service {
     private LinearLayout filaPares, filaTf, resultado;
     private TextView precioClaude, botonModelo;
     private EditText otroPar;
+    private TextView botonVoz;
+    /** La voz del teléfono (gratis, sin Claude) que lee el veredicto. */
+    private android.speech.tts.TextToSpeech voz;
+    private boolean vozLista;
     private boolean ocupado;
 
     // pantalla (solo para «Que Claude mire»)
@@ -102,6 +106,32 @@ public class Burbuja extends Service {
         hiloCaptura = new android.os.HandlerThread("captura");
         hiloCaptura.start();
         fondo = new Handler(hiloCaptura.getLooper());
+        voz = new android.speech.tts.TextToSpeech(this, st -> {
+            if (st != android.speech.tts.TextToSpeech.SUCCESS) return;
+            int r = voz.setLanguage(new Locale("es", "US"));
+            if (r < 0) r = voz.setLanguage(new Locale("es", "ES"));
+            if (r < 0) voz.setLanguage(new Locale("es"));
+            vozLista = true;
+        });
+    }
+
+    private boolean vozActiva() { return pr.getBoolean("voz", true); }
+
+    /** Lee en voz alta, si la voz está encendida en el panel. */
+    private void hablar(String t) {
+        if (!vozActiva() || !vozLista || t == null || t.isEmpty()) return;
+        try { voz.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "burbuja"); } catch (Exception ignored) { }
+    }
+
+    private static String tfHablado(String tf) {
+        switch (tf == null ? "" : tf) {
+            case "5m": return "5 minutos"; case "15m": return "15 minutos"; case "1h": return "1 hora";
+            case "4h": return "4 horas"; case "1d": return "diario"; default: return tf == null ? "" : tf;
+        }
+    }
+
+    private static String parHablado(String par) {
+        return par == null ? "" : par.replace("/USDT", "").replace("USDT", "").replace("Oro", "oro");
     }
 
     @Override
@@ -156,7 +186,7 @@ public class Burbuja extends Service {
         stopSelf();
     }
 
-    @Override public void onDestroy() { cerrarProyeccion(); if (hiloCaptura != null) hiloCaptura.quitSafely(); super.onDestroy(); }
+    @Override public void onDestroy() { try { if (voz != null) voz.shutdown(); } catch (Exception ignored) { } cerrarProyeccion(); if (hiloCaptura != null) hiloCaptura.quitSafely(); super.onDestroy(); }
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -316,6 +346,11 @@ public class Burbuja extends Service {
         resultado = new LinearLayout(this); resultado.setOrientation(LinearLayout.VERTICAL);
         c.addView(margen(resultado, 6));
 
+        botonVoz = texto("", 13, ORO_C, true); botonVoz.setPadding(0, dp(8), 0, 0);
+        botonVoz.setOnClickListener(v -> { pr.edit().putBoolean("voz", !vozActiva()).apply(); pintarVoz(); if (!vozActiva() && voz != null) voz.stop(); else hablar("Voz encendida"); });
+        c.addView(margen(botonVoz, 6));
+        pintarVoz();
+
         TextView nota = texto("Es una ayuda para decidir, no un consejo financiero. Nadie puede asegurar ganancias: la decisión y el riesgo son tuyos. Nunca toca tu cuenta de Binance.", 11, 0xFF7A8088, false);
         c.addView(margen(nota, 12));
         TextView ap = texto("Apagar burbuja", 13, GRIS, true); ap.setGravity(Gravity.CENTER); ap.setPadding(0, dp(10), 0, 0);
@@ -357,6 +392,10 @@ public class Burbuja extends Service {
         for (String t : TFS) filaTf.addView(chip(t, t.equals(tf()), v -> { pr.edit().putString("tf", t).apply(); pintarChips(); }));
     }
 
+    private void pintarVoz() {
+        if (botonVoz != null) botonVoz.setText(vozActiva() ? "🔊 Leer el resultado en voz alta: sí (tocá para apagar)" : "🔇 Leer el resultado en voz alta: no (tocá para encender)");
+    }
+
     private void pintarPrecio() {
         if (precioClaude == null) return;
         boolean eco = Datos.ECONOMICO.equals(modelo());
@@ -387,7 +426,11 @@ public class Burbuja extends Service {
                         .put("razones", new JSONArray(s.razones)).put("hora", hora())
                         .put("extra", String.format(Locale.US, "RSI %.0f · EMA20 %s · EMA50 %s · EMA200 %s", s.rsi, Indicadores.num(s.ema20), Indicadores.num(s.ema50), Indicadores.num(s.ema200)));
                 pr.edit().putString("ultimo", g.toString()).putString("contexto", nombre(par) + " " + tf + ": " + s.resumen()).apply();
-                ui.post(() -> { ocupado = false; pintarGuardado(g); });
+                StringBuilder dicho = new StringBuilder(parHablado(nombre(par)) + ", " + tfHablado(tf) + ". " + s.titulo().replace("(solo Futuros)", "en Futuros") + ".");
+                if (s.veredicto != Indicadores.ESPERA) dicho.append(" Stop en ").append(Indicadores.num(s.stop)).append(", objetivo en ").append(Indicadores.num(s.objetivo)).append(".");
+                if (!s.razones.isEmpty()) dicho.append(" ").append(s.razones.get(0)).append(".");
+                final String frase = dicho.toString();
+                ui.post(() -> { ocupado = false; pintarGuardado(g); hablar(frase); });
             } catch (Exception e) {
                 ui.post(() -> { ocupado = false; error("No pude analizar " + nombre(par), e.getMessage()); });
             }
@@ -555,6 +598,7 @@ public class Burbuja extends Service {
                 if (!r.optBoolean("se_ve_grafica", true)) {
                     bola.estado(ORO_C, false);
                     mostrarAviso(ORO_C, "No veo una gráfica", r.optString("resumen"), String.format(Locale.US, "Costó $%.4f", o.costo));
+                    hablar("No veo una gráfica en la pantalla.");
                     pintarPrecio(); return;
                 }
                 // si Claude leyó el par en la pantalla, lo dejo escogido para el análisis gratis
@@ -573,6 +617,9 @@ public class Burbuja extends Service {
                             .put("extra", String.format(Locale.US, "Tendencia %s · este análisis costó $%.4f", r.optString("tendencia"), o.costo));
                     pr.edit().putString("ultimo", g.toString()).apply();
                     pintarGuardado(g);
+                    String dicho = parHablado(r.optString("par")) + ". " + (ver > 0 ? "Posible compra" : ver < 0 ? "Posible venta en Futuros" : "Esperá") + ", confianza " + r.optInt("confianza") + " de 5. " + r.optString("resumen");
+                    if (ver != 0) dicho += " Stop en " + r.optString("stop") + ", objetivo en " + r.optString("objetivo") + ".";
+                    hablar(dicho);
                 } catch (Exception e) { error("Claude respondió raro", e.getMessage()); }
             });
         }).start();
