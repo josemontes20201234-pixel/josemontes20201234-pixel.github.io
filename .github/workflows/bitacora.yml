@@ -40,6 +40,14 @@ jobs:
           name: bitacora-trader-apk
           path: trading/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
+      - name: Dejar el APK de prueba en la rama (no se publica)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          mkdir -p prueba-apk
+          cp trading/android/app/build/outputs/apk/release/app-release.apk prueba-apk/bitacora-trader-prueba.apk
+          git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git add prueba-apk/bitacora-trader-prueba.apk
+          git commit -m "APK de prueba 1.0.${GITHUB_RUN_NUMBER} [skip ci]" && git push origin HEAD:${GITHUB_REF_NAME}
       - name: Publicar APK
         if: github.ref == 'refs/heads/main'
         env:
