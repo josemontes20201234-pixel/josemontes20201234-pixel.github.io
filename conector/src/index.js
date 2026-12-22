@@ -307,8 +307,8 @@ const HERR = [
   { name: "ver_fiados", description: "Quién le debe a Meraki y cuánto.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "registrar_pago_fiado", description: "Registra que alguien pagó (todo o un abono) lo que debía. Suma a la caja.", inputSchema: { type: "object", required: ["cliente"], properties: { cliente: { type: "string" }, monto: { type: "number", description: "Si no se da, paga todo lo que debe" }, pago: { type: "string", enum: ["efectivo", "tarjeta", "transferencia"] } } } },
   { name: "ver_inventario", description: "Cuántas bebidas y productos quedan.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
-  { name: "recibir_producto", description: "Suma unidades al inventario (compra de bebidas o productos). Si se da el costo, se anota también como gasto.", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" }, costo_total: { type: "number" } } } },
-  { name: "ajustar_inventario", description: "Pone la cantidad exacta que hay de un producto (cuando Jose cuenta lo que tiene).", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" } } } },
+  { name: "recibir_producto", description: "Suma unidades al inventario (compra de bebidas o de productos de la Tienda Meraki). Si se da el costo, se anota también como gasto.", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" }, costo_total: { type: "number" } } } },
+  { name: "ajustar_inventario", description: "Pone la cantidad exacta que hay de una bebida o de un producto de la Tienda Meraki (cuando Jose cuenta lo que tiene).", inputSchema: { type: "object", required: ["producto", "cantidad"], properties: { producto: { type: "string" }, cantidad: { type: "integer" } } } },
   { name: "clientes_que_toca_corte", description: "Clientes de la Tarjeta Meraki y del CRM a los que ya les toca volver (pasaron su frecuencia, por defecto 3 semanas), con su teléfono.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "citas_de_hoy", description: "Citas apartadas en la agenda de Meraki (página de citas, Leo y Zeus) para hoy, mañana o una fecha (AAAA-MM-DD): hora, cliente, servicio y teléfono. Con fecha también dice las horas libres de ese día.", inputSchema: { type: "object", properties: { dia: { type: "string", enum: ["hoy", "manana"] }, fecha: { type: "string", description: "AAAA-MM-DD (hora de El Salvador). Si se da, manda sobre «dia»." } } }, annotations: { readOnlyHint: true } },
   { name: "agendar_cita", description: "Aparta una cita en la agenda de Meraki (la misma de la página de citas y de Leo). Citas de una hora, en punto, de 6 a 11 a. m. y de 1 a 4 p. m. (12 es el almuerzo), martes a domingo. Si no se da el WhatsApp, lo busca por el nombre en la Tarjeta Meraki y el CRM.", inputSchema: { type: "object", required: ["fecha", "hora", "nombre"], properties: {
@@ -404,8 +404,17 @@ async function llamar(env, n, a) {
   if (n === "ver_inventario") { const D = await cargar(env); return D.inv.filter(x => !x.borrado).map(x => "- " + x.n + ": " + (Number(x.stock) || 0) + (Number(x.stock) <= Number(x.min) ? " ⚠️ bajo" : "") + " · se vende a " + plata(x.p)).join("\n"); }
   if (n === "recibir_producto" || n === "ajustar_inventario") {
     const D = await cargar(env), x = buscar(D.inv.filter(y => !y.borrado), a.producto, y => y.n), c = parseInt(a.cantidad, 10);
-    if (!x) return "No encontré «" + a.producto + "». Hay: " + D.inv.map(y => y.n).join(", ") + ". (Productos nuevos se crean en la app.)";
     if (isNaN(c) || (n === "recibir_producto" && c <= 0)) return "Cantidad inválida.";
+    if (!x) {
+      // También los productos de la Tienda Meraki (existencias ts_, las mismas del CRM)
+      let P = []; try { P = await catalogo(); } catch {}
+      const r = unico(P, a.producto, y => y.n);
+      if (!r.x && r.varios.length) return "«" + a.producto + "» puede ser " + r.varios.slice(0, 6).map(y => y.n).join(", ") + ". ¿Cuál?";
+      if (!r.x) return "No encontré «" + a.producto + "». Bebidas: " + D.inv.map(y => y.n).join(", ") + ". Los de la tienda salen con productos_tienda. (Productos nuevos se crean en la app.)";
+      const ahora = n === "recibir_producto" ? await moverStockT(env, D, r.x.k, c) : await moverStockT(env, D, r.x.k, c - stockT(D, r.x.k));
+      if (n === "recibir_producto" && Number(a.costo_total) > 0) await guardar(env, "g_", { id: uid(), t: Date.now(), cat: "bebidas", monto: r2(a.costo_total), desc: c + " " + r.x.n, pago: "efectivo", via: "claude" });
+      return "✓ " + r.x.n + " (tienda): ahora hay " + ahora + "." + (n === "recibir_producto" && Number(a.costo_total) > 0 ? " Gasto de " + plata(a.costo_total) + " anotado." : "");
+    }
     x.stock = n === "recibir_producto" ? (Number(x.stock) || 0) + c : c; await guardar(env, "i_", x);
     if (n === "recibir_producto" && Number(a.costo_total) > 0) await guardar(env, "g_", { id: uid(), t: Date.now(), cat: "bebidas", monto: r2(a.costo_total), desc: c + " " + x.n, pago: "efectivo", via: "claude" });
     return "✓ " + x.n + ": ahora hay " + x.stock + "." + (n === "recibir_producto" && Number(a.costo_total) > 0 ? " Gasto de " + plata(a.costo_total) + " anotado." : "");

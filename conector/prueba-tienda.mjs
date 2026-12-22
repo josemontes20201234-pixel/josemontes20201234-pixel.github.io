@@ -124,4 +124,11 @@ const lista = await (await worker.fetch(new Request(O + "/lectura/" + TL, { meth
 const nom = lista.result.tools.map(x => x.name);
 assert.ok(nom.includes("buscar_cliente") && nom.includes("productos_tienda")); assert.ok(!nom.includes("comprobante") && !nom.includes("anotar_venta"));
 console.log("✓ la dirección de solo lectura ve clientes y tienda, sin vender");
-console.log("8 pruebas pasaron");
+// 9. Existencias de la tienda: recibir y contar
+assert.match(await h("recibir_producto", { producto: "Pomada para peinar", cantidad: 4, costo_total: 20 }), /Pomada para peinar \(tienda\): ahora hay 4\. Gasto de \$20\.00/);
+assert.match(await h("ajustar_inventario", { producto: "Gel con color negro", cantidad: 1 }), /Gel con color negro \(tienda\): ahora hay 1\./);
+assert.equal(crm["ts_gel-color"].stock, 1);
+assert.match(await h("ajustar_inventario", { producto: "Slime Gel", cantidad: 2 }), /puede ser/);
+assert.match(await h("ajustar_inventario", { producto: "Gaseosa", cantidad: 9 }), /Gaseosa: ahora hay 9/);
+console.log("✓ recibir y contar productos de la tienda, y las bebidas siguen igual");
+console.log("9 pruebas pasaron");
