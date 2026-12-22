@@ -501,36 +501,39 @@ public class Burbuja extends Service {
         if (pantalla == null || ocupado) return;
         ocupado = true;
         final int turno = ++turnoCaptura;
-        // escondo la burbuja y el panel para que no salgan en la foto
-        bola.setVisibility(View.INVISIBLE);
-        if (panel != null) panel.setVisibility(View.INVISIBLE);
         // si en 7 segundos no hay foto, me rindo y te aviso (nunca se queda trabada)
-        ui.postDelayed(() -> { if (turno == turnoCaptura && ocupado && bola.getVisibility() != View.VISIBLE) terminarCaptura(turno, null, "La pantalla no mandó la imagen a tiempo. Probá otra vez."); }, 7000);
+        ui.postDelayed(() -> { if (turno == turnoCaptura && ocupado) terminarCaptura(turno, null, "La pantalla no mandó la imagen a tiempo. Probá otra vez."); }, 7000);
         final VirtualDisplay vd = pantalla; final ImageReader lr = lector;
-        ui.postDelayed(() -> fondo.post(() -> {
+        fondo.post(() -> {
             String err = null, b64 = null;
             try {
+                for (int i = 0; i < 4; i++) { Image r = null; try { r = lr.acquireLatestImage(); } catch (Exception ignored) { } if (r == null) break; r.close(); }
+                // Primero conecto la pantalla y DESPUÉS escondo la burbuja y el panel: ese cambio obliga a Android a
+                // mandar una imagen nueva aunque la gráfica esté quieta (mercado cerrado). Antes era al revés y no llegaba nada.
                 vd.setSurface(lr.getSurface());
+                final java.util.concurrent.CountDownLatch listo = new java.util.concurrent.CountDownLatch(1);
+                ui.post(() -> { if (bola != null) bola.setVisibility(View.INVISIBLE); if (panel != null) panel.setVisibility(View.INVISIBLE); listo.countDown(); });
+                listo.await(1, java.util.concurrent.TimeUnit.SECONDS);
+                Thread.sleep(350);
                 Image im = null;
-                long fin = System.currentTimeMillis() + 3000;
-                Thread.sleep(300);
-                while (im == null && System.currentTimeMillis() < fin) {
+                long fin = System.currentTimeMillis() + 2500;
+                while (true) {
                     try { im = lr.acquireLatestImage(); } catch (IllegalStateException ignored) { }
-                    if (im == null) Thread.sleep(120);
+                    if (im != null || System.currentTimeMillis() > fin) break;
+                    Thread.sleep(100);
                 }
                 try { vd.setSurface(null); } catch (Exception ignored) { } // deja de ver la pantalla al instante
-                if (im == null) err = "La pantalla no mandó imagen";
+                if (im == null) err = "Android no mandó la imagen de la pantalla. Si al dar el permiso escogiste «Una sola app», apagá la burbuja, encendela otra vez y escogé «Pantalla completa».";
                 else {
                     try { b64 = aJpeg(aBitmap(im)); } finally { im.close(); }
                 }
-                for (int i = 0; i < 4; i++) { Image r = null; try { r = lr.acquireLatestImage(); } catch (Exception ignored) { } if (r == null) break; r.close(); }
             } catch (Throwable t) {
                 try { vd.setSurface(null); } catch (Exception ignored) { }
                 err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
             }
             final String e = err, foto = b64;
             ui.post(() -> terminarCaptura(turno, foto, e));
-        }), 220);
+        });
     }
 
     private void terminarCaptura(int turno, String b64, String err) {
@@ -554,6 +557,9 @@ public class Burbuja extends Service {
                     mostrarAviso(ORO_C, "No veo una gráfica", r.optString("resumen"), String.format(Locale.US, "Costó $%.4f", o.costo));
                     pintarPrecio(); return;
                 }
+                // si Claude leyó el par en la pantalla, lo dejo escogido para el análisis gratis
+                String parLeido = r.optString("par", "").toUpperCase(Locale.ROOT).replace("PERP", "").replaceAll("[^A-Z0-9]", "");
+                if (parLeido.matches("[A-Z0-9]{2,20}USDT")) { pr.edit().putString("par", parLeido).apply(); pintarChips(); }
                 String v = r.optString("veredicto");
                 int ver = "comprar".equals(v) ? 1 : "vender".equals(v) ? -1 : 0;
                 try {

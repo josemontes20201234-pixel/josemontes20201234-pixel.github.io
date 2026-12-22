@@ -42,7 +42,13 @@ final class Datos {
         String simbolo = ORO.equals(par) ? "PAXGUSDT" : par;
         String u = "https://data-api.binance.vision/api/v3/klines?symbol=" + URLEncoder.encode(simbolo, "UTF-8") + "&interval=" + tf + "&limit=300";
         String t = pedir("GET", u, null, null);
-        if (t.trim().startsWith("{")) throw new Exception("Binance: " + new JSONObject(t).optString("msg", "par no encontrado"));
+        if (t.trim().startsWith("{")) {
+            // no está en Spot: pruebo en Futuros (ej. XIAOMIUSDT Perp), también público y solo lectura
+            String f = "https://fapi.binance.com/fapi/v1/klines?symbol=" + URLEncoder.encode(simbolo, "UTF-8") + "&interval=" + tf + "&limit=300";
+            String tf2 = pedir("GET", f, null, null);
+            if (tf2.trim().startsWith("{")) throw new Exception("Binance no tiene el par " + simbolo + " ni en Spot ni en Futuros");
+            t = tf2;
+        }
         JSONArray a = new JSONArray(t);
         List<Indicadores.Vela> v = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
