@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- La burbuja: flotar encima de Binance, seguir viva con su aviso fijo y, solo cuando tocás «Que Claude mire», tomar una captura -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="Bitácora Trader"
         android:icon="@drawable/logo"
@@ -13,5 +19,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Segundo ícono: «Burbuja Trader» enciende la burbuja flotante -->
+        <activity android:name=".Encender" android:exported="true" android:label="Burbuja Trader"
+            android:icon="@drawable/icono_burbuja" android:taskAffinity="com.josemontes.bitacora.burbuja"
+            android:excludeFromRecents="true" android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".Permiso" android:exported="false" android:theme="@style/Transparente"
+            android:taskAffinity="com.josemontes.bitacora.burbuja" android:excludeFromRecents="true" />
+        <service android:name=".Burbuja" android:exported="false" android:foregroundServiceType="specialUse|mediaProjection">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Burbuja flotante que analiza la gráfica de trading cuando el usuario la toca" />
+        </service>
     </application>
 </manifest>

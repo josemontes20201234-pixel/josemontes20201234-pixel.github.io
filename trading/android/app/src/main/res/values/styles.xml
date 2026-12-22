@@ -6,4 +6,7 @@
         <item name="android:navigationBarColor">#FF0F1114</item>
         <item name="android:colorAccent">#FFE0B44C</item>
     </style>
+    <style name="Transparente" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

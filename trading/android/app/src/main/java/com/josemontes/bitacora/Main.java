@@ -54,10 +54,28 @@ public class Main extends Activity {
             @Override
             public void onPageStarted(WebView v, String url, Bitmap f) { pagina = url == null ? "" : url; }
             @Override
-            public void onPageFinished(WebView v, String url) { pagina = url == null ? "" : url; }
+            public void onPageFinished(WebView v, String url) { pagina = url == null ? "" : url; pasarClavesABurbuja(); }
         });
         if (b != null) web.restoreState(b); else web.loadUrl(Reglas.PAGINA);
     }
+
+    /** La burbuja corre fuera de la página, así que le copio (solo dentro del teléfono) la clave de Claude y la de
+     *  Twelve Data que guardaste en Ajustes › Tu equipo de IA. No se mandan a ningún otro lado. */
+    private void pasarClavesABurbuja() {
+        if (!Reglas.paginaPropia(pagina)) return;
+        web.evaluateJavascript("(function(){try{var c=JSON.parse(localStorage.getItem('bitacora-equipo-v1')||'{}');return JSON.stringify({claude:c.claude||'',twelve:c.twelve||''});}catch(e){return '{}';}})()", r -> {
+            try {
+                JSONObject j = new JSONObject(new JSONObject("{\"v\":" + r + "}").getString("v"));
+                Burbuja.prefs(this).edit().putString("claude", j.optString("claude", "")).putString("twelve", j.optString("twelve", "")).apply();
+            } catch (Exception ignored) { }
+        });
+    }
+
+    @Override
+    protected void onResume() { super.onResume(); if (web != null && !pagina.isEmpty()) pasarClavesABurbuja(); }
+
+    @Override
+    protected void onPause() { if (web != null && !pagina.isEmpty()) pasarClavesABurbuja(); super.onPause(); }
 
     @Override
     protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
