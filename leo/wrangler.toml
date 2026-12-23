@@ -31,6 +31,8 @@ AUTO_CUMPLE = "0"
 LEO_ESPERA = "1"    # lista de espera y cancelación por WhatsApp (Jose dijo que sí, 23 dic)
 LEO_VENTA_EXTRA = "1"   # al apartar un corte por WhatsApp, Leo ofrece Combo el patrón o Full detalle (Jose dijo que sí, 23 dic)
 LEO_REGALO_NAVIDAD = "1"   # 23 al 25 dic: Leo ofrece la tarjeta de regalo una vez a cada cliente que escribe (Jose dijo que sí, 23 dic)
+LEO_SEGUIMIENTO = "1"   # seguimiento a quien preguntó y no agendó, ~20 h después, una vez por semana (Jose dijo que sí, 23 dic)
+LEO_ANTICIPO = "1"   # domicilio: Leo pide $3 de adelanto por transferencia; Jose pasa los datos (Jose dijo que sí, 23 dic)
 LEO_TARJETA = "1"   # Leo le dice al cliente sus sellos y le pasa el enlace a su Tarjeta Meraki (Jose dijo que sí, 23 dic)
 AVISOS_HASH = "88e2bd3f8917830be07dd5350fd18646feed54f65b755cf9b58a839e08adae94"
 

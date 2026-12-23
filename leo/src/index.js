@@ -532,6 +532,10 @@ async function ejecutar(env, nombre, input, ctx) {
   if (nombre === "apartar_cita") {
     const r = await apartarCita(input, env, ctx);
     if (r.ok && !r.ya_estaba_apartada) await avisarJose(env, "📅 Nueva cita por Leo (" + ctx.canal + "): " + r.resumen + (ctx.alias ? " · " + ctx.alias : ""));
+    if (r.ok && !r.ya_estaba_apartada && ctx.canal === "whatsapp" && anticipoEncendido(env) && /domicilio/i.test(r.resumen)) {
+      r.nota_para_leo = "Es a domicilio: después de los datos de la cita, decile exactamente: «" + TEXTO_ANTICIPO + "». Vos nunca des números de cuenta; Jose se los pasa.";
+      await avisarJose(env, "💵 Corte a domicilio por Leo: le pedí a " + (input.nombre || ctx.alias || localWA(ctx.usuario)) + " un adelanto de $" + ANTICIPO_DOMICILIO + " por transferencia. Pasale tus datos en su chat y confirmale cuando llegue (" + localWA(ctx.usuario) + ").");
+    }
     if (r.ok && !r.ya_estaba_apartada && ctx.canal === "whatsapp" && ventaExtraEncendida(env) && /^Corte (clásico|moderno)\b/.test(r.resumen) && !/domicilio/i.test(r.resumen))
       r.nota_para_leo = "Confirmale empezando exactamente con «¡Listo, tu cita quedó apartada! ✅» y los datos de la cita, y terminá con esta pregunta exacta (una sola vez): «" + VENTA_EXTRA_TEXTO + "» y en la última línea [[botones: Combo el patrón | Full detalle | Así está bien]]. Si elige uno, usá cambiar_servicio con la misma fecha y hora. Si dice que así está bien, no insistás.";
     return r;
@@ -1450,6 +1454,96 @@ async function botonEspera(env, cfg, cliente, t) {
   await avisarJose(env, "📅 Nueva cita por Leo (lista de espera): " + r.resumen);
   return true;
 }
+/* ---------- Seguimiento, horas libres y anticipo de domicilio (Jose dijo que sí, 23 dic) ---------- */
+const seguimientoEncendido = (env) => String(env.LEO_SEGUIMIENTO || "0") === "1";
+const anticipoEncendido = (env) => String(env.LEO_ANTICIPO || "0") === "1";
+const ANTICIPO_DOMICILIO = 3;
+const TEXTO_ANTICIPO = "Para apartar tu corte a domicilio te pedimos un adelanto de $" + ANTICIPO_DOMICILIO + " por transferencia. Jose te pasa los datos por aquí y, cuando le llegue, tu cita queda confirmada ✅";
+const PREGUNTA_CORTE = /precio|cu[aá]nto|corte|cita|hora|abre|abierto|horario|espacio|disponib|barba|agend|apart/i;
+const saludoNombre = (n) => "Hola" + (primerNombre(n) ? " " + primerNombre(n) : "") + " 👋 Soy Leo, de Meraki Barbershop 💈";
+// Primer espacio libre desde mañana (salta lunes y días cerrados), para ofrecerlo
+async function primerEspacio(env, minimoHora = 0) {
+  let f = sumarDias(ymdSV(Date.now()), 1);
+  for (let i = 0; i < 6; i++, f = sumarDias(f, 1)) {
+    const r = await horasLibres(f, env).catch(() => null);
+    const h = r && r.libres ? r.libres.find((x) => x.hora >= minimoHora) : null;
+    if (h) return { fecha: f, hora: h.hora, libres: r.libres.map((x) => x.hora) };
+  }
+  return null;
+}
+const diaOferta = (f) => f === sumarDias(ymdSV(Date.now()), 1) ? "Mañana " + DL[diaSemana(f)] : "El " + DL[diaSemana(f)];
+// Después de cada plática por WhatsApp: si preguntó por un corte y no apartó, se anota para el seguimiento
+async function anotarSeguimiento(env, cliente, nombre, texto, desde) {
+  if (!seguimientoEncendido(env) || !PREGUNTA_CORTE.test(texto)) return;
+  if ((await env.LEO.get("seg:hecho:" + cliente)) || (await citasDelCliente(env, { canal: "whatsapp", usuario: cliente })).length) return;
+  await env.LEO.put("seg:pend:" + cliente, JSON.stringify({ t: desde, nombre: String(nombre || "").slice(0, 40) }), { expirationTtl: 86400 });
+}
+// Cada 5 minutos: a las 20 horas (y antes de que cierre la ventana de 24 h de WhatsApp), Leo le escribe una sola vez
+async function revisarSeguimientos(env) {
+  if (!seguimientoEncendido(env)) return;
+  const h = horaDelDia(Date.now());
+  if (h < 7 || h >= 20) return;
+  const cfg = await configWA(env);
+  if (!cfg.activo || !cfg.clave || (await botsPausados(env))) return;
+  for (const { name } of (await env.LEO.list({ prefix: "seg:pend:" })).keys) {
+    const tel = name.slice(9), x = await leerJSON(env, name, null);
+    if (!x) continue;
+    const pasaron = Date.now() - x.t;
+    if (pasaron < 20 * 3600e3) continue;
+    await env.LEO.delete(name);
+    if (pasaron > 23.5 * 3600e3 || ignoradoWA(cfg, tel) || cercanoWA(cfg, tel) || (await conJoseWA(env, tel)) || (await env.LEO.get("seg:hecho:" + tel))) continue;
+    if ((await citasDelCliente(env, { canal: "whatsapp", usuario: tel })).length) continue;
+    const ult = Number(await env.LEO.get("wa:ult:" + tel)) || 0;
+    if (ult > x.t + 60e3) continue; // volvió a escribir después: ya lo está atendiendo Leo
+    const e = await primerEspacio(env); if (!e) continue;
+    const cuando = ymdSV(x.t) === ymdSV(Date.now()) ? "Hoy" : "Ayer";
+    const texto = saludoNombre(x.nombre) + " " + cuando + " me preguntaste por un corte. " + diaOferta(e.fecha) + " todavía tengo libre a las " + hTxt(e.hora) + " ¿Te lo aparto?";
+    try { await enviarYCloud(cfg.clave, NUMERO_MERAKI, tel, { type: "text", text: { body: texto } }); } catch { continue; }
+    await env.LEO.put("seg:hecho:" + tel, "1", { expirationTtl: 7 * 86400 });
+    await env.LEO.put("seg:oferta:" + tel, JSON.stringify({ fecha: e.fecha, hora: e.hora }), { expirationTtl: 2 * 86400 });
+    await guardarEnHistorial(env, tel, texto);
+    await avisarJose(env, "🔁 Leo le dio seguimiento a " + (x.nombre || localWA(tel)) + ": le ofreció " + DL[diaSemana(e.fecha)] + " a las " + hTxt(e.hora) + ".");
+  }
+}
+// Horas libres de mañana: solo cuando Jose dice «ofrecelas» (el chat de Claude pone «flojas:ofrecer» = la fecha). Máximo 5, con cejas de regalo.
+async function ofrecerFlojas(env) {
+  const f = await env.LEO.get("flojas:ofrecer");
+  if (!f) return;
+  await env.LEO.delete("flojas:ofrecer");
+  if (f !== sumarDias(ymdSV(Date.now()), 1) || horaDelDia(Date.now()) < 7 || horaDelDia(Date.now()) >= 22) return;
+  const cfg = await configWA(env);
+  if (!cfg.activo || !cfg.clave) return;
+  const r = await horasLibres(f, env);
+  const libres = (r.libres || []).map((x) => x.hora);
+  if (!libres.length) { await avisarJose(env, "🕳️ Ya no quedan horas libres mañana: no le escribí a nadie."); return; }
+  const hechos = [];
+  for (const { name } of (await env.LEO.list({ prefix: "wa:ult:" })).keys) {
+    if (hechos.length >= 5 || hechos.length >= libres.length) break;
+    const tel = name.slice(7);
+    if (!(await ventanaAbierta(env, tel)) || ignoradoWA(cfg, tel) || cercanoWA(cfg, tel) || (await conJoseWA(env, tel)) || (await env.LEO.get("flojas:hecho:" + tel))) continue;
+    if ((cfg.ignorar || []).some((x) => x.numero === tel)) continue;
+    if ((await citasDelCliente(env, { canal: "whatsapp", usuario: tel })).length) continue;
+    const hora = libres[hechos.length], nombre = await env.LEO.get("wa:nombre:" + tel);
+    const texto = saludoNombre(nombre) + " Mañana a las " + hTxt(hora) + " me queda un espacio libre, y si lo tomás las cejas van de regalo. ¿Te lo aparto?";
+    try { await enviarYCloud(cfg.clave, NUMERO_MERAKI, tel, { type: "text", text: { body: texto } }); } catch { continue; }
+    await env.LEO.put("flojas:hecho:" + tel, "1", { expirationTtl: 7 * 86400 });
+    await env.LEO.put("flojas:oferta:" + tel, JSON.stringify({ fecha: f, hora }), { expirationTtl: 2 * 86400 });
+    await guardarEnHistorial(env, tel, texto);
+    hechos.push((nombre || localWA(tel)) + " (" + hTxt(hora) + ")");
+  }
+  await avisarJose(env, hechos.length ? "🕳️ Leo ofreció las horas libres de mañana, con las cejas de regalo, a: " + hechos.join(", ") + "." : "🕳️ No había a quién ofrecerle las horas libres de mañana (nadie que escribiera hoy sin cita).");
+}
+// Lo que Leo manda solo queda en el historial del chat, para que sepa de qué le hablan si el cliente contesta
+async function guardarEnHistorial(env, tel, texto) {
+  try {
+    const k = "h:whatsapp:" + tel, h = await leerJSON(env, k, null), hoy = ymdSV(Date.now());
+    const hist = h && h.dia === hoy && Array.isArray(h.hist) ? h.hist : [];
+    if (!hist.length) return; // plática de otro día: Leo se entera por la nota de la oferta
+    hist.push({ role: "assistant", content: texto });
+    await env.LEO.put(k, JSON.stringify({ dia: hoy, hist: hist.slice(-20) }), { expirationTtl: 2 * 86400 });
+  } catch {}
+}
+
 // Reporte del domingo (6 p. m.) para Jose: la semana, cómo va el mes contra su meta de $800 a $1,000, mejores horas y citas de Leo
 async function reporteDomingo(env) {
   const hoy = ymdSV(Date.now());
@@ -1476,7 +1570,7 @@ async function horasFlojas(env) {
   await env.LEO.put(k, "1", { expirationTtl: 2 * 86400 });
   const r = await horasLibres(man, env);
   if (r.error || !r.libres || !r.libres.length) return;
-  await avisarJose(env, "🕳️ Mañana " + DL[diaSemana(man)] + " te quedan libres: " + r.libres.map((x) => x.texto).join(", "));
+  await avisarJose(env, "🕳️ Mañana " + DL[diaSemana(man)] + " te quedan libres: " + r.libres.map((x) => x.texto).join(", ") + (seguimientoEncendido(env) ? ". Si querés que Leo se las ofrezca, con las cejas de regalo, a los que le escribieron hoy y no apartaron, decile «ofrecelas» a Claude." : ""));
 }
 // A las 8 p. m.: a Jose le llega quién no ha confirmado su cita de mañana (Leo no les quita la hora)
 async function avisoSinConfirmar(env) {
@@ -1616,6 +1710,10 @@ async function botonAuto(env, cfg, cliente, texto) {
 }
 // Contexto para Leo cuando el cliente contesta uno de esos mensajes
 async function notaAuto(env, cliente) {
+  const fl = await leerJSON(env, "flojas:oferta:" + cliente, null);
+  if (fl) return "\nLe ofreciste por WhatsApp el espacio libre de " + cuandoCita(fl.fecha, fl.hora) + " con las cejas de regalo (sin descuento en el corte). Si dice que sí, revisá que siga libre y apartáselo con apartar_cita, con «Cejas de regalo (hora libre)» en la nota.";
+  const sg = await leerJSON(env, "seg:oferta:" + cliente, null);
+  if (sg) return "\nAyer este cliente preguntó por un corte y no apartó; hoy le escribiste ofreciéndole " + cuandoCita(sg.fecha, sg.hora) + ". Si dice que sí, revisá que siga libre y apartáselo con apartar_cita.";
   const of = await leerJSON(env, "espera:oferta:" + cliente, null);
   if (of) return "\nLe ofreciste por la lista de espera el espacio de " + cuandoCita(of.fecha, of.hora) + " (" + (of.servicio || "corte") + "). Si te dice que sí, apartáselo con apartar_cita (otra=true); si dice que no, decile que no hay problema.";
   if (await env.LEO.get("cumple:reciente:" + cliente)) return "\nEsta semana es el cumpleaños de este cliente y le escribiste para felicitarlo: si viene a su corte esta semana, le regalamos el diseño de barba, o el perfilado express (contornos) si no usa barba; el corte va a precio normal. Si aparta, poné en la nota de apartar_cita «Cumpleaños: diseño de barba o perfilado de regalo».";
@@ -1685,6 +1783,8 @@ async function atenderWhatsApp(env, cola) {
   }
   if (await joseContesto(env, cliente, llego)) return; // Jose contestó mientras Leo pensaba
   if (regalo && String(salida).includes("¿ya tenés el regalo de Navidad?")) await env.LEO.put("regalo:ofrecido:" + cliente, "1", { expirationTtl: 10 * 86400 });
+  if (ult.nombre) await env.LEO.put("wa:nombre:" + cliente, String(ult.nombre).slice(0, 40), { expirationTtl: 30 * 86400 }).catch(() => {});
+  if (!conocido) await anotarSeguimiento(env, cliente, ult.nombre, texto, llego).catch(() => {});
   const { burbujas, botones } = prepararRespuesta(salida);
   const titulos = [...new Set(botones)].slice(0, 3);
   try {
@@ -2450,11 +2550,13 @@ export default {
       await avisosCitas(env).catch((e) => diag(env, "avcita", { ok: false, error: String(e.message || e).slice(0, 160) }));
       await avisoSinConfirmar(env).catch((e) => diag(env, "sinconf", { ok: false, error: String(e.message || e).slice(0, 160) }));
       await horasFlojas(env).catch((e) => diag(env, "flojas", { ok: false, error: String(e.message || e).slice(0, 160) }));
+      await revisarSeguimientos(env).catch((e) => diag(env, "seguimiento", { ok: false, error: String(e.message || e).slice(0, 160) }));
       await reporteDomingo(env).catch((e) => diag(env, "domingo", { ok: false, error: String(e.message || e).slice(0, 160) }));
       return agenteCorreos(env, { claude: claudeAgente, datosMeraki }).catch((e) => console.log("agente error", String(e)));
     }
     await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));
     await revisarEspera(env).catch((e) => console.log("espera error", String(e)));
+    await ofrecerFlojas(env).catch((e) => diag(env, "flojas", { ok: false, error: String(e.message || e).slice(0, 160) }));
     await crearPlantillas(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
     await revisarCercanos(env).catch((e) => console.log("cercanos error", String(e)));
     await revisarSeguido(env).catch((e) => console.log("revision error", String(e)));
