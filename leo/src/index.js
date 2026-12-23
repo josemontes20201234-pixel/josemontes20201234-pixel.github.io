@@ -1233,6 +1233,15 @@ async function mandarAuto(env, cfg, tipo, tel, params) {
   await env.LEO.put(kCupo, String(usados + 1), { expirationTtl: 2 * 86400 });
   return true;
 }
+// Si YCloud no deja mandar (por ejemplo, sin saldo), se le avisa a Jose una vez al día
+async function falloAuto(env, paso, e) {
+  const error = String((e && e.message) || e).slice(0, 160);
+  await diag(env, "auto", { ok: false, paso, error });
+  const k = "auto:fallo:" + ymdSV(Date.now());
+  if (await env.LEO.get(k)) return;
+  await env.LEO.put(k, "1", { expirationTtl: 2 * 86400 });
+  await avisarJose(env, "⚠️ Leo no pudo mandar un mensaje automático de WhatsApp (" + paso + "). Revisá tu saldo de YCloud. Detalle: " + error);
+}
 async function mensajesAuto(env) {
   const tipos = ["vuelta", "recordatorio", "resena", "cumple"].filter((k) => autoEncendido(env, k));
   if (!tipos.length || (await botsPausados(env))) return;
@@ -1249,7 +1258,7 @@ async function mensajesAuto(env) {
     for (const c of d.vuelta || []) {
       if (n >= VUELTA_MAX_DIA) break;
       if (!libre(c.tel) || (await env.LEO.get("vuelta:no:" + c.tel)) || (await env.LEO.get("vuelta:env:" + c.tel)) === c.ultima) continue;
-      try { if (!(await mandarAuto(env, cfg, "vuelta", c.tel, [primerNombre(c.nombre)]))) break; } catch (e) { await diag(env, "auto", { ok: false, paso: "vuelta", error: String(e.message || e).slice(0, 160) }); break; }
+      try { if (!(await mandarAuto(env, cfg, "vuelta", c.tel, [primerNombre(c.nombre)]))) break; } catch (e) { await falloAuto(env, "vuelta", e); break; }
       await env.LEO.put("vuelta:env:" + c.tel, c.ultima, { expirationTtl: 200 * 86400 });
       await env.LEO.put("vuelta:reciente:" + c.tel, hoy, { expirationTtl: 10 * 86400 });
       n++; hechos.push("👋 Clientes de vuelta: " + (c.nombre || c.tel) + " (" + c.dias + " días sin venir)");
@@ -1260,7 +1269,7 @@ async function mensajesAuto(env) {
     if (!libre(c.tel) || (await env.LEO.get("rec:" + c.id))) continue;
     const hh = horaDelDia(c.t), hora = (hh > 12 ? hh - 12 : hh) + (hh < 12 ? " a. m." : " p. m.");
     try { if (!(await mandarAuto(env, cfg, "recordatorio", c.tel, [primerNombre(c.nombre), DL[diaSemana(ymdSV(c.t))], hora, c.servicio || "tu corte"]))) break; }
-    catch (e) { await diag(env, "auto", { ok: false, paso: "recordatorio", error: String(e.message || e).slice(0, 160) }); break; }
+    catch (e) { await falloAuto(env, "recordatorio", e); break; }
     await env.LEO.put("rec:" + c.id, "1", { expirationTtl: 3 * 86400 });
     hechos.push("⏰ Recordatorio de mañana: " + (c.nombre || c.tel) + " a las " + hora);
   }
@@ -1268,7 +1277,7 @@ async function mensajesAuto(env) {
     const k = "cumple:" + c.tel + ":" + hoy.slice(0, 4);
     if (!libre(c.tel) || (await env.LEO.get(k))) continue;
     try { if (!(await mandarAuto(env, cfg, "cumple", c.tel, [primerNombre(c.nombre)]))) break; }
-    catch (e) { await diag(env, "auto", { ok: false, paso: "cumple", error: String(e.message || e).slice(0, 160) }); break; }
+    catch (e) { await falloAuto(env, "cumple", e); break; }
     await env.LEO.put(k, "1", { expirationTtl: 370 * 86400 });
     await env.LEO.put("cumple:reciente:" + c.tel, hoy, { expirationTtl: 8 * 86400 });
     hechos.push("🎂 Felicité a " + (c.nombre || c.tel) + " por su cumpleaños");
@@ -1277,7 +1286,7 @@ async function mensajesAuto(env) {
     const pasaron = ahora - c.t;
     if (pasaron < 2 * 3600e3 || pasaron > 6 * 3600e3 || !libre(c.tel) || (await env.LEO.get("resena:" + c.tel))) continue;
     try { if (!(await mandarAuto(env, cfg, "resena", c.tel, [primerNombre(c.nombre)]))) break; }
-    catch (e) { await diag(env, "auto", { ok: false, paso: "resena", error: String(e.message || e).slice(0, 160) }); break; }
+    catch (e) { await falloAuto(env, "resena", e); break; }
     await env.LEO.put("resena:" + c.tel, hoy, { expirationTtl: 120 * 86400 });
     hechos.push("⭐ Le pedí la reseña de Google a " + (c.nombre || c.tel));
   }

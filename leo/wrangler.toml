@@ -23,9 +23,10 @@ AGENTE_LIMITE = "3"
 # para los bots el 19 dic 2026: $17 para Leo + $3 del agente de correos. Al 75 % avisa, desde el 90 % usa Haiku y al 100 % deja un mensaje fijo.
 LEO_TOPE = "17"
 # Mensajes que Leo manda solo por WhatsApp (necesitan plantillas aprobadas por Meta). "1" = encendido.
-AUTO_VUELTA = "0"
-AUTO_RECORDATORIO = "0"
-AUTO_RESENA = "0"
+# 23 dic 2026: Jose encendió vuelta, recordatorio y reseña; cumpleaños espera la aprobación de Meta.
+AUTO_VUELTA = "1"
+AUTO_RECORDATORIO = "1"
+AUTO_RESENA = "1"
 AUTO_CUMPLE = "0"
 AVISOS_HASH = "88e2bd3f8917830be07dd5350fd18646feed54f65b755cf9b58a839e08adae94"
 
