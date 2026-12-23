@@ -1261,6 +1261,24 @@ async function falloAuto(env, paso, e) {
   await env.LEO.put(k, "1", { expirationTtl: 2 * 86400 });
   await avisarJose(env, "⚠️ Leo no pudo mandar un mensaje automático de WhatsApp (" + paso + "). Revisá tu saldo de YCloud. Detalle: " + error);
 }
+// Aviso a Jose (en Meraki CRM) una hora antes de cada cita apartada, para que no se comprometa a esa hora. Solo para Jose, nunca al cliente.
+const AVISO_CITA_MIN = 60;
+async function avisosCitas(env) {
+  const ahora = Date.now(), h = horaDelDia(ahora);
+  if (h < 5 || h > 16 || !(await env.LEO.get("zeus:conector"))) return;
+  const d = JSON.parse(await conector(env, "leo_mensajes", { solo: "citas_hoy" }));
+  for (const c of d.citas_hoy || []) {
+    const faltan = Math.round((c.t - ahora) / 60000);
+    if (faltan <= 0 || faltan > AVISO_CITA_MIN) continue;
+    const k = "avcita:" + c.id + ":" + c.t;
+    if (await env.LEO.get(k)) continue;
+    await env.LEO.put(k, "1", { expirationTtl: 2 * 86400 });
+    const cuando = faltan >= 55 ? "En una hora" : "En " + faltan + " minutos";
+    const dom = /domicilio/i.test(c.nota || "") ? " " + String(c.nota).slice(0, 200) : "";
+    await avisarJose(env, "⏰ " + cuando + " (" + hTxt(horaDelDia(c.t)) + ") tenés cita: " + (String(c.nombre || "").trim() || "un cliente") + (c.servicio ? " · " + c.servicio : "") + "." + dom);
+  }
+}
+
 async function mensajesAuto(env) {
   const tipos = ["vuelta", "recordatorio", "resena", "cumple"].filter((k) => autoEncendido(env, k));
   if (!tipos.length || (await botsPausados(env))) return;
@@ -2175,6 +2193,7 @@ export default {
       if (await botsPausados(env).catch(() => false)) return; // pausa general: el agente de correos tampoco contesta
       await revisarComentarios(env).catch((e) => diag(env, "coment", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
       await mensajesAuto(env).catch((e) => diag(env, "auto", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
+      await avisosCitas(env).catch((e) => diag(env, "avcita", { ok: false, error: String(e.message || e).slice(0, 160) }));
       return agenteCorreos(env, { claude: claudeAgente, datosMeraki }).catch((e) => console.log("agente error", String(e)));
     }
     await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));

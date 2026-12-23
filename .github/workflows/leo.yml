@@ -13,7 +13,7 @@ jobs:
         run: |
           node leo/prueba-zeus.mjs
           node leo/prueba-bots.mjs
-          node leo/prueba-comentarios.mjs && node leo/prueba-domicilio.mjs && node leo/prueba-avisos.mjs
+          node leo/prueba-comentarios.mjs && node leo/prueba-domicilio.mjs && node leo/prueba-avisos.mjs && node leo/prueba-aviso-cita.mjs
       - name: Registrar dirección workers.dev (si no existe)
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

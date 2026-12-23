@@ -184,7 +184,7 @@ async function datosLeoMensajes(env) {
 // Citas de la agenda (colección «citas», la misma de Leo) para los días dados (AAAA-MM-DD de El Salvador), en orden.
 async function citasDel(env, dias) {
   return (await listar(env, "citas"))
-    .map(c => ({ t: Date.parse(c.cuando), nombre: c.nombre || "", tel: c.tel || "", servicio: c.servicio || "" }))
+    .map(c => ({ t: Date.parse(c.cuando), nombre: c.nombre || "", tel: c.tel || "", servicio: c.servicio || "", nota: c.nota || "" }))
     .filter(c => !isNaN(c.t) && dias.includes(ymdSV(c.t)))
     .sort((x, y) => x.t - y.t);
 }
@@ -351,7 +351,7 @@ const HERR = [
       venta: { type: "string", description: "id de la venta (de ver_movimientos o anotar_venta), ej. v_abc123" },
       cliente: { type: "string", description: "Nombre del cliente, para buscar su última venta de hoy" },
       tel: { type: "string", description: "WhatsApp del cliente si la venta no lo tiene" } } } },
-  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: { solo: { type: "string", enum: ["citas_hoy"], description: "Solo las citas de hoy (más rápido)." } } }, annotations: { readOnlyHint: true } },
   { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
@@ -556,6 +556,11 @@ async function llamar(env, n, a) {
     return "Comprobante N.º " + v.folio + " · " + (v.nombre || "sin nombre") + " · " + (v.items || []).map(i => i.n).join(", ") + " · " + plata(v.total) + " (" + (PAGO_N[v.pago] || v.pago) + ")\nEnlace del comprobante: " + url +
       (tel.length >= 10 ? "\nMandarlo por WhatsApp a " + telBonito(tel) + ": https://wa.me/" + tel + "?text=" + encodeURIComponent(texto) : "\nNo tengo su WhatsApp: pasámelo y te dejo el mensaje listo.") +
       "\n(En el CRM, en esa venta, también sale «Mandarlo por WhatsApp».)";
+  }
+  if (n === "leo_mensajes" && a.solo === "citas_hoy") {
+    // ligero (solo la agenda): para el aviso a Jose una hora antes de cada cita
+    const hoy = ymdSV(Date.now());
+    return JSON.stringify({ hoy, citas_hoy: (await citasDel(env, [hoy])).map(c => ({ id: ymdSV(c.t) + "_" + String(new Date(c.t - SV).getUTCHours()).padStart(2, "0"), nombre: c.nombre, tel: telSV(c.tel), servicio: c.servicio, nota: c.nota, t: c.t })) });
   }
   if (n === "leo_mensajes") return JSON.stringify(await datosLeoMensajes(env));
   if (n === "agenda_zeus") {
