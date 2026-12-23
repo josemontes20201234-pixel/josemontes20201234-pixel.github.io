@@ -435,7 +435,7 @@ async function llamar(env, n, a) {
   if (n === "anotar_gasto") {
     const m = r2(a.monto); if (!(m > 0)) return "Falta el monto del gasto.";
     const cat = CAT_G[a.categoria] ? a.categoria : "otro";
-    await guardar(env, "g_", { id: uid(), t: Date.now(), cat, monto: m, desc: String(a.detalle || ""), pago: a.pago || "efectivo", via: "claude" });
+    await guardar(env, "g_", { id: uid(), t: Date.now(), cat, monto: m, desc: String(a.detalle || "").slice(0, 120), pago: ["efectivo", "tarjeta", "transferencia"].includes(a.pago) ? a.pago : "efectivo", via: a.via === "telegram" ? "telegram" : "claude" });
     return "✓ Gasto anotado: " + plata(m) + " en " + CAT_G[cat] + (a.detalle ? " (" + a.detalle + ")" : "") + ".";
   }
   if (n === "ver_movimientos") {
@@ -737,6 +737,24 @@ export default {
       const b = await req.json().catch(() => ({}));
       let tl = await env.KV.get("tok_lectura"); if (!tl || (b && b.nueva)) { tl = hex(24); await env.KV.put("tok_lectura", tl); }
       return json({ url: u.origin + "/lectura/" + tl });
+    }
+    // Con la dirección de solo lectura, el bot Meraki Control pide su dirección de gastos: solo puede anotar gastos (Jose dijo que sí, 23 dic)
+    const mg = u.pathname.match(/^\/lectura\/([a-f0-9]{48})\/gastos\/?$/);
+    if (mg) {
+      const tl = await env.KV.get("tok_lectura"); if (!tl || mg[1] !== tl) return json({ error: "no" }, 404);
+      if (req.method !== "POST") return json({ error: "no" }, 405);
+      let tg = await env.KV.get("tok_gastos"); if (!tg) { tg = hex(24); await env.KV.put("tok_gastos", tg); }
+      return json({ url: u.origin + "/gastos/" + tg });
+    }
+    const mgs = u.pathname.match(/^\/gastos\/([a-f0-9]{48})\/?$/);
+    if (mgs) {
+      const tg = await env.KV.get("tok_gastos"); if (!tg || mgs[1] !== tg) return json({ error: "no" }, 404);
+      if (req.method !== "POST") return json({ error: "no" }, 405);
+      const body = await req.json().catch(() => null);
+      if (!body || Array.isArray(body) || body.method !== "tools/call" || !body.params || body.params.name !== "anotar_gasto")
+        return json({ jsonrpc: "2.0", id: body && body.id, result: { content: [{ type: "text", text: "Error: esta dirección solo puede anotar gastos." }], isError: true } });
+      const a = Object.assign({}, body.params.arguments || {}, { via: "telegram" });
+      return json(await rpc(env, { jsonrpc: "2.0", id: body.id, method: "tools/call", params: { name: "anotar_gasto", arguments: a } }));
     }
     const m = u.pathname.match(/^\/(mcp|lectura)\/([a-f0-9]{48})\/?$/);
     if (m) {
