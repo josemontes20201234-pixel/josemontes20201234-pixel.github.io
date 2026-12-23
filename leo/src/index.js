@@ -1449,6 +1449,34 @@ async function botonEspera(env, cfg, cliente, t) {
   await avisarJose(env, "📅 Nueva cita por Leo (lista de espera): " + r.resumen);
   return true;
 }
+// Reporte del domingo (6 p. m.) para Jose: la semana, cómo va el mes contra su meta de $800 a $1,000, mejores horas y citas de Leo
+async function reporteDomingo(env) {
+  const hoy = ymdSV(Date.now());
+  if (diaSemana(hoy) !== 0 || horaDelDia(Date.now()) !== 18) return;
+  const k = "reporte:dom:" + hoy;
+  if ((await env.LEO.get(k)) || !(await env.LEO.get("zeus:conector"))) return;
+  await env.LEO.put(k, "1", { expirationTtl: 3 * 86400 });
+  const d = JSON.parse(await conector(env, "leo_mensajes", { solo: "semana" }));
+  const desde = Date.now() - 7 * 86400e3;
+  const citasLeo = (await env.LEO.list({ prefix: "aviso:" })).keys.filter((x) => /^aviso:\d+$/.test(x.name) && Number(x.name.slice(6)) >= desde && /Nueva cita por Leo/.test((x.metadata && x.metadata.t) || "")).length;
+  const neto = Math.round((d.mes.ventas - d.mes.gastos) * 100) / 100, dia = Number(hoy.slice(8));
+  const plata = (n) => "$" + Number(n || 0).toFixed(2);
+  await avisarJose(env, "📊 Tu semana en Meraki: " + plata(d.semana.ventas) + " en ventas, " + d.semana.cortes + " servicios" + (d.semana.gastos ? " y " + plata(d.semana.gastos) + " de gastos" : "") + ".\n"
+    + "En lo que va del mes llevás " + plata(neto) + " después de gastos (tu meta es de $800 a $1,000; a día " + dia + ").\n"
+    + (d.horas.length ? "Tus horas con más cortes: " + d.horas.map(([h, c]) => hTxt(h) + " (" + c + ")").join(", ") + ".\n" : "")
+    + (d.servicios.length ? "Lo que más pidieron: " + d.servicios.map(([sv, c]) => sv + " (" + c + ")").join(", ") + ".\n" : "")
+    + "Leo apartó " + citasLeo + " cita" + (citasLeo === 1 ? "" : "s") + " esta semana.");
+}
+// A las 8 p. m.: las horas que quedan libres mañana (solo para Jose)
+async function horasFlojas(env) {
+  if (horaDelDia(Date.now()) !== 20) return;
+  const man = sumarDias(ymdSV(Date.now()), 1), k = "flojas:" + man;
+  if (await env.LEO.get(k)) return;
+  await env.LEO.put(k, "1", { expirationTtl: 2 * 86400 });
+  const r = await horasLibres(man, env);
+  if (r.error || !r.libres || !r.libres.length) return;
+  await avisarJose(env, "🕳️ Mañana " + DL[diaSemana(man)] + " te quedan libres: " + r.libres.map((x) => x.texto).join(", ") + ".");
+}
 // A las 8 p. m.: a Jose le llega quién no ha confirmado su cita de mañana (Leo no les quita la hora)
 async function avisoSinConfirmar(env) {
   if (horaDelDia(Date.now()) !== 20) return;
@@ -2420,6 +2448,8 @@ export default {
       await mensajesAuto(env).catch((e) => diag(env, "auto", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
       await avisosCitas(env).catch((e) => diag(env, "avcita", { ok: false, error: String(e.message || e).slice(0, 160) }));
       await avisoSinConfirmar(env).catch((e) => diag(env, "sinconf", { ok: false, error: String(e.message || e).slice(0, 160) }));
+      await horasFlojas(env).catch((e) => diag(env, "flojas", { ok: false, error: String(e.message || e).slice(0, 160) }));
+      await reporteDomingo(env).catch((e) => diag(env, "domingo", { ok: false, error: String(e.message || e).slice(0, 160) }));
       return agenteCorreos(env, { claude: claudeAgente, datosMeraki }).catch((e) => console.log("agente error", String(e)));
     }
     await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));

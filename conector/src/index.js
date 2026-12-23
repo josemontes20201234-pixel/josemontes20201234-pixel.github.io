@@ -383,7 +383,7 @@ const HERR = [
       tel: { type: "string", description: "WhatsApp del cliente si la venta no lo tiene" } } } },
   { name: "leo_cambiar_servicio", description: "Solo para Leo: sube la cita de un cliente a Combo el patrón o Servicio full detalle cuando él lo pide por WhatsApp. Solo si el teléfono de la cita es el mismo del cliente.", inputSchema: { type: "object", properties: { fecha: { type: "string" }, hora: { type: "number" }, tel: { type: "string" }, servicio: { type: "string", enum: ["Combo el patrón", "Servicio full detalle"] } }, required: ["fecha", "hora", "tel", "servicio"] }, annotations: { readOnlyHint: false } },
   { name: "leo_cancelar", description: "Solo para Leo: cancela la cita de un cliente que la pide cancelar por WhatsApp. Solo si el teléfono de la cita es el mismo del cliente. Libera la hora en la agenda.", inputSchema: { type: "object", properties: { fecha: { type: "string" }, hora: { type: "number" }, tel: { type: "string" } }, required: ["fecha", "hora", "tel"] }, annotations: { readOnlyHint: false, destructiveHint: true } },
-  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: { solo: { type: "string", enum: ["citas_hoy", "tarjeta"], description: "citas_hoy: solo las citas de hoy. tarjeta: la Tarjeta Meraki del número tel." }, tel: { type: "string" } } }, annotations: { readOnlyHint: true } },
+  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: { solo: { type: "string", enum: ["citas_hoy", "tarjeta", "semana"], description: "citas_hoy: solo las citas de hoy. tarjeta: la Tarjeta Meraki del número tel. semana: totales de la semana y el mes para el reporte del domingo." }, tel: { type: "string" } } }, annotations: { readOnlyHint: true } },
   { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
@@ -618,6 +618,19 @@ async function llamar(env, n, a) {
     const r = await fetch(FS + ":commit", { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json" }, body: JSON.stringify({ writes: borrar }) });
     if (!r.ok) return JSON.stringify({ ok: false, error: "No pude cancelarla (" + r.status + ")." });
     return JSON.stringify({ ok: true, id, nombre: c.nombre || "", servicio: c.servicio || "", domicilio: /domicilio/i.test(c.nota || "") });
+  }
+  if (n === "leo_mensajes" && a.solo === "semana") {
+    // para el reporte del domingo de Leo a Jose: la semana (lunes a hoy), el mes y las mejores horas
+    const D = await cargar(env), hoy = ymdSV(Date.now()), dsem = (new Date(hoy + "T12:00:00Z").getUTCDay() + 6) % 7;
+    const ini = new Date(hoy + "T00:00:00Z").getTime() + SV - dsem * DIA, mesIni = new Date(hoy.slice(0, 8) + "01T00:00:00Z").getTime() + SV;
+    const V = vivas(D), G = gVivos(D);
+    const suma = (l, f) => r2(l.reduce((x, y) => x + (Number(f(y)) || 0), 0));
+    const sem = V.filter(v => v.t >= ini), mes = V.filter(v => v.t >= mesIni);
+    const servicios = {}, horas = {};
+    for (const v of sem) for (const i of v.items || []) if (esServ(i.n)) { servicios[i.n] = (servicios[i.n] || 0) + 1; const h = new Date(v.t - SV).getUTCHours(); horas[h] = (horas[h] || 0) + 1; }
+    return JSON.stringify({ hoy, semana: { ventas: suma(sem, v => v.total), cortes: Object.values(servicios).reduce((x, y) => x + y, 0), gastos: suma(G.filter(g => g.t >= ini), g => g.monto) },
+      mes: { ventas: suma(mes, v => v.total), gastos: suma(G.filter(g => g.t >= mesIni), g => g.monto) },
+      servicios: Object.entries(servicios).sort((x, y) => y[1] - x[1]).slice(0, 3), horas: Object.entries(horas).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([h, c]) => [Number(h), c]) });
   }
   if (n === "leo_mensajes" && a.solo === "tarjeta") {
     // la Tarjeta Meraki del que le escribe a Leo: solo la del mismo número de WhatsApp
