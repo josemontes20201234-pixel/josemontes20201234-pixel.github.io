@@ -1174,12 +1174,14 @@ async function recibirWhatsApp(env, ev) {
   if (cercanoWA(cfg, cliente)) { await anotarCercano(env, cliente, (personaWA(cfg, cliente) || {}).nombre || String((m.customerProfile || {}).name || "").slice(0, 40), digitos(m.to)); return; }
   if (ignoradoWA(cfg, cliente)) return;
   if (await chatHoyWA(env, cliente)) return;
+  await env.LEO.put("wa:ult:" + cliente, String(Date.now()), { expirationTtl: 86400 }); // abre la ventana de 24 h de Meta
   const tipo = String(m.type || "");
   const cuerpo = m[tipo] || {};
   const texto = tipo === "text" ? (cuerpo.body || "")
     : tipo === "interactive" ? ((cuerpo.button_reply || cuerpo.list_reply || {}).title || "")
     : tipo === "button" ? (cuerpo.text || "")
     : cuerpo.caption || "";
+  if ((tipo === "button" || tipo === "interactive") && (await botonAuto(env, cfg, cliente, texto).catch(() => false))) return;
   const datos = { id: String(m.wamid || m.id || ev.id || Date.now()), de: digitos(m.to), cliente, nombre: String((m.customerProfile || {}).name || "").slice(0, 60),
     tipo, texto: String(texto).slice(0, 2000), link: tipo === "audio" ? String(cuerpo.link || "") : "" };
   const chat = env.CHAT_WA.get(env.CHAT_WA.idFromName(cliente));
@@ -1194,6 +1196,113 @@ async function enviarYCloud(clave, de, para, mensaje) {
   });
   if (!r.ok) throw new Error("YCloud " + r.status + " " + (await r.text()).slice(0, 160));
   return r.json().catch(() => ({}));
+}
+
+/* ---------- mensajes que Leo manda solo por WhatsApp (Jose, 23 dic 2026) ----------
+   · Clientes de vuelta: a los 45 días sin venir, una vez por ausencia, máximo 5 al día (9 a. m., martes a domingo). Cejas de regalo.
+   · Recordatorio: el día antes de la cita, a las 5 p. m.
+   · Reseña: unas 2 horas después del corte, una vez cada 4 meses por cliente, sin premio (regla de Google).
+   · Cumpleaños: ese día a las 9 a. m.; esa semana, con su corte, el diseño de barba de regalo (o el perfilado express si no tiene barba).
+   Fuera de la ventana de 24 h van con plantilla aprobada por Meta (cuestan); adentro, como mensaje normal (gratis).
+   Cada uno se enciende aparte en wrangler.toml (AUTO_VUELTA, AUTO_RECORDATORIO, AUTO_RESENA, AUTO_CUMPLE = "1"). */
+const NUMERO_MERAKI = "50360618603";
+const RESENA_GOOGLE = "https://search.google.com/local/writereview?placeid=ChIJdTGddwA7Y48RHQGqJej-ANE";
+const PLANTILLA = { vuelta: "meraki_vuelta", recordatorio: "meraki_recordatorio", resena: "meraki_resena", cumple: "meraki_cumple" };
+const VUELTA_MAX_DIA = 5, AUTO_MAX_DIA = 25;
+const autoEncendido = (env, k) => String(env["AUTO_" + k.toUpperCase()] || "") === "1";
+const primerNombre = (n) => (String(n || "").trim().split(/\s+/)[0] || "").slice(0, 30);
+const horaDelDia = (t) => new Date(t - SV_MS).getUTCHours();
+const TEXTO_AUTO = {
+  vuelta: (n) => "Hola" + (n ? " " + n : "") + " 👋 Soy Leo, el asistente de Meraki Barbershop 🦁💈 Hace rato no te vemos por la barbería. Si venís a tu corte estos días, las cejas van de regalo. ¿Te aparto un espacio?",
+  recordatorio: (n, dia, hora, serv) => "Hola" + (n ? " " + n : "") + " 👋 Soy Leo, de Meraki Barbershop 💈 Te recuerdo tu cita de mañana " + dia + " a las " + hora + ": " + serv + ". Si necesitás cambiarla, respondé a este mensaje.",
+  cumple: (n) => "¡Feliz cumpleaños" + (n ? ", " + n : "") + "! 🎂 Soy Leo, de Meraki Barbershop 🦁💈 Para celebrarte, si venís a tu corte esta semana te regalamos el diseño de barba, o el perfilado de contornos si no usás barba. ¿Te aparto un espacio?",
+  resena: (n) => "¡Gracias por venir hoy" + (n ? ", " + n : "") + "! 💈 Si te gustó tu corte, nos ayudarías mucho dejando tu opinión en Google: " + RESENA_GOOGLE,
+};
+const BOTONES_AUTO = { vuelta: ["Apartar mi espacio", "No, gracias"], recordatorio: ["Ahí estaré", "Necesito cambiarla"], cumple: ["Apartar mi espacio"] };
+async function ventanaAbierta(env, tel) { const t = Number(await env.LEO.get("wa:ult:" + tel)); return t > 0 && Date.now() - t < 23 * 3600e3; }
+async function mandarAuto(env, cfg, tipo, tel, params) {
+  const hoy = ymdSV(Date.now()), kCupo = "auto:cupo:" + hoy, usados = Number(await env.LEO.get(kCupo)) || 0;
+  if (usados >= AUTO_MAX_DIA) return false;
+  const abierta = await ventanaAbierta(env, tel);
+  const mensaje = abierta
+    ? (BOTONES_AUTO[tipo]
+      ? { type: "interactive", interactive: { type: "button", body: { text: TEXTO_AUTO[tipo](...params) }, action: { buttons: BOTONES_AUTO[tipo].map((t, i) => ({ type: "reply", reply: { id: tipo + "_" + i, title: t } })) } } }
+      : { type: "text", text: { body: TEXTO_AUTO[tipo](...params) } })
+    : { type: "template", template: { name: PLANTILLA[tipo], language: { code: "es" }, components: [{ type: "body", parameters: params.map((x) => ({ type: "text", text: String(x || "amigo") })) }] } };
+  await enviarYCloud(cfg.clave, NUMERO_MERAKI, tel, mensaje);
+  await env.LEO.put(kCupo, String(usados + 1), { expirationTtl: 2 * 86400 });
+  return true;
+}
+async function mensajesAuto(env) {
+  const tipos = ["vuelta", "recordatorio", "resena", "cumple"].filter((k) => autoEncendido(env, k));
+  if (!tipos.length || (await botsPausados(env))) return;
+  const cfg = await configWA(env);
+  if (!cfg.activo || !cfg.clave || !(await env.LEO.get("zeus:conector"))) return;
+  const ahora = Date.now(), hoy = ymdSV(ahora), h = horaDelDia(ahora), dia = diaSemana(hoy);
+  const quiere = { vuelta: tipos.includes("vuelta") && h === 9 && dia !== 1, recordatorio: tipos.includes("recordatorio") && h === 17, resena: tipos.includes("resena") && h >= 7 && h < 20, cumple: tipos.includes("cumple") && h === 9 };
+  if (!Object.values(quiere).some(Boolean)) return;
+  const d = JSON.parse(await conector(env, "leo_mensajes", {}));
+  const libre = (tel) => tel && !ignoradoWA(cfg, tel) && !cercanoWA(cfg, tel);
+  const hechos = [];
+  if (quiere.vuelta) {
+    const kDia = "auto:vuelta:" + hoy; let n = Number(await env.LEO.get(kDia)) || 0;
+    for (const c of d.vuelta || []) {
+      if (n >= VUELTA_MAX_DIA) break;
+      if (!libre(c.tel) || (await env.LEO.get("vuelta:no:" + c.tel)) || (await env.LEO.get("vuelta:env:" + c.tel)) === c.ultima) continue;
+      try { if (!(await mandarAuto(env, cfg, "vuelta", c.tel, [primerNombre(c.nombre)]))) break; } catch (e) { await diag(env, "auto", { ok: false, paso: "vuelta", error: String(e.message || e).slice(0, 160) }); break; }
+      await env.LEO.put("vuelta:env:" + c.tel, c.ultima, { expirationTtl: 200 * 86400 });
+      await env.LEO.put("vuelta:reciente:" + c.tel, hoy, { expirationTtl: 10 * 86400 });
+      n++; hechos.push("👋 Clientes de vuelta: " + (c.nombre || c.tel) + " (" + c.dias + " días sin venir)");
+    }
+    await env.LEO.put(kDia, String(n), { expirationTtl: 2 * 86400 });
+  }
+  if (quiere.recordatorio) for (const c of d.citas_manana || []) {
+    if (!libre(c.tel) || (await env.LEO.get("rec:" + c.id))) continue;
+    const hh = horaDelDia(c.t), hora = (hh > 12 ? hh - 12 : hh) + (hh < 12 ? " a. m." : " p. m.");
+    try { if (!(await mandarAuto(env, cfg, "recordatorio", c.tel, [primerNombre(c.nombre), DL[diaSemana(ymdSV(c.t))], hora, c.servicio || "tu corte"]))) break; }
+    catch (e) { await diag(env, "auto", { ok: false, paso: "recordatorio", error: String(e.message || e).slice(0, 160) }); break; }
+    await env.LEO.put("rec:" + c.id, "1", { expirationTtl: 3 * 86400 });
+    hechos.push("⏰ Recordatorio de mañana: " + (c.nombre || c.tel) + " a las " + hora);
+  }
+  if (quiere.cumple) for (const c of d.cumple || []) {
+    const k = "cumple:" + c.tel + ":" + hoy.slice(0, 4);
+    if (!libre(c.tel) || (await env.LEO.get(k))) continue;
+    try { if (!(await mandarAuto(env, cfg, "cumple", c.tel, [primerNombre(c.nombre)]))) break; }
+    catch (e) { await diag(env, "auto", { ok: false, paso: "cumple", error: String(e.message || e).slice(0, 160) }); break; }
+    await env.LEO.put(k, "1", { expirationTtl: 370 * 86400 });
+    await env.LEO.put("cumple:reciente:" + c.tel, hoy, { expirationTtl: 8 * 86400 });
+    hechos.push("🎂 Felicité a " + (c.nombre || c.tel) + " por su cumpleaños");
+  }
+  if (quiere.resena) for (const c of d.atendidos || []) {
+    const pasaron = ahora - c.t;
+    if (pasaron < 2 * 3600e3 || pasaron > 6 * 3600e3 || !libre(c.tel) || (await env.LEO.get("resena:" + c.tel))) continue;
+    try { if (!(await mandarAuto(env, cfg, "resena", c.tel, [primerNombre(c.nombre)]))) break; }
+    catch (e) { await diag(env, "auto", { ok: false, paso: "resena", error: String(e.message || e).slice(0, 160) }); break; }
+    await env.LEO.put("resena:" + c.tel, hoy, { expirationTtl: 120 * 86400 });
+    hechos.push("⭐ Le pedí la reseña de Google a " + (c.nombre || c.tel));
+  }
+  if (hechos.length) await avisarJose(env, "🦁 Leo mandó por WhatsApp:\n" + hechos.join("\n"));
+}
+// Respuestas a los botones de esos mensajes que no necesitan a Claude
+async function botonAuto(env, cfg, cliente, texto) {
+  const t = String(texto || "").trim().toLowerCase();
+  if (t === "no, gracias" && (await env.LEO.get("vuelta:reciente:" + cliente))) {
+    await env.LEO.put("vuelta:no:" + cliente, "1", { expirationTtl: 365 * 86400 });
+    await enviarYCloud(cfg.clave, NUMERO_MERAKI, cliente, { type: "text", text: { body: "¡Va, sin problema! Ya no te escribo por eso. Aquí estamos cuando querás 💈🦁" } });
+    return true;
+  }
+  if (t === "ahí estaré" || t === "ahi estare") {
+    await enviarYCloud(cfg.clave, NUMERO_MERAKI, cliente, { type: "text", text: { body: "¡Perfecto, te esperamos! 💈🦁" } });
+    return true;
+  }
+  return false;
+}
+// Contexto para Leo cuando el cliente contesta uno de esos mensajes
+async function notaAuto(env, cliente) {
+  if (await env.LEO.get("cumple:reciente:" + cliente)) return "\nEsta semana es el cumpleaños de este cliente y le escribiste para felicitarlo: si viene a su corte esta semana, le regalamos el diseño de barba, o el perfilado express (contornos) si no usa barba; el corte va a precio normal. Si aparta, poné en la nota de apartar_cita «Cumpleaños: diseño de barba o perfilado de regalo».";
+  return (await env.LEO.get("vuelta:reciente:" + cliente))
+    ? "\nHace poco le escribiste a este cliente porque llevaba más de mes y medio sin venir: si viene a su corte estos días, las cejas van de regalo (sin descuento en el corte; el precio es el normal). Si aparta, poné en la nota de apartar_cita «Cejas de regalo (clientes de vuelta)»."
+    : "";
 }
 
 // Lo que Leo necesita saber cuando el chat es por WhatsApp
@@ -1234,7 +1343,7 @@ async function atenderWhatsApp(env, cola) {
   const texto = partes.join("\n").trim();
   if (!texto) return;
 
-  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "");
+  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "") + (await notaAuto(env, cliente).catch(() => ""));
   let salida;
   try { salida = await responder(env, "whatsapp", cliente, texto, ult.nombre || localWA(cliente), nota); }
   catch (e) {
@@ -2004,6 +2113,7 @@ export default {
     if (controller.cron === "*/5 * * * *") {
       if (await botsPausados(env).catch(() => false)) return; // pausa general: el agente de correos tampoco contesta
       await revisarComentarios(env).catch((e) => diag(env, "coment", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
+      await mensajesAuto(env).catch((e) => diag(env, "auto", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
       return agenteCorreos(env, { claude: claudeAgente, datosMeraki }).catch((e) => console.log("agente error", String(e)));
     }
     await revisarCercanos(env).catch((e) => console.log("cercanos error", String(e)));
