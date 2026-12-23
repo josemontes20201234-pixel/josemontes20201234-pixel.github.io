@@ -433,8 +433,8 @@ const HERRAMIENTAS = [
   },
   {
     name: "avisar_a_jose",
-    description: "Le manda un aviso a Jose (cancelaciones, cambios, reclamos o dudas que no podés resolver).",
-    input_schema: { type: "object", properties: { motivo: { type: "string" }, contacto: { type: "string" } }, required: ["motivo"] },
+    description: "Le manda un aviso a Jose (cancelaciones, cambios, reclamos o dudas que no podés resolver). Con pasar_a_jose=true (solo en WhatsApp, cuando el cliente pide hablar con Jose en persona) le pasás la plática a Jose y vos dejás de contestar en ese chat.",
+    input_schema: { type: "object", properties: { motivo: { type: "string" }, contacto: { type: "string" }, pasar_a_jose: { type: "boolean" } }, required: ["motivo"] },
   },
 ];
 
@@ -505,6 +505,11 @@ async function ejecutar(env, nombre, input, ctx) {
   if (nombre === "pedido_tienda") {
     await avisarJose(env, "🛍️ Pedido de tienda por Leo (" + ctx.canal + "): " + input.productos + " · Total " + input.total + " · " + input.nombre + " · WhatsApp " + input.whatsapp + (ctx.alias ? " · " + ctx.alias : ""));
     return { ok: true, nota: "Pedido enviado a Jose. Él le escribe por WhatsApp para el pago y le avisa cuando llegue." };
+  }
+  if (nombre === "avisar_a_jose" && input.pasar_a_jose && ctx.canal === "whatsapp" && ctx.usuario) { // el cliente quiere hablar con Jose
+    await env.LEO.put("wa:conjose:" + ctx.usuario, String(Date.now()), { expirationTtl: CONJOSE_S });
+    await avisarJose(env, "🙋 " + (ctx.alias || localWA(ctx.usuario)) + " quiere hablar con vos en WhatsApp: " + input.motivo + ". Leo ya no le contesta en ese chat; contestale vos. Si no le escribís, Leo vuelve a atenderlo en 2 horas.");
+    return { ok: true, nota: "Listo: Jose ya sabe y le escribe en cuanto pueda. Despedite en un mensajito corto; desde ahora no seguís contestando en este chat." };
   }
   if (nombre === "avisar_a_jose") {
     await avisarJose(env, "🦁 Leo te avisa (" + ctx.canal + "): " + input.motivo + (input.contacto ? " · Contacto: " + input.contacto : "") + " · Cliente: " + (ctx.alias || ctx.usuario));
@@ -1107,6 +1112,10 @@ function limpiarIgnorar(lista) {
 // los clientes»). Solo espera mientras Jose está activo en ese chat (sus últimos JOSE_ACTIVO_MS) y no contesta lo que
 // Jose ya contestó. «wa:mano:<tel>» guarda la hora (ms) del último mensaje a mano de Jose.
 const JOSE_ACTIVO_MS = 3 * 60e3;
+// Cuando el cliente pide hablar con Jose, Leo le pasa el chat: no contesta ahí mientras exista «wa:conjose:<tel>».
+// Dura 2 horas, y cada mensaje a mano de Jose en ese chat la alarga otras 2 horas.
+const CONJOSE_S = 2 * 3600;
+const conJoseWA = async (env, cliente) => !!(await env.LEO.get("wa:conjose:" + cliente));
 const manoWA = async (env, cliente) => Number(await env.LEO.get("wa:mano:" + cliente)) || 0;
 const joseContesto = async (env, cliente, desde) => { const t = await manoWA(env, cliente); return t > 0 && t >= desde; };
 
@@ -1169,6 +1178,7 @@ async function recibirWhatsApp(env, ev) {
     if (cliente && cercanoWA(cfg, cliente)) await quitarCercano(env, cliente); // Jose ya le contestó: sin respaldo
     if (!cliente || ignoradoWA(cfg, cliente)) return;
     await env.LEO.put("wa:mano:" + cliente, String(Date.now()), { expirationTtl: 2 * 86400 });
+    if (await conJoseWA(env, cliente)) await env.LEO.put("wa:conjose:" + cliente, String(Date.now()), { expirationTtl: CONJOSE_S });
     const texto = String((wm.text && wm.text.body) || (wm[wm.type] && wm[wm.type].caption) || "").trim().slice(0, 400);
     if (texto) { // Leo lo lee para seguir la plática sin contradecir a Jose
       let l = []; try { l = JSON.parse((await env.LEO.get("wa:jose:" + cliente)) || "[]"); } catch {}
@@ -1357,7 +1367,8 @@ async function notaJose(env, cliente) {
 // Lo que Leo necesita saber cuando el chat es por WhatsApp
 const notaWhatsApp = (cliente) => "El cliente te escribe por WhatsApp desde el " + localWA(cliente) + (/^503[67]/.test(cliente) ? " (ese es su WhatsApp para la cita: no se lo pidás)" : "") +
   ". Ya estás en el WhatsApp de Meraki (6061-8603): no le pidás que escriba a otro WhatsApp; si algo es para Jose, él lo ve en este mismo chat. En WhatsApp se ven máximo 3 botones. "
-  + "Este número también es el de Jose: si quien escribe no viene por la barbería sino por algo personal o de familia, no le vendás nada: presentate como Leo, el asistente de Jose, tomá el recado, decile que Jose le responde en cuanto pueda y usá avisar_a_jose con motivo «Recado de …». Si te pregunta en serio si sos una persona, decile la verdad.";
+  + "Este número también es el de Jose: si quien escribe no viene por la barbería sino por algo personal o de familia, no le vendás nada: presentate como Leo, el asistente de Jose, tomá el recado, decile que Jose le responde en cuanto pueda y usá avisar_a_jose con motivo «Recado de …». Si te pregunta en serio si sos una persona, decile la verdad. "
+  + "Jose quiere que vos atendás a todos los clientes. Solo si el cliente pide hablar con Jose (con el barbero, el dueño o una persona), usá avisar_a_jose con pasar_a_jose=true y el motivo, y decile en un mensajito que Jose le escribe en cuanto pueda.";
 
 // Atiende lo que el cliente mandó (ya juntado): igual que en Instagram, con el mismo cerebro
 async function atenderWhatsApp(env, cola) {
@@ -1365,7 +1376,7 @@ async function atenderWhatsApp(env, cola) {
   const cfg = await configWA(env);
   const ult = cola[cola.length - 1], cliente = ult.cliente, de = ult.de;
   const llego = Math.max(...cola.map((x) => Number(x.llego) || 0));
-  if (!cfg.activo || !cfg.clave || ignoradoWA(cfg, cliente) || (await joseContesto(env, cliente, llego)) || (await botsPausados(env))) return;
+  if (!cfg.activo || !cfg.clave || ignoradoWA(cfg, cliente) || (await conJoseWA(env, cliente)) || (await joseContesto(env, cliente, llego)) || (await botsPausados(env))) return;
   const conocido = (cfg.ignorar.find((x) => x.numero === cliente && x.tipo === "conocido")) || null;
   const quien = (ult.nombre ? ult.nombre + " · " : "") + localWA(cliente);
   const partes = [], paraJose = [];

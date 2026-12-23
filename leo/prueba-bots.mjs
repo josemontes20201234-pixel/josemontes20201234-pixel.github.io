@@ -211,4 +211,20 @@ await prueba("cliente: si Jose ya contestó lo que el cliente mandó, Leo no lo 
   await chatWA("50377778888", "¿Mañana a las 9?", llego);
   assert.equal(claude.length, 0);
 });
+await prueba("cliente pide hablar con Jose: Leo le avisa, se despide y deja de contestar en ese chat", async () => {
+  let paso = 0;
+  respuestaClaude = (b) => (++paso === 1
+    ? { model: b.model, stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "avisar_a_jose", input: { motivo: "Quiere hablar con vos sobre un corte para su hijo", pasar_a_jose: true } }], usage: { input_tokens: 100, output_tokens: 20 } }
+    : { model: b.model, content: [{ type: "text", text: "¡Va! Jose te escribe en cuanto pueda 💈" }], usage: { input_tokens: 100, output_tokens: 20 } });
+  await chatWA("50377778888", "Quiero hablar con Jose", ahora);
+  assert.ok(kv.get("wa:conjose:50377778888"));
+  assert.match(avisos(), /🙋 .* quiere hablar con vos en WhatsApp: Quiere hablar con vos sobre un corte para su hijo/);
+  assert.equal(enviados.length, 1);
+  const antes = claude.length;
+  ahora += 10 * 60e3;
+  await chatWA("50377778888", "¿Hola?", ahora);
+  assert.equal(claude.length, antes, "Leo ya no contesta en ese chat");
+  await eco("50377778888", "Hola, aquí Jose");
+  assert.ok(kv.get("wa:conjose:50377778888"), "sigue siendo de Jose mientras él escribe");
+});
 console.log(n + " pruebas pasaron");
