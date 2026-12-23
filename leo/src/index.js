@@ -751,7 +751,8 @@ async function revisarLlave(env) {
 }
 
 async function avisarJose(env, texto) {
-  const ts = Date.now();
+  let ts = Date.now();
+  try { for (let i = 0; i < 20 && (await env.LEO.get("aviso:" + ts)); i++) ts++; } catch {} // dos avisos en el mismo milisegundo no se pisan
   const aviso = "[" + new Date(ts).toISOString() + "] " + texto;
   const cabe = new TextEncoder().encode(JSON.stringify({ t: texto })).length <= 1000; // los metadatos de KV llegan hasta 1024 bytes
   try {
@@ -1475,7 +1476,7 @@ async function horasFlojas(env) {
   await env.LEO.put(k, "1", { expirationTtl: 2 * 86400 });
   const r = await horasLibres(man, env);
   if (r.error || !r.libres || !r.libres.length) return;
-  await avisarJose(env, "🕳️ Mañana " + DL[diaSemana(man)] + " te quedan libres: " + r.libres.map((x) => x.texto).join(", ") + ".");
+  await avisarJose(env, "🕳️ Mañana " + DL[diaSemana(man)] + " te quedan libres: " + r.libres.map((x) => x.texto).join(", "));
 }
 // A las 8 p. m.: a Jose le llega quién no ha confirmado su cita de mañana (Leo no les quita la hora)
 async function avisoSinConfirmar(env) {
