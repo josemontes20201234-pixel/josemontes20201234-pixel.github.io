@@ -1273,7 +1273,7 @@ async function enviarYCloud(clave, de, para, mensaje) {
    Cada uno se enciende aparte en wrangler.toml (AUTO_VUELTA, AUTO_RECORDATORIO, AUTO_RESENA, AUTO_CUMPLE = "1"). */
 const NUMERO_MERAKI = "50360618603";
 const RESENA_GOOGLE = "https://search.google.com/local/writereview?placeid=ChIJdTGddwA7Y48RHQGqJej-ANE";
-const PLANTILLA = { vuelta: "meraki_vuelta", recordatorio: "meraki_recordatorio", resena: "meraki_resena", cumple: "meraki_cumple" };
+const PLANTILLA = { vuelta: "meraki_vuelta", recordatorio: "meraki_recordatorio", resena: "meraki_resena", cumple: "meraki_cumple", tarjeta_antes: "meraki_tarjeta_antes" };
 const VUELTA_MAX_DIA = 5, AUTO_MAX_DIA = 25;
 const autoEncendido = (env, k) => String(env["AUTO_" + k.toUpperCase()] || "") === "1";
 const primerNombre = (n) => (String(n || "").trim().split(/\s+/)[0] || "").slice(0, 30);
@@ -1282,13 +1282,16 @@ const TEXTO_AUTO = {
   vuelta: (n) => "Hola" + (n ? " " + n : "") + " 👋 Soy Leo, el asistente de Meraki Barbershop 🦁💈 Hace rato no te vemos por la barbería. Si venís a tu corte estos días, las cejas van de regalo. ¿Te aparto un espacio?",
   recordatorio: (n, dia, hora, serv) => "Hola" + (n ? " " + n : "") + " 👋 Soy Leo, de Meraki Barbershop 💈 Te recuerdo tu cita de mañana " + dia + " a las " + hora + ": " + serv + ". Si necesitás cambiarla, respondé a este mensaje.",
   cumple: (n) => "¡Feliz cumpleaños" + (n ? ", " + n : "") + "! 🎂 Soy Leo, de Meraki Barbershop 🦁💈 Para celebrarte, si venís a tu corte esta semana te regalamos el diseño de barba, o el perfilado de contornos si no usás barba. ¿Te aparto un espacio?",
+  tarjeta_antes: (n) => "Hola" + (n ? " " + n : "") + " 👋 Soy Leo, de Meraki Barbershop 🦁💈 Buenas noticias: como sacaste tu Tarjeta Meraki antes del 15 de diciembre, te seguimos respetando los precios de antes hasta el 31 de enero de 2027. Tu corte moderno sigue a $4 y el clásico a $3.50. ¿Te aparto un espacio?",
   resena: (n) => "¡Gracias por venir hoy" + (n ? ", " + n : "") + "! 💈 Si te gustó tu corte, nos ayudarías mucho dejando tu opinión en Google: " + RESENA_GOOGLE,
 };
-const BOTONES_AUTO = { vuelta: ["Apartar mi espacio", "No, gracias"], recordatorio: ["Ahí estaré", "Necesito cambiarla"], cumple: ["Apartar mi espacio"] };
+const BOTONES_AUTO = { vuelta: ["Apartar mi espacio", "No, gracias"], recordatorio: ["Ahí estaré", "Necesito cambiarla"], cumple: ["Apartar mi espacio"], tarjeta_antes: ["Apartar mi espacio"] };
+const TARJETA_ANTES_MAX = 40; // aviso único del precio de antes (Tarjeta Meraki de antes del 15 dic): va aparte del cupo diario
 async function ventanaAbierta(env, tel) { const t = Number(await env.LEO.get("wa:ult:" + tel)); return t > 0 && Date.now() - t < 23 * 3600e3; }
 async function mandarAuto(env, cfg, tipo, tel, params) {
   const hoy = ymdSV(Date.now()), kCupo = "auto:cupo:" + hoy, usados = Number(await env.LEO.get(kCupo)) || 0;
-  if (usados >= AUTO_MAX_DIA) return false;
+  const sinCupo = tipo === "tarjeta_antes";
+  if (!sinCupo && usados >= AUTO_MAX_DIA) return false;
   const abierta = await ventanaAbierta(env, tel);
   const mensaje = abierta
     ? (BOTONES_AUTO[tipo]
@@ -1296,7 +1299,7 @@ async function mandarAuto(env, cfg, tipo, tel, params) {
       : { type: "text", text: { body: TEXTO_AUTO[tipo](...params) } })
     : { type: "template", template: { name: PLANTILLA[tipo], language: { code: "es" }, components: [{ type: "body", parameters: params.map((x) => ({ type: "text", text: String(x || "amigo") })) }] } };
   await enviarYCloud(cfg.clave, NUMERO_MERAKI, tel, mensaje);
-  await env.LEO.put(kCupo, String(usados + 1), { expirationTtl: 2 * 86400 });
+  if (!sinCupo) await env.LEO.put(kCupo, String(usados + 1), { expirationTtl: 2 * 86400 });
   return true;
 }
 // Si YCloud no deja mandar (por ejemplo, sin saldo), se le avisa a Jose una vez al día
@@ -1442,12 +1445,13 @@ async function avisoSinConfirmar(env) {
 }
 
 async function mensajesAuto(env) {
-  const tipos = ["vuelta", "recordatorio", "resena", "cumple"].filter((k) => autoEncendido(env, k));
+  const tipos = ["vuelta", "recordatorio", "resena", "cumple", "tarjeta_antes"].filter((k) => autoEncendido(env, k));
   if (!tipos.length || (await botsPausados(env))) return;
   const cfg = await configWA(env);
   if (!cfg.activo || !cfg.clave || !(await env.LEO.get("zeus:conector"))) return;
   const ahora = Date.now(), hoy = ymdSV(ahora), h = horaDelDia(ahora), dia = diaSemana(hoy);
-  const quiere = { vuelta: tipos.includes("vuelta") && h === 9 && dia !== 1, recordatorio: tipos.includes("recordatorio") && h === 17, resena: tipos.includes("resena") && h >= 7 && h < 20, cumple: tipos.includes("cumple") && h === 9 };
+  const quiere = { vuelta: tipos.includes("vuelta") && h === 9 && dia !== 1, recordatorio: tipos.includes("recordatorio") && h === 17, resena: tipos.includes("resena") && h >= 7 && h < 20, cumple: tipos.includes("cumple") && h === 9,
+    tarjeta_antes: tipos.includes("tarjeta_antes") && h === 10 && dia !== 1 && hoy <= "2027-01-31" };
   if (!Object.values(quiere).some(Boolean)) return;
   const d = JSON.parse(await conector(env, "leo_mensajes", {}));
   const libre = (tel) => tel && !ignoradoWA(cfg, tel) && !cercanoWA(cfg, tel);
@@ -1489,6 +1493,18 @@ async function mensajesAuto(env) {
     catch (e) { await falloAuto(env, "resena", e); break; }
     await env.LEO.put("resena:" + c.tel, hoy, { expirationTtl: 120 * 86400 });
     hechos.push("⭐ Le pedí la reseña de Google a " + (c.nombre || c.tel));
+  }
+  if (quiere.tarjeta_antes) {
+    let n = 0; const vistos = new Set();
+    for (const c of d.tarjetas_antes || []) {
+      if (n >= TARJETA_ANTES_MAX || !c.tel || c.tel.length !== 11 || vistos.has(c.tel)) continue;
+      vistos.add(c.tel);
+      if (!libre(c.tel) || (await env.LEO.get("tarjeta_antes:env:" + c.tel))) continue;
+      try { if (!(await mandarAuto(env, cfg, "tarjeta_antes", c.tel, [primerNombre(c.nombre)]))) break; } catch (e) { await falloAuto(env, "tarjeta_antes", e); break; }
+      await env.LEO.put("tarjeta_antes:env:" + c.tel, hoy, { expirationTtl: 60 * 86400 });
+      n++;
+    }
+    if (n) hechos.push("💳 Aviso del precio de antes a " + n + " clientes con Tarjeta Meraki de antes del 15");
   }
   if (hechos.length) await avisarJose(env, "🦁 Leo mandó por WhatsApp:\n" + hechos.join("\n"));
 }

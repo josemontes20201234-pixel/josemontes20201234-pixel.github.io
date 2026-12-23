@@ -126,4 +126,16 @@ await prueba("salidas aprobadas: fuera de las 24 h no manda y le avisa a Jose", 
   await worker.scheduled({ cron: "* * * * *" }, env, ctx);
   assert.equal(enviados.length, 0); assert.equal(kv.has("salida:2"), false);
 });
+await prueba("precio de antes: a las 10, una vez por número (sin repetir números ni cercanos), con la plantilla", async () => {
+  env.AUTO_TARJETA_ANTES = "1";
+  datos.tarjetas_antes = [{ nombre: "Cliente Uno", tel: "50377770001" }, { nombre: "Cliente Dos", tel: "50377770001" }, { nombre: "Esposa", tel: "50370000001" }, { nombre: "Cliente Tres", tel: "50377770003" }];
+  en("2026-12-24T16:00:00Z"); await cron(); // jueves 10:00 a. m.
+  const t = enviados.filter((e) => e.template && e.template.name === "meraki_tarjeta_antes");
+  assert.deepEqual(t.map((e) => e.to), ["+50377770001", "+50377770003"]);
+  assert.equal(t[0].template.components[0].parameters[0].text, "Cliente");
+  en("2026-12-24T16:05:00Z"); await cron();
+  assert.equal(enviados.filter((e) => e.template && e.template.name === "meraki_tarjeta_antes").length, 2);
+  delete env.AUTO_TARJETA_ANTES;
+});
+
 console.log(n + " pruebas pasaron");

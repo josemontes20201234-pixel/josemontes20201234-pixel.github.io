@@ -28,6 +28,7 @@ AUTO_VUELTA = "1"
 AUTO_RECORDATORIO = "1"
 AUTO_RESENA = "1"
 AUTO_CUMPLE = "0"
+AUTO_TARJETA_ANTES = "0"   # aviso del precio de antes a las Tarjetas Meraki de antes del 15 (apagado hasta que Meta apruebe meraki_tarjeta_antes y Jose diga que sí)
 LEO_ESPERA = "1"    # lista de espera y cancelación por WhatsApp (Jose dijo que sí, 23 dic)
 LEO_TARJETA = "1"   # Leo le dice al cliente sus sellos y le pasa el enlace a su Tarjeta Meraki (Jose dijo que sí, 23 dic)
 AVISOS_HASH = "88e2bd3f8917830be07dd5350fd18646feed54f65b755cf9b58a839e08adae94"
