@@ -175,9 +175,11 @@ async function datosLeoMensajes(env) {
     .map(v => ({ id: v.id, nombre: String(v.nombre || "").trim(), tel: telSV(v.tel), t: v.t }));
   const cumple = cumplesEn(tm, 0).map(x => ({ nombre: String(x.nombre || "").trim(), tel: telSV(x.tel) })).filter(x => x.tel.length === 11);
   // Tarjetas Meraki sacadas antes del 15 de diciembre de 2026: se les respeta el precio de antes hasta el 31 de enero de 2027
-  const tarjetas_antes = tm.map(c => ({ nombre: String(c.nombre || "").trim(), tel: telSV(c.telefono), creado: c.creado ? ymdSV(new Date(c.creado).getTime()) : "" }))
-    .filter(c => c.creado && c.creado < "2026-12-15").sort((a, b) => a.creado < b.creado ? -1 : 1);
-  return { hoy: ymdSV(ahora), vuelta: vuelta.sort((a, b) => a.dias - b.dias), citas_manana: citas, atendidos, cumple, tarjetas_antes };
+  const todas = tm.map(c => ({ nombre: String(c.nombre || "").trim(), tel: telSV(c.telefono), creado: c.creado ? ymdSV(new Date(c.creado).getTime()) : "" }))
+    .sort((a, b) => a.creado < b.creado ? -1 : 1);
+  const tarjetas_antes = todas.filter(c => c.creado && c.creado < "2026-12-15");
+  const tarjetas_despues = todas.filter(c => c.creado && c.creado >= "2026-12-15"), tarjetas_sin_fecha = todas.filter(c => !c.creado);
+  return { hoy: ymdSV(ahora), vuelta: vuelta.sort((a, b) => a.dias - b.dias), citas_manana: citas, atendidos, cumple, tarjetas_antes, tarjetas_despues, tarjetas_sin_fecha };
 }
 // Citas de la agenda (colección «citas», la misma de Leo) para los días dados (AAAA-MM-DD de El Salvador), en orden.
 async function citasDel(env, dias) {
