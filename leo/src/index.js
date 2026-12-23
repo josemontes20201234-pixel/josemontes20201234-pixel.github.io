@@ -456,8 +456,19 @@ const LISTA_ESPERA = {
   input_schema: { type: "object", properties: { fecha: { type: "string", description: "AAAA-MM-DD" }, hora: { type: "integer" }, nombre: { type: "string" }, servicio: { type: "string" } }, required: ["fecha", "hora", "nombre"] },
 };
 const esperaEncendida = (env) => String(env.LEO_ESPERA || "1") === "1";
+// Venta extra al apartar un corte por WhatsApp (Jose dijo que sí, 23 dic). Se apaga con LEO_VENTA_EXTRA="0".
+const ventaExtraEncendida = (env) => String(env.LEO_VENTA_EXTRA || "0") === "1";
+const VENTA_EXTRA_TEXTO = "¿Querés aprovechar y llevarte también las cejas o la barba? Con el Combo el patrón (cejas y tónico) queda en $6.50, y con el Full detalle (barba con navaja y toalla tibia) en $8.";
+const CAMBIAR_SERVICIO = {
+  name: "cambiar_servicio",
+  description: "Solo en WhatsApp: sube la cita que el cliente acaba de apartar a Combo el patrón o Servicio full detalle, cuando él lo elige (por ejemplo, toca «Combo el patrón» o «Full detalle»). Solo sus propias citas.",
+  input_schema: { type: "object", properties: { fecha: { type: "string", description: "AAAA-MM-DD" }, hora: { type: "integer" }, servicio: { type: "string", enum: ["Combo el patrón", "Servicio full detalle"] } }, required: ["fecha", "hora", "servicio"] },
+};
+// Tarjetas de regalo de Navidad: del 23 al 25 de diciembre de 2026, una vez por cliente que escribe (Jose dijo que sí, 23 dic)
+const REGALO_NAVIDAD = "Por cierto, ¿ya tenés el regalo de Navidad? 🎁 Podés regalar un corte en Meraki: el clásico sale en $4, el moderno en $5 y el Full detalle en $8. Vale 3 meses. ¿Te ayudo con una?";
+const regaloHoy = (env) => String(env.LEO_REGALO_NAVIDAD || "0") === "1" && ymdSV(Date.now()) >= "2026-12-23" && ymdSV(Date.now()) <= "2026-12-25";
 const herramientasLeo = (env, canal) => canal !== "whatsapp" ? HERRAMIENTAS
-  : [...HERRAMIENTAS, ...(env.LEO_TARJETA === "1" ? [MI_TARJETA] : []), ...(esperaEncendida(env) ? [CANCELAR_CITA, LISTA_ESPERA] : [])];
+  : [...HERRAMIENTAS, ...(env.LEO_TARJETA === "1" ? [MI_TARJETA] : []), ...(esperaEncendida(env) ? [CANCELAR_CITA, LISTA_ESPERA] : []), ...(ventaExtraEncendida(env) ? [CAMBIAR_SERVICIO] : [])];
 
 /* ---------- Bots de Meraki: tope de gasto de Leo, modelo barato y pausa general (plan de bots, 19 dic 2026) ---------- */
 // Jose puso $20 al mes para los bots: Leo (clientes) usa hasta LEO_TOPE y el agente de correos su AGENTE_LIMITE ($3).
@@ -521,11 +532,20 @@ async function ejecutar(env, nombre, input, ctx) {
   if (nombre === "apartar_cita") {
     const r = await apartarCita(input, env, ctx);
     if (r.ok && !r.ya_estaba_apartada) await avisarJose(env, "📅 Nueva cita por Leo (" + ctx.canal + "): " + r.resumen + (ctx.alias ? " · " + ctx.alias : ""));
+    if (r.ok && !r.ya_estaba_apartada && ctx.canal === "whatsapp" && ventaExtraEncendida(env) && /^Corte (clásico|moderno)\b/.test(r.resumen) && !/domicilio/i.test(r.resumen))
+      r.nota_para_leo = "Confirmale empezando exactamente con «¡Listo, tu cita quedó apartada! ✅» y los datos de la cita, y terminá con esta pregunta exacta (una sola vez): «" + VENTA_EXTRA_TEXTO + "» y en la última línea [[botones: Combo el patrón | Full detalle | Así está bien]]. Si elige uno, usá cambiar_servicio con la misma fecha y hora. Si dice que así está bien, no insistás.";
     return r;
   }
   if (nombre === "pedido_tienda") {
     await avisarJose(env, "🛍️ Pedido de tienda por Leo (" + ctx.canal + "): " + input.productos + " · Total " + input.total + " · " + input.nombre + " · WhatsApp " + input.whatsapp + (ctx.alias ? " · " + ctx.alias : ""));
     return { ok: true, nota: "Pedido enviado a Jose. Él le escribe por WhatsApp para el pago y le avisa cuando llegue." };
+  }
+  if (nombre === "cambiar_servicio") {
+    if (ctx.canal !== "whatsapp" || !ctx.usuario || !ventaExtraEncendida(env)) return { error: "No disponible." };
+    let r; try { r = JSON.parse(await conector(env, "leo_cambiar_servicio", { fecha: String(input.fecha || ""), hora: Number(input.hora), tel: ctx.usuario, servicio: String(input.servicio || "") })); } catch { return { error: "No pude cambiarla ahorita. Usá avisar_a_jose." }; }
+    if (!r.ok) return { error: r.error || "No pude cambiarla." };
+    await avisarJose(env, "➕ " + (r.nombre || ctx.alias || localWA(ctx.usuario)) + " subió su cita del " + DL[diaSemana(String(input.fecha))] + " " + input.fecha + " a las " + hTxt(Number(input.hora)) + ": de " + (r.antes || "corte") + " a " + r.servicio + (r.precio ? " ($" + r.precio + ")" : "") + ".");
+    return { ok: true, servicio: r.servicio, precio: r.precio, nota: "Listo. Confirmale el cambio y el precio en una frase." };
   }
   if (nombre === "cancelar_cita") {
     if (ctx.canal !== "whatsapp" || !ctx.usuario || !esperaEncendida(env)) return { error: "No disponible." };
@@ -1624,7 +1644,9 @@ async function atenderWhatsApp(env, cola) {
   const texto = partes.join("\n").trim();
   if (!texto) return;
 
-  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "") + (await notaAuto(env, cliente).catch(() => "")) + (await notaJose(env, cliente).catch(() => ""));
+  const regalo = !conocido && regaloHoy(env) && !(await env.LEO.get("regalo:ofrecido:" + cliente));
+  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "") + (await notaAuto(env, cliente).catch(() => "")) + (await notaJose(env, cliente).catch(() => ""))
+    + (regalo ? "\nTARJETA DE REGALO DE NAVIDAD: si la plática no es una queja, algo personal ni un pedido de hablar con Jose, al final de tu respuesta agregá en un mensajito aparte esta frase exacta: «" + REGALO_NAVIDAD + "». Si dice que sí, seguí las reglas de las tarjetas de regalo (para quién es, de parte de quién y qué servicio; el pago lo arregla Jose) y avisale a Jose con avisar_a_jose." : "");
   let salida;
   try { salida = await responder(env, "whatsapp", cliente, texto, ult.nombre || localWA(cliente), nota); }
   catch (e) {
@@ -1633,6 +1655,7 @@ async function atenderWhatsApp(env, cola) {
     return;
   }
   if (await joseContesto(env, cliente, llego)) return; // Jose contestó mientras Leo pensaba
+  if (regalo && String(salida).includes("¿ya tenés el regalo de Navidad?")) await env.LEO.put("regalo:ofrecido:" + cliente, "1", { expirationTtl: 10 * 86400 });
   const { burbujas, botones } = prepararRespuesta(salida);
   const titulos = [...new Set(botones)].slice(0, 3);
   try {
