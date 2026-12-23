@@ -1441,6 +1441,38 @@ async function avisoSinConfirmar(env) {
   if (faltan.length) await avisarJose(env, "🕗 Todavía no confirmaron su cita de mañana: " + faltan.join(", ") + ". Leo no les quitó la hora.");
 }
 
+/* ---------- Plantillas nuevas para Meta (Jose dijo que sí, 23 dic): se mandan a revisión una vez, desde Cloudflare ---------- */
+// El texto vive aquí en el código; el KV «plantillas:crear» solo dice cuáles mandar (nombres de esta lista).
+const PLANTILLAS_NUEVAS = {
+  meraki_espera: { category: "UTILITY", components: [
+    { type: "BODY", text: "Hola {{1}} 👋 Soy Leo, de Meraki Barbershop 💈 Se liberó el espacio de {{2}} que querías. ¿Te lo aparto?", example: { body_text: [["Carlos", "mañana jueves a las 10:00 a. m."]] } },
+    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Sí, apartámela" }, { type: "QUICK_REPLY", text: "No, gracias" }] },
+  ] },
+  meraki_tarjeta_antes: { category: "MARKETING", components: [
+    { type: "BODY", text: "Hola {{1}} 👋 Soy Leo, de Meraki Barbershop 🦁💈 Buenas noticias: como sacaste tu Tarjeta Meraki antes del 15 de diciembre, te seguimos respetando los precios de antes hasta el 31 de enero de 2027. Tu corte moderno sigue a $4 y el clásico a $3.50. ¿Te aparto un espacio?", example: { body_text: [["Carlos"]] } },
+    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Apartar mi espacio" }] },
+  ] },
+};
+async function crearPlantillas(env) {
+  const pedidas = await leerJSON(env, "plantillas:crear", null);
+  if (!Array.isArray(pedidas) || !pedidas.length) return;
+  await env.LEO.delete("plantillas:crear"); // una sola vez
+  const cfg = await configWA(env), out = {};
+  if (!cfg.clave) { await env.LEO.put("plantillas:resultado", JSON.stringify({ error: "sin clave de YCloud" }), { expirationTtl: 7 * 86400 }); return; }
+  const h = { "content-type": "application/json", "X-API-Key": cfg.clave };
+  const rn = await fetch("https://api.ycloud.com/v2/whatsapp/phoneNumbers?limit=20", { headers: h });
+  const jn = await rn.json().catch(() => ({}));
+  const num = (jn.items || []).find((x) => digitos(x.phoneNumber) === NUMERO_MERAKI) || (jn.items || [])[0];
+  if (!num || !num.wabaId) { await env.LEO.put("plantillas:resultado", JSON.stringify({ error: "no encontré la cuenta de WhatsApp (" + rn.status + ")" }), { expirationTtl: 7 * 86400 }); return; }
+  for (const nombre of pedidas) {
+    const pl = PLANTILLAS_NUEVAS[nombre]; if (!pl) continue;
+    const r = await fetch("https://api.ycloud.com/v2/whatsapp/templates", { method: "POST", headers: h, body: JSON.stringify({ wabaId: num.wabaId, name: nombre, language: "es", ...pl }) });
+    const j = await r.json().catch(() => ({}));
+    out[nombre] = r.ok ? { ok: true, status: j.status || "" } : { ok: false, http: r.status, error: String((j.error && j.error.message) || JSON.stringify(j)).slice(0, 200) };
+  }
+  await env.LEO.put("plantillas:resultado", JSON.stringify({ cuando: new Date().toISOString(), ...out }), { expirationTtl: 7 * 86400 });
+}
+
 async function mensajesAuto(env) {
   const tipos = ["vuelta", "recordatorio", "resena", "cumple"].filter((k) => autoEncendido(env, k));
   if (!tipos.length || (await botsPausados(env))) return;
@@ -2369,6 +2401,7 @@ export default {
     }
     await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));
     await revisarEspera(env).catch((e) => console.log("espera error", String(e)));
+    await crearPlantillas(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
     await revisarCercanos(env).catch((e) => console.log("cercanos error", String(e)));
     await revisarSeguido(env).catch((e) => console.log("revision error", String(e)));
   },
