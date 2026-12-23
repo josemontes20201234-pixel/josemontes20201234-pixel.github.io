@@ -152,6 +152,30 @@ function tocaCorte(D, tm) {
   }
   return out.sort((x, y) => y.dv - x.dv);
 }
+// Para los mensajes que Leo manda solo por WhatsApp (clientes de vuelta, recordatorio y reseña): datos en JSON, solo lectura.
+// vuelta: los que llevan de 45 a 180 días sin venir (con la fecha de su última visita, para no escribirles dos veces por la misma ausencia).
+async function datosLeoMensajes(env) {
+  const [D, tm] = await Promise.all([cargar(env), clientesTM(env)]);
+  const hoy = hoy0(), ahora = Date.now(), vuelta = [], vistos = new Set();
+  const poner = (nombre, tel, u) => {
+    const t = telSV(tel), dv = Math.floor((hoy - u) / DIA);
+    if (t.length !== 11 || vistos.has(t) || dv < 45 || dv > 180) return;
+    vistos.add(t); vuelta.push({ nombre: String(nombre || "").trim(), tel: t, dias: dv, ultima: ymdSV(u) });
+  };
+  for (const c of tm) if (c.ultimaVisita) {
+    const u = Math.max(new Date(c.ultimaVisita).getTime() || 0, ...vivas(D).filter(v => telSV(v.tel) && telSV(v.tel) === telSV(c.telefono)).map(v => v.t));
+    poner(c.nombre, c.telefono, u);
+  }
+  for (const p of D.personas.filter(x => !x.borrado && !x.tmId)) {
+    const u = vivas(D).filter(v => v.pid === p.id).reduce((m, v) => Math.max(m, v.t), 0); if (u) poner(p.nombre, p.tel, u);
+  }
+  const manana = ymdSV(ahora + DIA);
+  const citas = (await citasDel(env, [manana])).map(c => ({ id: ymdSV(c.t) + "_" + String(new Date(c.t - SV).getUTCHours()).padStart(2, "0"), nombre: c.nombre, tel: telSV(c.tel), servicio: c.servicio, t: c.t }));
+  const atendidos = vivas(D).filter(v => ahora - v.t < 6 * 3600000 && (v.items || []).some(i => esServ(i.n)) && telSV(v.tel).length === 11)
+    .map(v => ({ id: v.id, nombre: String(v.nombre || "").trim(), tel: telSV(v.tel), t: v.t }));
+  const cumple = cumplesEn(tm, 0).map(x => ({ nombre: String(x.nombre || "").trim(), tel: telSV(x.tel) })).filter(x => x.tel.length === 11);
+  return { hoy: ymdSV(ahora), vuelta: vuelta.sort((a, b) => a.dias - b.dias), citas_manana: citas, atendidos, cumple };
+}
 // Citas de la agenda (colección «citas», la misma de Leo) para los días dados (AAAA-MM-DD de El Salvador), en orden.
 async function citasDel(env, dias) {
   return (await listar(env, "citas"))
@@ -322,6 +346,7 @@ const HERR = [
       venta: { type: "string", description: "id de la venta (de ver_movimientos o anotar_venta), ej. v_abc123" },
       cliente: { type: "string", description: "Nombre del cliente, para buscar su última venta de hoy" },
       tel: { type: "string", description: "WhatsApp del cliente si la venta no lo tiene" } } } },
+  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas y cumpleañeros de hoy, con su WhatsApp.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
@@ -527,6 +552,7 @@ async function llamar(env, n, a) {
       (tel.length >= 10 ? "\nMandarlo por WhatsApp a " + telBonito(tel) + ": https://wa.me/" + tel + "?text=" + encodeURIComponent(texto) : "\nNo tengo su WhatsApp: pasámelo y te dejo el mensaje listo.") +
       "\n(En el CRM, en esa venta, también sale «Mandarlo por WhatsApp».)";
   }
+  if (n === "leo_mensajes") return JSON.stringify(await datosLeoMensajes(env));
   if (n === "agenda_zeus") {
     const [D, tm, prog] = await Promise.all([cargar(env), clientesTM(env), programaTM(env)]);
     const citas = await citasDel(env, [ymdSV(Date.now()), ymdSV(Date.now() + DIA)]);
