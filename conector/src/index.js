@@ -275,6 +275,36 @@ const horaSV = t => { const s = new Date(t - SV).toISOString(); let h = Number(s
 const fechaLarga = t => { const s = ymdSV(t); return Number(s.slice(8)) + "/" + Number(s.slice(5, 7)) + "/" + s.slice(0, 4) + "  " + horaSV(t); };
 const escH = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // La página del comprobante: dibuja la misma imagen negra y dorada del CRM, para guardarla o mandarla.
+// La Tarjeta Meraki del cliente: página de solo lectura con su enlace firmado (sin nada de lo que Jose ve en sus apps).
+async function firmaTarjeta(env, id) {
+  const s = await crypto.subtle.sign("HMAC", await llaveRecibo(env), new TextEncoder().encode("tarjeta:" + id));
+  return [...new Uint8Array(s)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const enlaceTarjeta = async (env, id) => ORIGEN + "/tarjeta/" + encodeURIComponent(id) + "/" + await firmaTarjeta(env, id);
+function paginaTarjeta(c, prog) {
+  const meta = prog.meta, sellos = Math.min(meta, Math.max(0, Number(c.sellos) || 0)), faltan = Math.max(0, meta - sellos);
+  const nombre = nombreBonito(String(c.nombre || "").trim().split(/\s+/)[0] || "Cliente");
+  const casillas = Array.from({ length: meta }, (_, i) => '<div class="s' + (i < sellos ? " on" : "") + (i === meta - 1 ? " p" : "") + '">' + (i < sellos ? "✂" : i === meta - 1 ? "🏆" : i + 1) + "</div>").join("");
+  const msg = faltan === 0 ? "¡Llenaste tu tarjeta! En tu próxima visita tenés " + escH(prog.premio) + "." : "Te " + (faltan === 1 ? "falta 1 sello" : "faltan " + faltan + " sellos") + " para tu " + escH(prog.premio) + ".";
+  const ult = c.ultimaVisita ? (() => { const s = ymdSV(new Date(c.ultimaVisita).getTime()); return "Última visita: " + Number(s.slice(8)) + "/" + Number(s.slice(5, 7)) + "/" + s.slice(0, 4); })() : "";
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Tu Tarjeta Meraki</title>
+<meta property="og:title" content="Tu Tarjeta Meraki"><meta property="og:description" content="Mirá cuántos sellos llevás en Meraki Barbershop">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,800&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0b0a08;color:#f5f1e8;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:22px 14px}
+.c{width:100%;max-width:440px;border:2px solid #d9b55c;border-radius:18px;padding:26px 20px 22px;background:linear-gradient(160deg,#16130d,#0b0a08 60%);box-shadow:0 0 0 6px #0b0a08,0 0 0 7px #3a3020}
+.m{width:74px;height:74px;margin:0 auto;border:3px solid #d9b55c;border-radius:50%;display:flex;align-items:center;justify-content:center;font:italic 800 44px 'Playfair Display',Georgia,serif;color:#f1d58a}
+h1{font:700 22px 'Playfair Display',Georgia,serif;letter-spacing:3px;text-align:center;margin:14px 0 2px;color:#f5f1e8}.sub{text-align:center;color:#d9b55c;font-size:12px;letter-spacing:4px;margin:0 0 20px}
+.hola{text-align:center;font-size:20px;margin:0 0 4px}.n{text-align:center;color:#a8a297;font-size:13px;margin:0 0 18px}
+.g{display:grid;grid-template-columns:repeat(${meta > 8 ? 5 : 4},1fr);gap:10px;margin:0 0 18px}.s{aspect-ratio:1;border:2px dashed #5a4c30;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#6d6250;font-size:15px}
+.s.on{border:2px solid #d9b55c;background:#d9b55c;color:#0b0a08;font-size:22px}.s.p:not(.on){border-color:#d9b55c;color:#d9b55c}
+.cuenta{text-align:center;font:700 34px 'Playfair Display',Georgia,serif;color:#f1d58a;margin:0}.msg{text-align:center;font-size:16px;line-height:1.45;margin:6px 0 14px}
+.pie{text-align:center;color:#a8a297;font-size:12.5px;line-height:1.5;margin:0}</style></head><body><div class="c">
+<div class="m">M</div><h1>MERAKI</h1><p class="sub">BARBERSHOP</p>
+<p class="hola">¡Hola, ${escH(nombre)}! 👋</p><p class="n">Tarjeta Meraki N.º ${escH(cardNo(c.__id || c.id))}</p>
+<div class="g">${casillas}</div><p class="cuenta">${sellos} de ${meta}</p><p class="msg">${msg}</p>
+<p class="pie">${escH(ult)}${ult ? "<br>" : ""}Cada corte en Meraki te suma un sello.<br>Apopa · Av. Quirino Chávez N.º 91</p></div></body></html>`;
+}
 function paginaRecibo(v, folio) {
   const datos = { fecha: fechaLarga(v.t), folio, cliente: v.nombre || "Cliente de Meraki", items: (v.items || []).map(i => ({ n: String(i.n), m: plata(i.m) })), total: plata(v.total), pago: PAGO_N[v.pago] || v.pago || "", gracias: (v.items || []).some(i => esServ(i.n)) ? "¡Gracias por tu visita!" : "¡Gracias por tu compra!" };
   const J = JSON.stringify(datos).replace(/</g, "\\u003c");
@@ -351,7 +381,7 @@ const HERR = [
       venta: { type: "string", description: "id de la venta (de ver_movimientos o anotar_venta), ej. v_abc123" },
       cliente: { type: "string", description: "Nombre del cliente, para buscar su última venta de hoy" },
       tel: { type: "string", description: "WhatsApp del cliente si la venta no lo tiene" } } } },
-  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: { solo: { type: "string", enum: ["citas_hoy"], description: "Solo las citas de hoy (más rápido)." } } }, annotations: { readOnlyHint: true } },
+  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: { solo: { type: "string", enum: ["citas_hoy", "tarjeta"], description: "citas_hoy: solo las citas de hoy. tarjeta: la Tarjeta Meraki del número tel." }, tel: { type: "string" } } }, annotations: { readOnlyHint: true } },
   { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
@@ -557,6 +587,14 @@ async function llamar(env, n, a) {
       (tel.length >= 10 ? "\nMandarlo por WhatsApp a " + telBonito(tel) + ": https://wa.me/" + tel + "?text=" + encodeURIComponent(texto) : "\nNo tengo su WhatsApp: pasámelo y te dejo el mensaje listo.") +
       "\n(En el CRM, en esa venta, también sale «Mandarlo por WhatsApp».)";
   }
+  if (n === "leo_mensajes" && a.solo === "tarjeta") {
+    // la Tarjeta Meraki del que le escribe a Leo: solo la del mismo número de WhatsApp
+    const tel = telSV(a.tel), [tm, prog] = await Promise.all([clientesTM(env), programaTM(env)]);
+    const c = tel.length >= 11 ? tm.find(x => telSV(x.telefono) === tel) : null;
+    if (!c) return JSON.stringify({ tarjeta: null });
+    const sellos = Number(c.sellos) || 0;
+    return JSON.stringify({ tarjeta: { nombre: String(c.nombre || "").trim(), numero: cardNo(c.__id), sellos, meta: prog.meta, faltan: Math.max(0, prog.meta - sellos), premio: prog.premio, enlace: await enlaceTarjeta(env, c.__id) } });
+  }
   if (n === "leo_mensajes" && a.solo === "citas_hoy") {
     // ligero (solo la agenda): para el aviso a Jose una hora antes de cada cita
     const hoy = ymdSV(Date.now());
@@ -624,6 +662,17 @@ export default {
       if (v.borrado) return html("<!doctype html><meta charset=utf-8><p>Este comprobante fue anulado.</p>", 410);
       const D = v.folio ? null : await cargar(env).catch(() => null);
       return html(paginaRecibo(v, v.folio || (D ? folioDe(D, v) : v.id)));
+    }
+    // La Tarjeta Meraki de un cliente (enlace firmado; «muestra» enseña una de ejemplo sin datos de nadie)
+    const mt = u.pathname.match(/^\/tarjeta\/([A-Za-z0-9_-]{4,64})\/([a-f0-9]{32})\/?$/);
+    if ((mt || u.pathname === "/tarjeta/muestra") && req.method === "GET") {
+      const html = (cuerpo, s = 200) => new Response(cuerpo, { status: s, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "cache-control": "private, max-age=60" } });
+      if (!mt) return html(paginaTarjeta({ nombre: "Cliente", sellos: 5, id: "MUESTRA1", ultimaVisita: new Date().toISOString() }, await programaTM(env)));
+      if (mt[2] !== await firmaTarjeta(env, mt[1])) return html("<!doctype html><meta charset=utf-8><p>Esta tarjeta no existe.</p>", 404);
+      let c = null; try { c = await leerDoc(env, "clientes/" + mt[1]); } catch {}
+      if (!c) return html("<!doctype html><meta charset=utf-8><p>No pude abrir tu tarjeta. Probá otra vez en un rato.</p>", 503);
+      c.__id = mt[1];
+      return html(paginaTarjeta(c, await programaTM(env)));
     }
     // La app Meraki CRM manda la sesión de Jose. Solo se acepta si es de verdad la cuenta de Jose.
     if (u.pathname === "/vincular" && req.method === "POST") {

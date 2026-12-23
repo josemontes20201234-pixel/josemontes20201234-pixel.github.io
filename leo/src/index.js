@@ -438,6 +438,14 @@ const HERRAMIENTAS = [
   },
 ];
 
+// Tarjeta Meraki del que escribe por WhatsApp (solo la de su mismo número). Se enciende con LEO_TARJETA="1".
+const MI_TARJETA = {
+  name: "mi_tarjeta",
+  description: "Solo en WhatsApp: la Tarjeta Meraki del cliente que te escribe (por su mismo número): sellos que lleva, cuántos le faltan, el premio y el enlace a su tarjeta. Usala cuando pregunte por sus sellos, su tarjeta o cuánto le falta para el premio. Decile el conteo en una frase y pasale el enlace tal cual («tocá aquí para ver tu tarjeta»). Si no aparece tarjeta con ese número, decile con amabilidad que Jose la revisa cuando venga y no inventés números.",
+  input_schema: { type: "object", properties: {} },
+};
+const herramientasLeo = (env, canal) => canal === "whatsapp" && env.LEO_TARJETA === "1" ? [...HERRAMIENTAS, MI_TARJETA] : HERRAMIENTAS;
+
 /* ---------- Bots de Meraki: tope de gasto de Leo, modelo barato y pausa general (plan de bots, 19 dic 2026) ---------- */
 // Jose puso $20 al mes para los bots: Leo (clientes) usa hasta LEO_TOPE y el agente de correos su AGENTE_LIMITE ($3).
 // Al 75 % le avisa a Jose; desde el 90 % contesta con Haiku (mucho más barato); al 100 % deja un mensaje fijo y le avisa.
@@ -481,7 +489,7 @@ async function llamarClaude(env, mensajes, canal, extra = "", modelo = "") {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.LEO_ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
-      model: modelo, max_tokens: 700, system: sistema(env, canal, extra, jose, especial), tools: HERRAMIENTAS, messages: mensajes,
+      model: modelo, max_tokens: 700, system: sistema(env, canal, extra, jose, especial), tools: herramientasLeo(env, canal), messages: mensajes,
       // between_tools es solo de Sonnet 5.5; Haiku 5.5 acepta disabled con el esfuerzo de fábrica (medium)
       ...(barato ? { thinking: { type: "disabled" } } : env.LEO_PENSAR ? { thinking: { type: env.LEO_PENSAR } } : {}),
       ...(!barato && env.LEO_ESFUERZO ? { output_config: { effort: env.LEO_ESFUERZO } } : {}),
@@ -505,6 +513,11 @@ async function ejecutar(env, nombre, input, ctx) {
   if (nombre === "pedido_tienda") {
     await avisarJose(env, "🛍️ Pedido de tienda por Leo (" + ctx.canal + "): " + input.productos + " · Total " + input.total + " · " + input.nombre + " · WhatsApp " + input.whatsapp + (ctx.alias ? " · " + ctx.alias : ""));
     return { ok: true, nota: "Pedido enviado a Jose. Él le escribe por WhatsApp para el pago y le avisa cuando llegue." };
+  }
+  if (nombre === "mi_tarjeta") {
+    if (ctx.canal !== "whatsapp" || !ctx.usuario || env.LEO_TARJETA !== "1") return { error: "No disponible." };
+    try { return JSON.parse(await conector(env, "leo_mensajes", { solo: "tarjeta", tel: ctx.usuario })); }
+    catch { return { error: "No pude ver la tarjeta ahorita. Decile que Jose se la revisa." }; }
   }
   if (nombre === "avisar_a_jose" && input.pasar_a_jose && ctx.canal === "whatsapp" && ctx.usuario) { // el cliente quiere hablar con Jose
     await env.LEO.put("wa:conjose:" + ctx.usuario, String(Date.now()), { expirationTtl: CONJOSE_S });
