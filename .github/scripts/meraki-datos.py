@@ -29,7 +29,7 @@ TARJETA_RESPETA_HASTA = "2027-01-31"
 ANIVERSARIO = ("2026-12-08", "2026-12-13")
 ANIVERSARIO_AVISO = "2026-12-01"    # la página lo anuncia desde el 1 de diciembre
 REFERIDOS_HASTA = "2026-12-31"
-DOMICILIO = "Servicio a domicilio en Apopa, Nejapa y Tonacatepeque: desde $2.00 extra según la zona, se agenda por WhatsApp."
+DOMICILIO = "Servicio a domicilio, se suma al servicio y se agenda por WhatsApp: $3.00 extra en Apopa y $5.00 extra en Nejapa y Tonacatepeque."
 
 hoy = os.environ.get("HOY") or datetime.now(timezone(timedelta(hours=-6))).strftime("%Y-%m-%d")
 
@@ -79,8 +79,8 @@ ofertas.append({
     "@type": "Offer",
     "itemOffered": {"@type": "Service", "name": "Servicio a domicilio",
                     "description": "Corte en tu casa en Apopa, Nejapa o Tonacatepeque. Se agenda por WhatsApp."},
-    "priceSpecification": {"@type": "PriceSpecification", "minPrice": "2.00", "priceCurrency": "USD",
-                           "description": "Costo extra que se suma al servicio, según la zona."},
+    "priceSpecification": {"@type": "PriceSpecification", "minPrice": "3.00", "maxPrice": "5.00", "priceCurrency": "USD",
+                           "description": "Costo extra que se suma al servicio: $3.00 en Apopa y $5.00 en Nejapa y Tonacatepeque."},
 })
 datos["hasOfferCatalog"] = {"@type": "OfferCatalog", "name": "Servicios de Meraki Barbershop", "itemListElement": ofertas}
 datos["potentialAction"] = {
