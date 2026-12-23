@@ -12,8 +12,8 @@ IG_USUARIO = "meraki20256"
 # Sonnet sin pensar antes de contestar (piensa solo entre herramientas): igual de bueno y sin pausas largas
 LEO_PENSAR = "between_tools"
 # Huella (SHA-256) de la clave de avisos de la app Meraki CRM. La clave no está aquí: solo la huella.
-# WhatsApp (YCloud): huella del token que va en la dirección del webhook; el token solo lo tiene Jose
-WA_HOOK_HASH = "a9c1983c4e86639414cdd4f1725086df92f3f7fc4494c0310bf1c1105e73cbec"
+# WhatsApp (YCloud): huella del token que va en la dirección del webhook; el token solo lo tiene Jose (nuevo el 23 dic 2026)
+WA_HOOK_HASH = "08b6d99301c273d9aa34c860cc3f401aa638e38200ba49ae090daa021103de8b"
 # Tope de gasto de Zeus (chat, llamadas y la burbuja) por mes, en dólares: Jose escogió $30 el 11 dic 2026.
 # Desde la app (Ajustes › Tope del mes) lo puede cambiar a $3, $5, $10, $20 o $30; nunca más de $30.
 OJO_LIMITE = "30"
