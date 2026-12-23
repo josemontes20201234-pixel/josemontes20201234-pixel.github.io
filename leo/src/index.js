@@ -1123,6 +1123,10 @@ const joseContesto = async (env, cliente, desde) => { const t = await manoWA(env
    si a los cercanoEscribir minutos sigue sin responder, Leo les dice que Jose anda trabajando y se lo recuerda a Jose. */
 const LLAVE_CERCANOS = "wa:cercanos:pend";
 async function pendientesCercanos(env) { try { return JSON.parse((await env.LEO.get(LLAVE_CERCANOS)) || "{}") || {}; } catch { return {}; } }
+// Si alguien del círculo cercano le da las gracias a Leo después de su mensaje, Leo le contesta una sola vez algo corto y se calla.
+const CERCLEO_S = 12 * 3600;
+const GRACIAS_LEO = "¡Con gusto! 😊 Ya le avisé a Jose.";
+const esGracias = (t) => { t = String(t || "").trim(); return t.length > 0 && t.length <= 60 && !t.includes("?") && /gracias|grax|grx|graci|thank|🙏|👍|❤️|🫶/i.test(t); };
 async function anotarCercano(env, numero, nombre, de) {
   const p = await pendientesCercanos(env);
   if (p[numero]) return; // se cuenta desde el primer mensaje sin respuesta
@@ -1151,6 +1155,7 @@ async function revisarCercanos(env) {
       try { // sin nombre en el saludo: en la lista Jose los anota como «Mi esposa», «Mamá»…
         await enviarYCloud(cfg.clave, x.de, numero, { type: "text", text: { body: "Hola 👋 Soy Leo, el asistente de Jose. Al parecer Jose anda trabajando y todavía no ha visto tu mensaje; ya le recordé que te escriba en cuanto pueda 🙏" } });
         await avisarJose(env, "⏰ Recordatorio: escribile a " + quien + ". Lleva " + cfg.cercanoEscribir + " minutos esperando y Leo le dijo que andás trabajando.");
+        await env.LEO.put("wa:cercleo:" + numero, String(Date.now()), { expirationTtl: CERCLEO_S });
       } catch (e) {
         await avisarJose(env, "⏰ Escribile a " + quien + ": lleva " + cfg.cercanoEscribir + " minutos esperando (Leo no le pudo mandar el aviso).");
         await diag(env, "wa", { ok: false, paso: "cercano", error: String((e && e.message) || e).slice(0, 160) });
@@ -1191,7 +1196,15 @@ async function recibirWhatsApp(env, ev) {
   const cliente = digitos(m.from);
   if (!cliente || !cfg.activo || !cfg.clave || !env.CHAT_WA) return;
   if (await botsPausados(env)) return; // pausa general: Jose atiende todo a mano
-  if (cercanoWA(cfg, cliente)) { await anotarCercano(env, cliente, (personaWA(cfg, cliente) || {}).nombre || String((m.customerProfile || {}).name || "").slice(0, 40), digitos(m.to)); return; }
+  if (cercanoWA(cfg, cliente)) {
+    const tc = String(m.type === "text" ? ((m.text || {}).body || "") : "");
+    if ((await env.LEO.get("wa:cercleo:" + cliente)) && !(await env.LEO.get("wa:cercgr:" + cliente)) && esGracias(tc)) {
+      await env.LEO.put("wa:cercgr:" + cliente, "1", { expirationTtl: CERCLEO_S });
+      try { await enviarYCloud(cfg.clave, digitos(m.to), cliente, { type: "text", text: { body: GRACIAS_LEO } }); } catch {}
+      return; // un «gracias» no vuelve a contar los 20 minutos
+    }
+    await anotarCercano(env, cliente, (personaWA(cfg, cliente) || {}).nombre || String((m.customerProfile || {}).name || "").slice(0, 40), digitos(m.to)); return;
+  }
   if (ignoradoWA(cfg, cliente)) return;
   await env.LEO.put("wa:ult:" + cliente, String(Date.now()), { expirationTtl: 86400 }); // abre la ventana de 24 h de Meta
   const tipo = String(m.type || "");

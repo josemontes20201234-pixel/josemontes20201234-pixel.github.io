@@ -130,6 +130,23 @@ await prueba("círculo cercano: no se le contesta; a los 20 min avisa a Jose y a
   assert.match(enviados[0].text.body, /^Hola 👋 Soy Leo, el asistente de Jose/);
   assert.match(avisos(), /Recordatorio: escribile a Mi esposa/);
   assert.equal(kv.get("wa:cercanos:pend"), undefined);
+  assert.ok(kv.get("wa:cercleo:50370000001")); // queda marcado para contestar un «gracias»
+});
+
+await prueba("círculo cercano: si da las gracias después del mensaje de Leo, Leo contesta una sola vez y no vuelve a contar", async () => {
+  await entra("50370000001", "Gracias Leo");
+  assert.equal(enviados.length, 0); // antes de que Leo le escriba, el gracias es para Jose
+  kv.delete("wa:cercanos:pend");
+  kv.set("wa:cercleo:50370000001", String(ahora));
+  await entra("50370000001", "Ok gracias Leo 🙏");
+  assert.equal(enviados.length, 1);
+  assert.equal(enviados[0].text.body, "¡Con gusto! 😊 Ya le avisé a Jose.");
+  assert.equal(kv.get("wa:cercanos:pend"), undefined);
+  await entra("50370000001", "Gracias");
+  assert.equal(enviados.length, 1);
+  await entra("50370000001", "¿Y a qué hora sale?");
+  assert.equal(enviados.length, 1);
+  assert.match(kv.get("wa:cercanos:pend"), /50370000001/);
 });
 
 await prueba("círculo cercano: si Jose le contesta a mano, no hay aviso ni mensaje", async () => {
