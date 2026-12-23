@@ -68,6 +68,8 @@ const buscarServicio = (lista, nombre) => {
 };
 const listaPrecios = (lista) => lista.map((s) => "  • " + s[0] + " $" + s[1].toFixed(2) + ": " + s[2] + ".");
 const HORAS = [6, 7, 8, 9, 10, 11, 13, 14, 15, 16]; // bloques de una hora; 12 a 1 es almuerzo
+// Corte a domicilio (Jose, 23 dic 2026): extra por zona y aparta dos horas seguidas por el viaje.
+const DOMICILIO = { Apopa: 3, Nejapa: 5, Tonacatepeque: 5 };
 // Waze lleva directo al pin de Google Maps (Plus Code RR2C+69R, Apopa)
 const WAZE = "https://waze.com/ul?ll=13.8006125,-89.1791094&navigate=yes";
 const DIAS_ADELANTE = 14;
@@ -201,7 +203,7 @@ function lineasHorario(lista, hoy) {
 }
 
 /* ---------- Firestore (reglas públicas de citas y ocupado) ---------- */
-async function horasLibres(fecha, env) {
+async function horasLibres(fecha, env, domicilio = false) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "Fecha inválida. Usá el formato AAAA-MM-DD." };
   const hoy = ymdSV(Date.now());
   if (fecha < hoy) return { error: "Esa fecha ya pasó." };
@@ -235,7 +237,9 @@ async function horasLibres(fecha, env) {
   const minimo = Date.now() + 3600e3; // mínimo una hora de aviso
   const libres = HORAS.filter((h) => !ocupadas.has(fecha + "_" + String(h).padStart(2, "0")) && instante(fecha, h).getTime() >= minimo
     && h * 60 >= dia.abre && h * 60 + 60 <= dia.cierra);
-  const out = { fecha, dia: DL[diaSemana(fecha)], libres: libres.map((h) => ({ hora: h, texto: hTxt(h) })) };
+  const usables = domicilio ? libres.filter((h) => libres.includes(h + 1)) : libres; // a domicilio: esa hora y la siguiente
+  const out = { fecha, dia: DL[diaSemana(fecha)], libres: usables.map((h) => ({ hora: h, texto: hTxt(h) })) };
+  if (domicilio) out.nota_domicilio = "Son las horas de inicio con dos horas seguidas libres (el domicilio aparta también la hora siguiente).";
   if (dia.especial) out.nota = "Ese día Jose atiende de " + horaMinTxt(dia.abre) + " a " + horaMinTxt(dia.cierra) + " (horario especial que avisó Jose).";
   return out;
 }
@@ -251,7 +255,7 @@ async function citasDelCliente(env, ctx) {
   } catch { return []; }
 }
 
-async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra }, env, ctx) {
+async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, domicilio, direccion }, env, ctx) {
   hora = Number(hora);
   const previas = await citasDelCliente(env, ctx);
   const misma = previas.find((c) => c.fecha === fecha && Number(c.hora) === hora);
@@ -265,7 +269,12 @@ async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra }, e
   if (nombre.length < 2 || nombre.length > 50) return { error: "Falta el nombre del cliente." };
   if (!/^[67]\d{7}$/.test(tel)) return { error: "El WhatsApp debe tener 8 dígitos y empezar con 6 o 7." };
   if (!HORAS.includes(hora)) return { error: "Esa hora no es de atención." };
-  const dispo = await horasLibres(fecha, env);
+  const extra = domicilio ? DOMICILIO[domicilio] : 0;
+  if (domicilio && !extra) return { error: "Solo vamos a domicilio en " + Object.keys(DOMICILIO).join(", ") + ". Para otra zona usá avisar_a_jose." };
+  direccion = String(direccion || "").trim().slice(0, 160);
+  if (domicilio && direccion.length < 5) return { error: "Falta la dirección del domicilio (colonia, calle, casa y un punto de referencia)." };
+  if (domicilio) nota = ("🏠 A domicilio en " + domicilio + " (+$" + extra + "): " + direccion + ". Ocupa también la hora siguiente. " + nota).slice(0, 300);
+  const dispo = await horasLibres(fecha, env, !!domicilio);
   if (dispo.error) return dispo;
   if (!dispo.libres.some((x) => x.hora === hora)) return { error: "Esa hora ya no está libre.", libres: dispo.libres };
   const id = fecha + "_" + String(hora).padStart(2, "0");
@@ -284,16 +293,21 @@ async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra }, e
         update: { name: "projects/meraki-barbershop/databases/(default)/documents/ocupado/" + id, fields: { cuando } },
         currentDocument: { exists: false },
       },
+      ...(domicilio ? [{ // la hora del viaje queda ocupada para la web y para Leo
+        update: { name: "projects/meraki-barbershop/databases/(default)/documents/ocupado/" + fecha + "_" + String(hora + 1).padStart(2, "0"), fields: { cuando: { timestampValue: instante(fecha, hora + 1).toISOString() } } },
+        currentDocument: { exists: false },
+      }] : []),
     ] }),
   });
   if (!r.ok) return { error: r.status === 409 ? "Esa hora se acaba de ocupar." : "No se pudo guardar la cita (" + r.status + ")." };
-  const resumen = serv[0] + " · " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " · " + nombre + " · " + tel;
+  const precio = serv[1] + extra;
+  const resumen = serv[0] + (domicilio ? " a domicilio (" + domicilio + ", +$" + extra + ")" : "") + " · " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " · " + nombre + " · " + tel + (domicilio ? " · " + direccion : "");
   if (env && ctx && ctx.usuario) { // se anota para este cliente; se borra sola un día después de la última cita
-    const lista = [...previas, { fecha, hora, resumen, precio: serv[1] }];
+    const lista = [...previas, { fecha, hora, resumen, precio }];
     const hasta = Math.max(...lista.map((c) => instante(c.fecha, Number(c.hora)).getTime())) + 86400e3;
     try { await env.LEO.put("citas:" + ctx.canal + ":" + ctx.usuario, JSON.stringify(lista), { expirationTtl: Math.max(3600, Math.round((hasta - Date.now()) / 1000)) }); } catch {}
   }
-  return { ok: true, resumen, precio: serv[1] };
+  return { ok: true, resumen, precio };
 }
 
 /* ---------- cerebro de Leo ---------- */
@@ -336,6 +350,7 @@ function sistema(env, canal, extra = "", jose = [], especial = []) {
     "1) Preguntá qué servicio quiere y para qué día. Cada vez que vayás a mencionar horas libres, usá la herramienta horas_libres en ese momento, aunque ya la hayas usado antes en la conversación (la agenda cambia y la regla de una hora de aviso también). Nunca digás horas libres de memoria ni de mensajes anteriores.",
     "2) Pedí nombre y número de WhatsApp de 8 dígitos si aún no los tenés (si el cliente manda un número de 8 dígitos que empieza con 6 o 7, ese es su WhatsApp)" + (canal === "whatsapp" ? " (en WhatsApp ya conocés el número de quien escribe, pero confirmalo)." : "."),
     "3) Antes de guardar, repetí servicio, día, hora y nombre y esperá un «sí». Luego usá apartar_cita.",
+    "A DOMICILIO: Jose va a la casa del cliente en Apopa (+$3 sobre el precio del servicio), Nejapa (+$5) y Tonacatepeque (+$5). Si alguien lo pide: preguntá la zona y la dirección completa (colonia, calle, casa y un punto de referencia), usá horas_libres con domicilio=true (el domicilio aparta dos horas por el viaje), decile el total con el extra, y al confirmar usá apartar_cita con domicilio y direccion. Para otra zona, usá avisar_a_jose y decile que Jose le confirma.",
     "4) Si no se puede, ofrecé otras horas. Para cancelar o cambiar una cita, usá avisar_a_jose (todavía no podés cancelar vos).",
     "5) Comprobante: vos no podés mandar mensajes por WhatsApp, correos ni archivos; nunca lo prometás. Si piden comprobante, deciles que este chat es su confirmación (pueden tomarle captura) y repetiles servicio, día, hora, nombre y precio.",
     "",
@@ -385,8 +400,8 @@ function sistema(env, canal, extra = "", jose = [], especial = []) {
 const HERRAMIENTAS = [
   {
     name: "horas_libres",
-    description: "Devuelve las horas libres de un día (formato AAAA-MM-DD).",
-    input_schema: { type: "object", properties: { fecha: { type: "string" } }, required: ["fecha"] },
+    description: "Devuelve las horas libres de un día (formato AAAA-MM-DD). Con domicilio=true devuelve solo las horas que tienen también libre la siguiente.",
+    input_schema: { type: "object", properties: { fecha: { type: "string" }, domicilio: { type: "boolean" } }, required: ["fecha"] },
   },
   {
     name: "apartar_cita",
@@ -401,6 +416,8 @@ const HERRAMIENTAS = [
         servicio: { type: "string", enum: [...new Set([...SERVICIOS, ...SERVICIOS_NUEVOS].map((s) => s[0]))] },
         nota: { type: "string" },
         otra: { type: "boolean", description: "true solo si el cliente ya tiene una cita y confirmó que quiere OTRA además de esa" },
+        domicilio: { type: "string", enum: Object.keys(DOMICILIO), description: "Solo si el corte es a domicilio: la zona" },
+        direccion: { type: "string", description: "Solo a domicilio: colonia, calle, número de casa y un punto de referencia" },
       },
       required: ["fecha", "hora", "nombre", "tel", "servicio"],
     },
@@ -479,7 +496,7 @@ async function llamarClaude(env, mensajes, canal, extra = "", modelo = "") {
 }
 
 async function ejecutar(env, nombre, input, ctx) {
-  if (nombre === "horas_libres") return horasLibres(input.fecha, env);
+  if (nombre === "horas_libres") return horasLibres(input.fecha, env, !!input.domicilio);
   if (nombre === "apartar_cita") {
     const r = await apartarCita(input, env, ctx);
     if (r.ok && !r.ya_estaba_apartada) await avisarJose(env, "📅 Nueva cita por Leo (" + ctx.canal + "): " + r.resumen + (ctx.alias ? " · " + ctx.alias : ""));
