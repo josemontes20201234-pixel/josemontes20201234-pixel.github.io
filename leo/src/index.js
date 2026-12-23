@@ -1169,12 +1169,12 @@ async function recibirWhatsApp(env, ev) {
   if (ev.type !== "whatsapp.inbound_message.received") return;
   const m = ev.whatsappInboundMessage || {};
   const cliente = digitos(m.from);
+  if (cliente) await env.LEO.put("wa:ult:" + cliente, String(Date.now()), { expirationTtl: 86400 }); // abre la ventana de 24 h de Meta
   if (!cliente || !cfg.activo || !cfg.clave || !env.CHAT_WA) return;
   if (await botsPausados(env)) return; // pausa general: Jose atiende todo a mano
   if (cercanoWA(cfg, cliente)) { await anotarCercano(env, cliente, (personaWA(cfg, cliente) || {}).nombre || String((m.customerProfile || {}).name || "").slice(0, 40), digitos(m.to)); return; }
   if (ignoradoWA(cfg, cliente)) return;
   if (await chatHoyWA(env, cliente)) return;
-  await env.LEO.put("wa:ult:" + cliente, String(Date.now()), { expirationTtl: 86400 }); // abre la ventana de 24 h de Meta
   const tipo = String(m.type || "");
   const cuerpo = m[tipo] || {};
   const texto = tipo === "text" ? (cuerpo.body || "")
@@ -1292,6 +1292,24 @@ async function mensajesAuto(env) {
   }
   if (hechos.length) await avisarJose(env, "🦁 Leo mandó por WhatsApp:\n" + hechos.join("\n"));
 }
+// Jose manda un mensaje con sus propias palabras desde Meraki CRM (a cualquiera, también al círculo cercano).
+// Primero se revisa (para y texto) y solo sale cuando Jose confirma. WhatsApp deja texto libre solo dentro de las 24 h.
+async function enviarComoJose(env, cfg, e) {
+  const para = numeroWA(e && e.para), texto = String((e && e.texto) || "").trim();
+  if (para.length < 10 || para.length > 15) return { error: "Ese número no se ve bien" };
+  if (!texto || texto.length > 1000) return { error: texto ? "El mensaje es muy largo (máximo 1000 letras)" : "Escribí el mensaje" };
+  if (!cfg.clave) return { error: "Falta la clave de YCloud" };
+  const p = personaWA(cfg, para), ventana = await ventanaAbierta(env, para);
+  const vista = { ok: true, para, nombre: (p && p.nombre) || "", texto, ventana };
+  if (!e.confirmar) return vista;
+  if (!ventana) return { ...vista, ok: false, error: "Hace más de 24 horas que no te escribe, y WhatsApp no deja mandarle texto libre desde Leo. Mandáselo desde tu WhatsApp." };
+  try { await enviarYCloud(cfg.clave, NUMERO_MERAKI, para, { type: "text", text: { body: texto } }); }
+  catch (err) { return { ...vista, ok: false, error: "YCloud no lo mandó: " + String(err.message || err).slice(0, 120) }; }
+  if (!cercanoWA(cfg, para)) await env.LEO.put("wa:mano:" + para, ymdSV(Date.now()), { expirationTtl: 2 * 86400 }); // vos le escribiste: Leo se hace a un lado hoy
+  else await quitarCercano(env, para).catch(() => {}); // ya le contestaste: sin aviso ni mensaje de respaldo
+  return { ...vista, enviado: true };
+}
+
 // Respuestas a los botones de esos mensajes que no necesitan a Claude
 async function botonAuto(env, cfg, cliente, texto) {
   const t = String(texto || "").trim().toLowerCase();
@@ -2216,6 +2234,10 @@ export default {
         let b = null;
         try { b = await request.json(); } catch {}
         if (!b || typeof b !== "object") return json({ error: "Formato inválido" }, 400);
+        if (b.enviar && typeof b.enviar === "object") { // mandar un mensaje como Jose (no toca los ajustes)
+          if (!okApp) return new Response("No autorizado", { status: 403 });
+          return json(await enviarComoJose(env, cfg, b.enviar));
+        }
         if (typeof b.clave === "string") {
           const clave = b.clave.trim();
           if (clave && !/^[\w.-]{16,200}$/.test(clave)) return json({ error: "Esa clave no parece de YCloud" }, 400);

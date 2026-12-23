@@ -1400,7 +1400,7 @@ async function leoGuardar(lista, msg) {
 }
 
 /* ================================================================ Leo en WhatsApp (YCloud) */
-let waDatos = null, waCuando = 0, waCambiarClave = false, waTipo = "cercano";
+let waDatos = null, waCuando = 0, waCambiarClave = false, waTipo = "cercano", waEnv = {para: "", texto: "", vista: null, enviando: false};
 // Tipos de la lista: sin tipo = Leo no le contesta nunca; cercano = no le contesta y te avisa si tardás; conocido = le contesta como tu asistente
 const WA_TIPOS = [["cercano", "Círculo cercano"], ["conocido", "Conocido"], ["", "No contestar nunca"]];
 const waTipoTxt = (x, d) => x.tipo === "cercano" ? "Círculo cercano · te avisa a los " + (d.cercanoAviso || 20) + " min y a los " + (d.cercanoEscribir || 60) + " Leo le dice que andás trabajando"
@@ -1441,6 +1441,22 @@ function waPintar() {
   h += (d.ignorar || []).map(x => '<div class="row" style="margin-top:10px;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div>' + esc(x.nombre || "Sin nombre") + '</div><div class="small mut">' + esc(numVer(x.numero)) + ' · ' + esc(waTipoTxt(x, d)) + '</div></div><button class="mini" data-waborrar="' + esc(x.numero) + '">Borrar</button></div>').join("") || '<div class="small mut" style="margin-top:8px">Todavía no hay números.</div>';
   h += '<div class="chips" id="waTipos" style="margin-top:12px">' + WA_TIPOS.map(([k, n]) => '<button class="chip' + (waTipo === k ? " on" : "") + '" data-watipo="' + k + '">' + n + '</button>').join("") + '</div>';
   h += '<div class="row" style="margin-top:8px;gap:8px"><input type="text" id="waNom" placeholder="Nombre" style="flex:1;min-width:0"><input type="tel" id="waNum" placeholder="7000-0000" style="flex:1;min-width:0"></div><button class="btn full" style="margin-top:8px" id="waAdd">Agregar número</button>';
+  if (d.clave) { // mandar un mensaje con tus propias palabras desde el WhatsApp de Meraki
+    const v = waEnv.vista;
+    h += '<label class="l" style="margin-top:18px">✉️ Mandar un mensaje como vos</label><div class="small mut" style="line-height:1.5">Sale desde el 6061-8603 con tus palabras tal cual, también a tu círculo cercano. Siempre te lo enseño antes de mandarlo.</div>';
+    if (!v) {
+      h += '<div class="chips" style="margin-top:10px">' + (d.ignorar || []).map(x => '<button class="chip' + (waEnv.para === x.numero ? " on" : "") + '" data-waenv="' + esc(x.numero) + '">' + esc(x.nombre || numVer(x.numero)) + '</button>').join("") + '</div>' +
+        '<input type="tel" id="waEnvNum" placeholder="O escribí el número: 7000-0000" style="margin-top:8px" value="' + esc(waEnv.para && !(d.ignorar || []).some(x => x.numero === waEnv.para) ? numVer(waEnv.para) : "") + '">' +
+        '<textarea id="waEnvTxt" rows="3" placeholder="Ej.: Ya te contesto, ando con un cliente" style="margin-top:8px;width:100%">' + esc(waEnv.texto) + '</textarea>' +
+        '<button class="btn full" style="margin-top:8px" id="waEnvRev">Revisar mensaje</button>';
+    } else {
+      h += '<div class="card" style="margin-top:10px;padding:12px"><div class="small mut">Para</div><div style="font-weight:600">' + esc(v.nombre ? v.nombre + " · " + numVer(v.para) : numVer(v.para)) + '</div>' +
+        '<div class="small mut" style="margin-top:8px">Mensaje</div><div style="white-space:pre-wrap;line-height:1.4">' + esc(v.texto) + '</div></div>';
+      if (v.ventana) h += '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" style="flex:1" id="waEnvOk"' + (waEnv.enviando ? " disabled" : "") + '>' + (waEnv.enviando ? "Mandando…" : "Mandar") + '</button><button class="btn" style="flex:1;background:transparent;color:var(--txt);border:1px solid var(--line)" id="waEnvNo">Cambiar</button></div>';
+      else h += '<div class="small warn" style="margin-top:8px;line-height:1.4">Hace más de 24 horas que no te escribe, y WhatsApp no deja que Leo le mande texto libre. Mandalo desde tu WhatsApp (gratis):</div>' +
+        '<div class="row" style="margin-top:8px;gap:8px"><button class="btn" style="flex:1" id="waEnvApp">Abrir en WhatsApp</button><button class="btn" style="flex:1;background:transparent;color:var(--txt);border:1px solid var(--line)" id="waEnvNo">Cambiar</button></div>';
+    }
+  }
   L.innerHTML = h;
 }
 
@@ -1495,6 +1511,29 @@ function pintarAjustes() {
       b.disabled = true; await waGuardar({clave}, "Clave guardada ✓"); b.disabled = false; return;
     }
     if (b.dataset.watipo !== undefined) { waTipo = b.dataset.watipo; waPintar(); return; }
+    if (b.dataset.waenv !== undefined) { waEnv.texto = ($("#waEnvTxt") || {}).value || waEnv.texto; waEnv.para = b.dataset.waenv; waPintar(); return; }
+    if (b.id === "waEnvRev") {
+      const escrito = $("#waEnvNum").value.replace(/\D/g, ""), para = escrito ? (escrito.length === 8 ? "503" + escrito : escrito) : waEnv.para;
+      waEnv.texto = $("#waEnvTxt").value.trim(); waEnv.para = para;
+      if (!para) { toast("Escogé a quién"); return; }
+      if (!waEnv.texto) { toast("Escribí el mensaje"); return; }
+      b.disabled = true;
+      const r = await waPedir("POST", {enviar: {para, texto: waEnv.texto}});
+      b.disabled = false;
+      if (r.estado === 200 && r.json && r.json.ok) { waEnv.vista = r.json; waPintar(); }
+      else toast(r.json && r.json.error ? r.json.error : r.estado === 0 ? "Sin conexión" : "No se pudo revisar: " + errorDe(r));
+      return;
+    }
+    if (b.id === "waEnvNo") { waEnv.vista = null; waPintar(); return; }
+    if (b.id === "waEnvApp" && waEnv.vista) { abrir("https://wa.me/" + waEnv.vista.para + "?text=" + encodeURIComponent(waEnv.vista.texto)); waEnv = {para: "", texto: "", vista: null, enviando: false}; waPintar(); return; }
+    if (b.id === "waEnvOk" && waEnv.vista && !waEnv.enviando) {
+      waEnv.enviando = true; waPintar();
+      const v = waEnv.vista, r = await waPedir("POST", {enviar: {para: v.para, texto: v.texto, confirmar: true}});
+      waEnv.enviando = false;
+      if (r.estado === 200 && r.json && r.json.enviado) { waEnv = {para: "", texto: "", vista: null, enviando: false}; waPintar(); toast("Mandado a " + (v.nombre || numVer(v.para)) + " ✓"); }
+      else { if (r.json && r.json.ventana === false) waEnv.vista = r.json; waPintar(); toast(r.json && r.json.error ? r.json.error : r.estado === 0 ? "Sin conexión: no se mandó" : "No se mandó: " + errorDe(r)); }
+      return;
+    }
     if (b.id === "waPausa") {
       const pausar = !waDatos.pausa;
       b.disabled = true; await waGuardar({pausa: pausar}, pausar ? "Bots en pausa ⏸️" : "Los bots siguen trabajando ▶️"); b.disabled = false; return;

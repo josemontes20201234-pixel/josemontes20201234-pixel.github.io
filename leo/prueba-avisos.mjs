@@ -9,7 +9,7 @@ const HOOK = "h".repeat(32);
 let ahora, kv, enviados, datos;
 Date.now = () => ahora;
 const env = {
-  WA_HOOK_HASH: sha(HOOK), AUTO_VUELTA: "1", AUTO_RECORDATORIO: "1", AUTO_RESENA: "1", AUTO_CUMPLE: "1",
+  WA_HOOK_HASH: sha(HOOK), AVISOS_HASH: sha("a".repeat(40)), AUTO_VUELTA: "1", AUTO_RECORDATORIO: "1", AUTO_RESENA: "1", AUTO_CUMPLE: "1",
   LEO: {
     get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, String(v)); }, delete: async (k) => { kv.delete(k); },
     list: async ({ prefix }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }),
@@ -106,5 +106,32 @@ await prueba("cumpleaños: a las 9 lo felicita con el regalo, una vez al año, y
   assert.equal(enviados.length, 1);
   assert.equal(enviados[0].template.name, "meraki_cumple");
   assert.equal(kv.get("cumple:reciente:50378802427"), "2026-12-26");
+});
+const ajustes = (cuerpo, clave = "a".repeat(40)) => worker.fetch(new Request("https://x/whatsapp-ajustes", { method: "POST", headers: { "x-avisos": clave },
+  body: JSON.stringify(cuerpo) }), env, ctx).then(async (r) => ({ estado: r.status, j: await r.json().catch(() => null) }));
+await prueba("mandar como Jose: primero enseña, solo manda al confirmar, y sirve con el círculo cercano", async () => {
+  en("2026-12-23T15:00:00Z");
+  kv.set("wa:ult:50370000001", String(ahora - 2 * 3600e3)); // la esposa le escribió hace 2 horas
+  const v = await ajustes({ enviar: { para: "7000-0001", texto: "Ya te contesto, ando con un cliente" } });
+  assert.equal(v.j.ok, true); assert.equal(v.j.ventana, true); assert.equal(v.j.nombre, "Mi esposa"); assert.equal(enviados.length, 0);
+  const r = await ajustes({ enviar: { para: "50370000001", texto: "Ya te contesto, ando con un cliente", confirmar: true } });
+  assert.equal(r.j.enviado, true);
+  assert.deepEqual(enviados[0], { from: "+50360618603", to: "+50370000001", type: "text", text: { body: "Ya te contesto, ando con un cliente" } });
+});
+await prueba("mandar como Jose: fuera de las 24 h no manda y lo dice", async () => {
+  en("2026-12-23T15:00:00Z");
+  const r = await ajustes({ enviar: { para: "77778888", texto: "Hola", confirmar: true } });
+  assert.equal(r.j.ok, false); assert.equal(r.j.ventana, false); assert.match(r.j.error, /24 horas/); assert.equal(enviados.length, 0);
+});
+await prueba("mandar como Jose: sin la clave de la app no se puede", async () => {
+  const r = await ajustes({ enviar: { para: "77778888", texto: "Hola", confirmar: true } }, "z".repeat(40));
+  assert.equal(r.estado, 403); assert.equal(enviados.length, 0);
+});
+await prueba("el mensaje de alguien del círculo cercano abre la ventana de 24 h", async () => {
+  en("2026-12-23T15:00:00Z");
+  await worker.fetch(new Request("https://x/whatsapp/" + HOOK, { method: "POST", body: JSON.stringify({ type: "whatsapp.inbound_message.received",
+    whatsappInboundMessage: { id: "c1", from: "+50370000001", to: "+50360618603", type: "text", text: { body: "¿A qué hora venís?" } } }) }), env, ctx);
+  await Promise.all(ctx.tareas.splice(0));
+  assert.equal(kv.get("wa:ult:50370000001"), String(ahora));
 });
 console.log(n + " pruebas pasaron");
