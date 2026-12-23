@@ -53,15 +53,16 @@ const avisos = () => [...kv.keys()].filter((k) => /^aviso:\d/.test(k)).map((k) =
 const entra = (from, texto = "Hola") => worker.fetch(new Request("https://x/whatsapp/" + HOOK, { method: "POST", body: JSON.stringify({
   type: "whatsapp.inbound_message.received", whatsappInboundMessage: { id: "m" + Math.random(), from: "+" + from, to: "+50360618603", type: "text", text: { body: texto }, customerProfile: { name: "Perfil" } } }) }), env, ctx)
   .then(async (r) => { await Promise.all(ctx.tareas.splice(0)); return r; });
-const eco = (to) => worker.fetch(new Request("https://x/whatsapp/" + HOOK, { method: "POST", body: JSON.stringify({
-  type: "whatsapp.smb.message.echoes", whatsappMessage: { to: "+" + to, from: "+50360618603" } }) }), env, ctx).then(async () => { await Promise.all(ctx.tareas.splice(0)); });
+const eco = (to, texto) => worker.fetch(new Request("https://x/whatsapp/" + HOOK, { method: "POST", body: JSON.stringify({
+  type: "whatsapp.smb.message.echoes", whatsappMessage: { to: "+" + to, from: "+50360618603", ...(texto ? { type: "text", text: { body: texto } } : {}) } }) }), env, ctx).then(async () => { await Promise.all(ctx.tareas.splice(0)); });
 const minuto = () => worker.scheduled({ cron: "* * * * *" }, env, ctx);
-async function chatWA(cliente, texto) { // corre el chat de un cliente como lo hace el Durable Object
+async function chatWA(cliente, texto, llego) { // corre el chat de un cliente como lo hace el Durable Object
   const guardado = new Map();
   const state = { storage: { get: async (k) => guardado.get(k), put: async (k, v) => guardado.set(k, v), delete: async (k) => guardado.delete(k), setAlarm: async () => {} } };
   const c = new ChatWA(state, env);
-  await c.fetch(new Request("https://chat/encolar", { method: "POST", body: JSON.stringify({ id: "x" + Math.random(), de: "50360618603", cliente, nombre: "", tipo: "text", texto }) }));
+  await c.fetch(new Request("https://chat/encolar", { method: "POST", body: JSON.stringify({ id: "x" + Math.random(), de: "50360618603", cliente, nombre: "", tipo: "text", texto, ...(llego ? { llego } : {}) }) }));
   await c.alarm();
+  return guardado;
 }
 let n = 0;
 async function prueba(nombre, fn) { reiniciar(); await fn(); n++; console.log("✓ " + nombre); }
@@ -188,4 +189,26 @@ await prueba("Telegram: los avisos llegan, y solo el chat de Jose puede pausar",
   assert.ok(avisosTG.some((a) => a.chat_id === "555" && /hace 20 minutos/.test(a.text)));
 });
 
+await prueba("cliente: aunque Jose le escribió a mano hoy, Leo le sigue contestando y sabe lo que Jose dijo", async () => {
+  await eco("50377778888", "Mañana te espero a las 9");
+  ahora += 10 * 60e3;
+  await chatWA("50377778888", "¿Y cuánto es el corte moderno?", ahora);
+  assert.equal(claude.length, 1);
+  assert.match(JSON.stringify(claude[0].system), /Mañana te espero a las 9/);
+  assert.equal(enviados.length, 1);
+});
+await prueba("cliente: mientras Jose está en ese chat (3 minutos), Leo espera", async () => {
+  await eco("50377778888", "Dame un ratito");
+  ahora += 60e3;
+  const g = await chatWA("50377778888", "Va", ahora);
+  assert.equal(claude.length, 0);
+  assert.equal(g.get("cola").length, 1, "el mensaje queda guardado para después");
+});
+await prueba("cliente: si Jose ya contestó lo que el cliente mandó, Leo no lo repite", async () => {
+  const llego = ahora;
+  ahora += 30e3; await eco("50377778888", "Sí, a las 9");
+  ahora += 5 * 60e3;
+  await chatWA("50377778888", "¿Mañana a las 9?", llego);
+  assert.equal(claude.length, 0);
+});
 console.log(n + " pruebas pasaron");

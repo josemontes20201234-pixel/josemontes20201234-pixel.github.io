@@ -1103,7 +1103,12 @@ function limpiarIgnorar(lista) {
   }
   return out;
 }
-const chatHoyWA = async (env, cliente) => (await env.LEO.get("wa:mano:" + cliente)) === ymdSV(Date.now());
+// Jose escribió a mano en un chat: Leo NO se hace a un lado el resto del día (Jose, 23 dic 2026: «que él se encargue de
+// los clientes»). Solo espera mientras Jose está activo en ese chat (sus últimos JOSE_ACTIVO_MS) y no contesta lo que
+// Jose ya contestó. «wa:mano:<tel>» guarda la hora (ms) del último mensaje a mano de Jose.
+const JOSE_ACTIVO_MS = 3 * 60e3;
+const manoWA = async (env, cliente) => Number(await env.LEO.get("wa:mano:" + cliente)) || 0;
+const joseContesto = async (env, cliente, desde) => { const t = await manoWA(env, cliente); return t > 0 && t >= desde; };
 
 /* Círculo cercano (esposa, suegros, papás): Leo no les contesta. Si Jose no les responde en cercanoAviso minutos, le avisa;
    si a los cercanoEscribir minutos sigue sin responder, Leo les dice que Jose anda trabajando y se lo recuerda a Jose. */
@@ -1159,11 +1164,16 @@ const NOTA_CONOCIDO = (nombre) => "Quien te escribe es " + (nombre || "un conoci
 // Lo que llega de YCloud: mensajes de clientes y copias de lo que Jose manda desde la app
 async function recibirWhatsApp(env, ev) {
   const cfg = await configWA(env);
-  if (ev.type === "whatsapp.smb.message.echoes") { // Jose escribió a mano: Leo se hace a un lado en ese chat el resto del día
-    const cliente = digitos((ev.whatsappMessage || {}).to);
+  if (ev.type === "whatsapp.smb.message.echoes") { // Jose escribió a mano: Leo espera mientras él está activo y no repite lo que ya contestó
+    const wm = ev.whatsappMessage || {}, cliente = digitos(wm.to);
     if (cliente && cercanoWA(cfg, cliente)) await quitarCercano(env, cliente); // Jose ya le contestó: sin respaldo
-    if (!cliente || ignoradoWA(cfg, cliente) || (await chatHoyWA(env, cliente))) return;
-    await env.LEO.put("wa:mano:" + cliente, ymdSV(Date.now()), { expirationTtl: 2 * 86400 });
+    if (!cliente || ignoradoWA(cfg, cliente)) return;
+    await env.LEO.put("wa:mano:" + cliente, String(Date.now()), { expirationTtl: 2 * 86400 });
+    const texto = String((wm.text && wm.text.body) || (wm[wm.type] && wm[wm.type].caption) || "").trim().slice(0, 400);
+    if (texto) { // Leo lo lee para seguir la plática sin contradecir a Jose
+      let l = []; try { l = JSON.parse((await env.LEO.get("wa:jose:" + cliente)) || "[]"); } catch {}
+      await env.LEO.put("wa:jose:" + cliente, JSON.stringify([...l, { t: Date.now(), texto }].slice(-4)), { expirationTtl: 86400 });
+    }
     return;
   }
   if (ev.type !== "whatsapp.inbound_message.received") return;
@@ -1173,7 +1183,6 @@ async function recibirWhatsApp(env, ev) {
   if (await botsPausados(env)) return; // pausa general: Jose atiende todo a mano
   if (cercanoWA(cfg, cliente)) { await anotarCercano(env, cliente, (personaWA(cfg, cliente) || {}).nombre || String((m.customerProfile || {}).name || "").slice(0, 40), digitos(m.to)); return; }
   if (ignoradoWA(cfg, cliente)) return;
-  if (await chatHoyWA(env, cliente)) return;
   await env.LEO.put("wa:ult:" + cliente, String(Date.now()), { expirationTtl: 86400 }); // abre la ventana de 24 h de Meta
   const tipo = String(m.type || "");
   const cuerpo = m[tipo] || {};
@@ -1182,7 +1191,7 @@ async function recibirWhatsApp(env, ev) {
     : tipo === "button" ? (cuerpo.text || "")
     : cuerpo.caption || "";
   if ((tipo === "button" || tipo === "interactive") && (await botonAuto(env, cfg, cliente, texto).catch(() => false))) return;
-  const datos = { id: String(m.wamid || m.id || ev.id || Date.now()), de: digitos(m.to), cliente, nombre: String((m.customerProfile || {}).name || "").slice(0, 60),
+  const datos = { llego: Date.now(), id: String(m.wamid || m.id || ev.id || Date.now()), de: digitos(m.to), cliente, nombre: String((m.customerProfile || {}).name || "").slice(0, 60),
     tipo, texto: String(texto).slice(0, 2000), link: tipo === "audio" ? String(cuerpo.link || "") : "" };
   const chat = env.CHAT_WA.get(env.CHAT_WA.idFromName(cliente));
   await chat.fetch("https://chat/encolar", { method: "POST", body: JSON.stringify(datos) });
@@ -1338,6 +1347,13 @@ async function notaAuto(env, cliente) {
     : "";
 }
 
+// Lo que Jose le escribió a mano hoy a este cliente, para que Leo siga desde ahí
+async function notaJose(env, cliente) {
+  let l = []; try { l = JSON.parse((await env.LEO.get("wa:jose:" + cliente)) || "[]"); } catch {}
+  return l.length ? "\nHoy Jose le escribió a mano a este cliente en este chat (vos no lo viste en el historial): " + l.map((x) => "«" + x.texto + "»").join(" ") +
+    ". Seguí desde ahí sin contradecirlo ni repetir lo que Jose ya dijo; si Jose prometió algo que no sabés, usá avisar_a_jose." : "";
+}
+
 // Lo que Leo necesita saber cuando el chat es por WhatsApp
 const notaWhatsApp = (cliente) => "El cliente te escribe por WhatsApp desde el " + localWA(cliente) + (/^503[67]/.test(cliente) ? " (ese es su WhatsApp para la cita: no se lo pidás)" : "") +
   ". Ya estás en el WhatsApp de Meraki (6061-8603): no le pidás que escriba a otro WhatsApp; si algo es para Jose, él lo ve en este mismo chat. En WhatsApp se ven máximo 3 botones. "
@@ -1348,7 +1364,8 @@ async function atenderWhatsApp(env, cola) {
   const t0 = Date.now();
   const cfg = await configWA(env);
   const ult = cola[cola.length - 1], cliente = ult.cliente, de = ult.de;
-  if (!cfg.activo || !cfg.clave || ignoradoWA(cfg, cliente) || (await chatHoyWA(env, cliente)) || (await botsPausados(env))) return;
+  const llego = Math.max(...cola.map((x) => Number(x.llego) || 0));
+  if (!cfg.activo || !cfg.clave || ignoradoWA(cfg, cliente) || (await joseContesto(env, cliente, llego)) || (await botsPausados(env))) return;
   const conocido = (cfg.ignorar.find((x) => x.numero === cliente && x.tipo === "conocido")) || null;
   const quien = (ult.nombre ? ult.nombre + " · " : "") + localWA(cliente);
   const partes = [], paraJose = [];
@@ -1376,7 +1393,7 @@ async function atenderWhatsApp(env, cola) {
   const texto = partes.join("\n").trim();
   if (!texto) return;
 
-  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "") + (await notaAuto(env, cliente).catch(() => ""));
+  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "") + (await notaAuto(env, cliente).catch(() => "")) + (await notaJose(env, cliente).catch(() => ""));
   let salida;
   try { salida = await responder(env, "whatsapp", cliente, texto, ult.nombre || localWA(cliente), nota); }
   catch (e) {
@@ -1384,7 +1401,7 @@ async function atenderWhatsApp(env, cola) {
     await diag(env, "wa", { ok: false, paso: "pensar", error: String((e && e.message) || e).slice(0, 160) });
     return;
   }
-  if (await chatHoyWA(env, cliente)) return; // Jose contestó mientras Leo pensaba
+  if (await joseContesto(env, cliente, llego)) return; // Jose contestó mientras Leo pensaba
   const { burbujas, botones } = prepararRespuesta(salida);
   const titulos = [...new Set(botones)].slice(0, 3);
   try {
@@ -2476,8 +2493,13 @@ export class ChatWA {
   }
   async alarm() {
     const cola = (await this.state.storage.get("cola")) || [];
-    await this.state.storage.delete("cola");
     if (!cola.length) return;
+    const mano = await manoWA(this.env, cola[cola.length - 1].cliente);
+    if (Date.now() - mano < JOSE_ACTIVO_MS) { // Jose está en este chat ahorita: Leo espera a ver si él contesta
+      await this.state.storage.setAlarm(mano + JOSE_ACTIVO_MS + 1000);
+      return;
+    }
+    await this.state.storage.delete("cola");
     try { await atenderWhatsApp(this.env, cola); }
     catch (e) { await diag(this.env, "wa", { ok: false, paso: "atender", error: String((e && e.message) || e).slice(0, 160) }); }
   }
