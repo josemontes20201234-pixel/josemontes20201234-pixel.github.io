@@ -174,7 +174,10 @@ async function datosLeoMensajes(env) {
   const atendidos = vivas(D).filter(v => ahora - v.t < 6 * 3600000 && (v.items || []).some(i => esServ(i.n)) && telSV(v.tel).length === 11)
     .map(v => ({ id: v.id, nombre: String(v.nombre || "").trim(), tel: telSV(v.tel), t: v.t }));
   const cumple = cumplesEn(tm, 0).map(x => ({ nombre: String(x.nombre || "").trim(), tel: telSV(x.tel) })).filter(x => x.tel.length === 11);
-  return { hoy: ymdSV(ahora), vuelta: vuelta.sort((a, b) => a.dias - b.dias), citas_manana: citas, atendidos, cumple };
+  // Tarjetas Meraki sacadas antes del 15 de diciembre de 2026: se les respeta el precio de antes hasta el 31 de enero de 2027
+  const tarjetas_antes = tm.map(c => ({ nombre: String(c.nombre || "").trim(), tel: telSV(c.telefono), creado: c.creado ? ymdSV(new Date(c.creado).getTime()) : "" }))
+    .filter(c => c.creado && c.creado < "2026-12-15").sort((a, b) => a.creado < b.creado ? -1 : 1);
+  return { hoy: ymdSV(ahora), vuelta: vuelta.sort((a, b) => a.dias - b.dias), citas_manana: citas, atendidos, cumple, tarjetas_antes };
 }
 // Citas de la agenda (colección «citas», la misma de Leo) para los días dados (AAAA-MM-DD de El Salvador), en orden.
 async function citasDel(env, dias) {
@@ -346,7 +349,7 @@ const HERR = [
       venta: { type: "string", description: "id de la venta (de ver_movimientos o anotar_venta), ej. v_abc123" },
       cliente: { type: "string", description: "Nombre del cliente, para buscar su última venta de hoy" },
       tel: { type: "string", description: "WhatsApp del cliente si la venta no lo tiene" } } } },
-  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas y cumpleañeros de hoy, con su WhatsApp.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
 
