@@ -107,4 +107,23 @@ await prueba("cumpleaños: a las 9 lo felicita con el regalo, una vez al año, y
   assert.equal(enviados[0].template.name, "meraki_cumple");
   assert.equal(kv.get("cumple:reciente:50378802427"), "2026-12-26");
 });
+await prueba("salidas aprobadas: manda la imagen con su texto dentro de las 24 h y la borra de la cola", async () => {
+  en("2026-12-23T21:45:00Z");
+  kv.set("wa:ult:50379654713", String(ahora - 2 * 3600e3));
+  kv.set("img:abcdefghijklmnop1234", Buffer.from("png").toString("base64"));
+  kv.set("salida:1", JSON.stringify({ para: "79654713", nombre: "Caleb Ortega", texto: "¡Gracias por tu visita!", imagen: "abcdefghijklmnop1234" }));
+  await worker.scheduled({ cron: "* * * * *" }, env, ctx);
+  assert.equal(enviados.length, 1);
+  assert.deepEqual(enviados[0], { from: "+50360618603", to: "+50379654713", type: "image", image: { link: "https://meraki-leo.merakibarbershop.workers.dev/img/abcdefghijklmnop1234.png", caption: "¡Gracias por tu visita!" } });
+  assert.equal(kv.has("salida:1"), false);
+  const r = await worker.fetch(new Request("https://x/img/abcdefghijklmnop1234.png"), env, ctx);
+  assert.equal(r.headers.get("content-type"), "image/png"); assert.equal(await r.text(), "png");
+  assert.equal((await worker.fetch(new Request("https://x/img/noexiste000000000000.png"), env, ctx)).status, 404);
+});
+await prueba("salidas aprobadas: fuera de las 24 h no manda y le avisa a Jose", async () => {
+  en("2026-12-23T21:45:00Z");
+  kv.set("salida:2", JSON.stringify({ para: "77778888", texto: "Hola" }));
+  await worker.scheduled({ cron: "* * * * *" }, env, ctx);
+  assert.equal(enviados.length, 0); assert.equal(kv.has("salida:2"), false);
+});
 console.log(n + " pruebas pasaron");

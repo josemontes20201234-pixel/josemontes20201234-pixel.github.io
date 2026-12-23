@@ -1292,6 +1292,30 @@ async function mensajesAuto(env) {
   }
   if (hechos.length) await avisarJose(env, "🦁 Leo mandó por WhatsApp:\n" + hechos.join("\n"));
 }
+// Mensajes que Jose aprobó y que su asistente (Claude) deja listos en el KV: «salida:<id>» = { para, texto, imagen? }.
+// Leo los manda desde el 6061-8603 en la siguiente revisión del minuto, uno por uno, y los borra. Solo dentro de las
+// 24 h (WhatsApp no deja texto libre fuera). Las imágenes viven en «img:<clave>» (base64, 7 días) y se sirven en /img/<clave>.png.
+async function mandarSalidas(env) {
+  const { keys } = await env.LEO.list({ prefix: "salida:" });
+  if (!keys.length) return;
+  const cfg = await configWA(env);
+  for (const { name } of keys.slice(0, 5)) {
+    let m = null;
+    try { m = JSON.parse(await env.LEO.get(name)); } catch {}
+    await env.LEO.delete(name);
+    if (!m || !m.para) continue;
+    const para = numeroWA(m.para), quien = m.nombre || localWA(para);
+    if (!cfg.clave) { await avisarJose(env, "⚠️ No mandé el mensaje para " + quien + ": falta la clave de YCloud."); continue; }
+    if (!(await ventanaAbierta(env, para))) { await avisarJose(env, "⚠️ No mandé el mensaje para " + quien + ": hace más de 24 h que no te escribe y WhatsApp no deja mandarle texto libre. Mandáselo desde tu WhatsApp."); continue; }
+    const texto = String(m.texto || "").slice(0, 1000);
+    const mensaje = m.imagen && /^[a-z0-9]{16,40}$/.test(m.imagen)
+      ? { type: "image", image: { link: "https://meraki-leo.merakibarbershop.workers.dev/img/" + m.imagen + ".png", ...(texto ? { caption: texto } : {}) } }
+      : { type: "text", text: { body: texto } };
+    try { await enviarYCloud(cfg.clave, NUMERO_MERAKI, para, mensaje); await avisarJose(env, "✅ Le mandé a " + quien + " " + (m.imagen ? "la imagen" : "el mensaje") + " que aprobaste."); }
+    catch (e) { await avisarJose(env, "⚠️ No se pudo mandar el mensaje para " + quien + " (" + String(e.message || e).slice(0, 120) + "). Revisá tu saldo de YCloud."); }
+  }
+}
+
 // Respuestas a los botones de esos mensajes que no necesitan a Claude
 async function botonAuto(env, cfg, cliente, texto) {
   const t = String(texto || "").trim().toLowerCase();
@@ -2125,6 +2149,7 @@ export default {
       await mensajesAuto(env).catch((e) => diag(env, "auto", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
       return agenteCorreos(env, { claude: claudeAgente, datosMeraki }).catch((e) => console.log("agente error", String(e)));
     }
+    await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));
     await revisarCercanos(env).catch((e) => console.log("cercanos error", String(e)));
     await revisarSeguido(env).catch((e) => console.log("revision error", String(e)));
   },
@@ -2135,6 +2160,11 @@ export default {
 
     if (url.pathname === "/ojo" || url.pathname === "/ojo/vincular" || url.pathname === "/ojo/saldo") return ojo(request, env, url.pathname);
     if (url.pathname === VUELTA_GOOGLE) return vueltaDeGoogle(env, url);
+    if (url.pathname.startsWith("/img/")) { // imágenes que Leo manda por WhatsApp (clave al azar, 7 días)
+      const m = /^\/img\/([a-z0-9]{16,40})\.png$/.exec(url.pathname), b64 = m && (await env.LEO.get("img:" + m[1]));
+      if (!b64) return new Response("No encontrado", { status: 404 });
+      return new Response(Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)), { headers: { "content-type": "image/png", "cache-control": "private, max-age=3600" } });
+    }
     if (url.pathname.startsWith("/zeus/")) return zeus(request, env, url.pathname);
     if (url.pathname === "/salud") return json({ ok: true, quien: "Leo", negocio: "Meraki Barbershop", cerebro: !!env.LEO_ANTHROPIC_KEY, meta: !!env.META_APP_SECRET });
 
