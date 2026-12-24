@@ -314,6 +314,10 @@ h3.sub:first-child{margin-top:0}
     <label>¿Cómo te sentías?<select id="f-mood">
       <option>Tranquilo</option><option>Seguro</option><option>Ansioso</option><option>FOMO (miedo a quedarme fuera)</option><option>Enojado / queriendo recuperar</option><option>Aburrido</option>
     </select></label>
+    <div class="grid2">
+      <label>Dónde<select id="f-broker"><option value="binance">Binance</option><option value="capital">Capital.com</option></select></label>
+      <label>Cuenta<select id="f-cuenta"><option value="demo">Demo</option><option value="real">Real</option></select></label>
+    </div>
     <label>¿Respetaste tus reglas en esta operación?<select id="f-rules"><option value="si">Sí: checklist, stop y riesgo</option><option value="no">No, me salté algo</option></select></label>
     <label>Resultado en USDT (vacío si sigue abierta)<input id="f-pnl" type="number" inputmode="decimal" step="any" placeholder="Ej: 12.5 o -8"></label>
     <div class="row"><button class="btn primary" type="submit" id="saveBtn">Guardar</button><button class="btn hide" type="button" id="cancelEdit">Cancelar</button></div>
@@ -356,6 +360,24 @@ h3.sub:first-child{margin-top:0}
     <p class="muted" style="margin:0">Con esto, cada análisis te deja la orden lista: cuánto meter, cantidad, entrada, stop y objetivo, para copiar en Binance. Ejemplo: capital 20, riesgo 1 % y 5 por operación = perdés como mucho 0.20 si toca el stop.</p>
     <p class="muted" style="margin:0">Recomendado para empezar: riesgo 1%, máximo 3 pérdidas o 3% al día, apalancamiento 5x como mucho.</p>
     <div class="row"><button class="btn primary" id="saveSettings">Guardar reglas</button></div>
+  </div>
+  <h2 id="a-broker">Dónde operás</h2>
+  <div class="card stack">
+    <div class="seg" id="s-broker"><button type="button" data-v="binance">Binance</button><button type="button" data-v="capital">Capital.com</button></div>
+    <div class="seg" id="s-cuenta"><button type="button" data-v="demo">Cuenta demo</button><button type="button" data-v="real">Cuenta real</button></div>
+    <div id="s-capital-box" class="stack">
+      <p class="muted" style="margin:0">En Capital.com operás CFD con apalancamiento. Poné el apalancamiento que te muestra Capital.com en cada tipo de mercado. Si no lo sabés, dejá estos: son de los más bajos que da Capital.com, así la app no te calcula menos margen del que vas a necesitar.</p>
+      <div class="grid2">
+        <label>Forex principales (1:x)<input id="s-lev-fx" type="number" inputmode="numeric"></label>
+        <label>Otros pares de forex (1:x)<input id="s-lev-fxm" type="number" inputmode="numeric"></label>
+        <label>Oro (1:x)<input id="s-lev-oro" type="number" inputmode="numeric"></label>
+        <label>Plata (1:x)<input id="s-lev-pla" type="number" inputmode="numeric"></label>
+        <label>Acciones (1:x)<input id="s-lev-acc" type="number" inputmode="numeric"></label>
+        <label>Cripto (1:x)<input id="s-lev-cri" type="number" inputmode="numeric"></label>
+      </div>
+    </div>
+    <div class="row"><button class="btn primary" id="saveBroker">Guardar</button></div>
+    <div id="brokerMsg"></div>
   </div>
   <h2 id="a-ia">Tu equipo de IA</h2>
   <div class="card stack">
@@ -526,10 +548,10 @@ $("toJournal").addEventListener("click",()=>{
 
 /* ---- journal ---- */
 let editId=null;
-function resetForm(){$("tradeForm").reset();$("f-date").value=today();$("f-lev").value=1;editId=null;$("formTitle").textContent="Nueva operación";$("saveBtn").textContent="Guardar";$("cancelEdit").classList.add("hide");}
+function resetForm(){$("tradeForm").reset();$("f-date").value=today();$("f-lev").value=1;$("f-broker").value=S.settings.broker||"binance";$("f-cuenta").value=S.settings.cuenta||"demo";editId=null;$("formTitle").textContent="Nueva operación";$("saveBtn").textContent="Guardar";$("cancelEdit").classList.add("hide");}
 $("cancelEdit").addEventListener("click",resetForm);
 $("tradeForm").addEventListener("submit",ev=>{ev.preventDefault();
-  const pnlv=$("f-pnl").value;const t={date:$("f-date").value,pair:$("f-pair").value.trim().toUpperCase(),mkt:$("f-mkt").value,side:$("f-side").value,amt:+$("f-amt").value,lev:+$("f-lev").value||1,entry:+$("f-entry").value||null,stop:+$("f-stop").value||null,pat:$("f-pat").value,why:$("f-why").value.trim(),mood:$("f-mood").value,rules:$("f-rules").value,pnl:pnlv===""?null:+pnlv};
+  const pnlv=$("f-pnl").value;const t={date:$("f-date").value,pair:$("f-pair").value.trim().toUpperCase(),mkt:$("f-mkt").value,side:$("f-side").value,amt:+$("f-amt").value,lev:+$("f-lev").value||1,entry:+$("f-entry").value||null,stop:+$("f-stop").value||null,pat:$("f-pat").value,why:$("f-why").value.trim(),mood:$("f-mood").value,rules:$("f-rules").value,broker:$("f-broker").value,cuenta:$("f-cuenta").value,pnl:pnlv===""?null:+pnlv};
   if(editId){const i=S.trades.findIndex(x=>x.id===editId);S.trades[i]=Object.assign(S.trades[i],t,{ej:false});}
   else{t.id=Date.now();S.trades.push(t);}
   save();resetForm();renderList();renderDay();});
@@ -538,7 +560,7 @@ function renderList(){
   $("exampleNote").innerHTML=S.trades.some(t=>t.ej)?'<div class="alert warn" style="margin-bottom:10px">Las operaciones marcadas como <b>ejemplo</b> no son tuyas. Borralas en Ajustes cuando anotés las tuyas.</div>':"";
   if(!L.length){$("tradeList").innerHTML='<p class="muted" style="margin:0">Todavía no hay operaciones. Anotá la primera arriba.</p>';return;}
   $("tradeList").innerHTML=L.map(t=>{const open=t.pnl===null||t.pnl==="";
-    return '<div class="trade"><div><div class="t1">'+esc(t.pair)+'<span class="pill '+t.side+'">'+(t.side==="long"?"Long":"Short")+'</span><span class="pill">'+(t.mkt==="fut"?"Futuros "+t.lev+"x":"Spot")+'</span>'+(t.pat?'<span class="pill">'+esc(t.pat)+'</span>':'')+(t.ej?'<span class="pill ej">ejemplo</span>':'')+'</div>'+
+    return '<div class="trade"><div><div class="t1">'+esc(t.pair)+'<span class="pill '+t.side+'">'+(t.side==="long"?"Long":"Short")+'</span><span class="pill">'+(t.broker==="capital"?"CFD 1:"+t.lev:t.mkt==="fut"?"Futuros "+t.lev+"x":"Spot")+'</span>'+(t.pat?'<span class="pill">'+esc(t.pat)+'</span>':'')+(t.broker?'<span class="pill">'+(t.broker==="capital"?"Capital.com":"Binance")+(t.cuenta?" · "+(t.cuenta==="demo"?"demo":"real"):"")+'</span>':'')+(t.ej?'<span class="pill ej">ejemplo</span>':'')+'</div>'+
     '<div class="t2">'+esc(t.date)+' · '+fmt(t.amt)+' USDT · '+esc(t.mood)+'</div>'+(t.why?'<div class="t2">'+esc(t.why)+'</div>':'')+
     '<div class="row" style="margin-top:6px"><button class="btn small" data-ed="'+t.id+'">'+(open?"Cerrar / editar":"Editar")+'</button><button class="btn small" data-del="'+t.id+'">Borrar</button></div></div>'+
     '<div class="pnl '+(open?'':(t.pnl>=0?'pos':'neg'))+'">'+(open?'<span class="pill">abierta</span>':money(t.pnl))+'</div></div>';}).join("");
@@ -549,7 +571,7 @@ function renderList(){
 }
 function edit(id){const t=S.trades.find(x=>x.id===id);if(!t)return;editId=id;
   $("f-date").value=t.date;$("f-pair").value=t.pair;$("f-mkt").value=t.mkt;$("f-side").value=t.side;$("f-amt").value=t.amt;$("f-lev").value=t.lev;
-  $("f-entry").value=t.entry??"";$("f-stop").value=t.stop??"";$("f-pat").value=t.pat||"";$("f-why").value=t.why;$("f-mood").value=t.mood;$("f-rules").value=t.rules||"si";$("f-pnl").value=t.pnl??"";
+  $("f-entry").value=t.entry??"";$("f-stop").value=t.stop??"";$("f-pat").value=t.pat||"";$("f-why").value=t.why;$("f-mood").value=t.mood;$("f-rules").value=t.rules||"si";$("f-broker").value=t.broker||"binance";$("f-cuenta").value=t.cuenta||"demo";$("f-pnl").value=t.pnl??"";
   $("formTitle").textContent="Editar operación";$("saveBtn").textContent="Guardar cambios";$("cancelEdit").classList.remove("hide");window.scrollTo(0,0);$("f-pnl").focus();}
 
 /* ---- stats ---- */
@@ -572,7 +594,7 @@ function renderStats(){
 /* ---- settings ---- */
 function fillSettings(){const s=S.settings;$("s-cap").value=s.cap;$("s-risk").value=s.risk;$("s-maxloss").value=s.maxloss;$("s-maxday").value=s.maxday;$("s-maxlev").value=s.maxlev;$("s-fee").value=s.fee;$("s-monto").value=s.monto||"";$("s-una").value=s.una===false?"0":"1";
   $("c-cap").value=s.cap;$("c-risk").value=s.risk;}
-$("saveSettings").addEventListener("click",()=>{S.settings={cap:+$("s-cap").value||0,risk:+$("s-risk").value||1,maxloss:+$("s-maxloss").value||3,maxday:+$("s-maxday").value||3,maxlev:+$("s-maxlev").value||5,fee:+$("s-fee").value||0,monto:+$("s-monto").value||0,una:$("s-una").value!=="0"};
+$("saveSettings").addEventListener("click",()=>{S.settings=Object.assign({},S.settings,{cap:+$("s-cap").value||0,risk:+$("s-risk").value||1,maxloss:+$("s-maxloss").value||3,maxday:+$("s-maxday").value||3,maxlev:+$("s-maxlev").value||5,fee:+$("s-fee").value||0,monto:+$("s-monto").value||0,una:$("s-una").value!=="0"});
   save();fillSettings();calc();renderDay();$("saveSettings").textContent="Guardado ✓";setTimeout(()=>$("saveSettings").textContent="Guardar reglas",1500);});
 $("clearEx").addEventListener("click",()=>{S.trades=S.trades.filter(t=>!t.ej);save();renderList();renderDay();$("confirmBox").innerHTML='<div class="alert good">Ejemplos borrados.</div>';});
 $("clearAll").addEventListener("click",()=>{$("confirmBox").innerHTML='<div class="alert bad stack">Esto borra todas tus operaciones y no se puede deshacer.<div class="row"><button class="btn small" id="yesAll">Sí, borrar todo</button><button class="btn small" id="noAll">Cancelar</button></div></div>';
@@ -663,6 +685,22 @@ function estiloApp(){try{return localStorage.getItem("trader_estilo")==="clasico
 function aplicarEstilo(){const e=estiloApp();document.body.classList.toggle("bento",e==="bento");$("estiloSeg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.e===e));}
 $("estiloSeg").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{try{localStorage.setItem("trader_estilo",b.dataset.e)}catch(e){}aplicarEstilo();}));
 aplicarEstilo();
+
+/* ---- dónde operás: Binance o Capital.com, demo o real ---- */
+const LEV0={fx:30,fxm:20,oro:20,pla:10,acc:5,cri:2};
+let brokerSel="binance",cuentaSel="demo";
+function fillBroker(){const s=S.settings;brokerSel=s.broker||"binance";cuentaSel=s.cuenta||"demo";const L=Object.assign({},LEV0,s.levs||{});
+  ["fx","fxm","oro","pla","acc","cri"].forEach(k=>$("s-lev-"+k).value=L[k]);
+  $("s-broker").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===brokerSel));
+  $("s-cuenta").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===cuentaSel));
+  $("s-capital-box").classList.toggle("hide",brokerSel!=="capital");}
+$("s-broker").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{brokerSel=b.dataset.v;$("s-broker").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));$("s-capital-box").classList.toggle("hide",brokerSel!=="capital");}));
+$("s-cuenta").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{cuentaSel=b.dataset.v;$("s-cuenta").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));}));
+$("saveBroker").addEventListener("click",()=>{const L={};["fx","fxm","oro","pla","acc","cri"].forEach(k=>L[k]=Math.max(1,+$("s-lev-"+k).value||LEV0[k]));
+  S.settings=Object.assign({},S.settings,{broker:brokerSel,cuenta:cuentaSel,levs:L});save();fillBroker();resetForm();
+  $("brokerMsg").innerHTML='<div class="alert good">Guardado: '+(brokerSel==="capital"?"Capital.com":"Binance")+', cuenta '+(cuentaSel==="demo"?"demo":"real")+'. Tus próximos análisis traen la orden para ahí.</div>';
+  window.dispatchEvent(new Event("bitacora-broker"));});
+fillBroker();
 
 /* ---- respaldo ---- */
 $("bkCopy").addEventListener("click",()=>{const t=JSON.stringify({bitacora:1,datos:S});const fin=()=>$("bkMsg").innerHTML='<div class="alert good">Respaldo copiado. Pegalo en el otro teléfono con «Pegar respaldo».</div>';

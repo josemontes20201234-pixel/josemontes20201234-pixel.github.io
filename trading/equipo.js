@@ -184,7 +184,7 @@ Recibís un resumen calculado por código de tres temporalidades (mayor, media y
 2. Solo proponé entrar si la temporalidad mayor y la media apuntan al mismo lado, hay una zona clara (order block, FVG o demanda/oferta) y la ganancia al primer objetivo es al menos 2 veces el riesgo. Si no, la decisión es "esperar" y le decís qué tendría que pasar para que sí haya entrada. Esperar también es una buena decisión.
 3. El stop va detrás de lo que invalida la idea (más allá del order block o del giro), con un margen de 0.2 a 0.5 ATR de la temporalidad de entrada para que no lo saque el ruido.
 4. Si hay una noticia de impacto alto en las próximas horas, decilo claro y casi siempre recomendá esperar a que pase.
-5. En Spot no existe el short: si el mercado es Cripto Spot y la idea es bajista, la decisión es "esperar" y le explicás que esa idea sería solo para Futuros.
+5. En Spot no existe el short: si el broker es Binance, el mercado es Cripto Spot y la idea es bajista, la decisión es "esperar" y le explicás que esa idea sería solo para Futuros.
 6. Es análisis, no garantía. Nunca prometás ganancias ni digás que algo es seguro.
 7. Jose ejecuta cada operación él mismo. Vos nunca operás.
 Cuando la decisión es "esperar", poné null en entrada, stop y objetivos.`;
@@ -297,10 +297,12 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       est.mercado = "listo"; verPasos();
       const noticias = await pNoticias;
       est.plan = "trabajando"; verPasos();
-      const s = B().S.settings, dia = B().dayState();
+      const s = B().S.settings, dia = B().dayState(), capital = s.broker === "capital";
       const precio = lecturas[2].precio;
       const contexto = {
-        activo: sym, mercado: MERCADOS[mercado].nombre, estilo: ESTILOS[estilo].guia, precio_actual: precio,
+        activo: sym, mercado: MERCADOS[mercado].nombre,
+        broker: capital ? "Capital.com (CFD con apalancamiento: ahí se puede comprar o vender en todos los mercados, también cripto)" : "Binance",
+        estilo: ESTILOS[estilo].guia, precio_actual: precio,
         hora_el_salvador: new Date().toLocaleString("es-SV", { timeZone: "America/El_Salvador" }),
         temporalidad_mayor: lecturas[0], temporalidad_media: lecturas[1], temporalidad_entrada: lecturas[2],
         noticias: noticias.texto,
@@ -310,9 +312,10 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       const a = await analistaMercado(contexto);
       if (mia !== corrida) return;
       est.plan = "listo"; est.riesgo = "trabajando"; verPasos();
-      const g = a.decision === "esperar" ? null : SMC.riesgo({ capital: s.cap, riesgoPct: s.risk, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2, maxLev: mercado === "futuros" ? s.maxlev : 1, comisionPct: s.fee, futuros: mercado === "futuros", soloLargo: mercado === "cripto", atrv: lecturas[2].atr });
+      const g = a.decision === "esperar" ? null : SMC.riesgo({ capital: s.cap, riesgoPct: s.risk, entrada: a.plan.entrada, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2, maxLev: mercado === "futuros" ? s.maxlev : 1, comisionPct: s.fee, futuros: mercado === "futuros", soloLargo: mercado === "cripto" && !capital, atrv: lecturas[2].atr });
       let tk = null;
-      if (g && (mercado === "cripto" || mercado === "futuros")) tk = await ticket(mercado, sym, a, s);
+      if (g && capital) tk = await ticketCapital(mercado, sym, a, s);
+      else if (g && (mercado === "cripto" || mercado === "futuros")) tk = await ticket(mercado, sym, a, s);
       est.riesgo = "listo"; verPasos();
       ultimo = { fecha: new Date().toISOString(), sym, mercado, estilo, precio, atr: lecturas[2].atr, a, g, tk, noticias, dia };
       C.ultimoAnalisis = ultimo;
@@ -350,11 +353,11 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
         '<dt>Entrada</dt><dd class="big">' + f(a.plan.entrada) + copiar(a.plan.entrada) + '</dd><dt>Stop loss</dt><dd class="neg">' + f(a.plan.stop) + copiar(a.plan.stop) + '</dd>' +
         '<dt>Objetivo 1</dt><dd class="pos">' + f(a.plan.tp1) + copiar(a.plan.tp1) + (g && g.rr1 ? ' <span class="muted">(1:' + f(g.rr1, 1) + ')</span>' : '') + '</dd>' +
         '<dt>Objetivo 2</dt><dd class="pos">' + f(a.plan.tp2) + copiar(a.plan.tp2) + (g && g.rr2 ? ' <span class="muted">(1:' + f(g.rr2, 1) + ')</span>' : '') + '</dd></dl>' +
-        (!u.tk && (u.mercado === "cripto" || u.mercado === "futuros") ? '<button class="btn primary" type="button" data-binance="1">Abrir ' + esc(u.sym) + ' en Binance ' + (u.mercado === "futuros" ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "") + '</button><p class="muted" style="margin:0">Tocá «copiar» en cada precio y pegalo en Binance. La orden la ponés vos allá.</p>' : '') +
+        (!u.tk && B().S.settings.broker !== "capital" && (u.mercado === "cripto" || u.mercado === "futuros") ? '<button class="btn primary" type="button" data-binance="1">Abrir ' + esc(u.sym) + ' en Binance ' + (u.mercado === "futuros" ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "") + '</button><p class="muted" style="margin:0">Tocá «copiar» en cada precio y pegalo en Binance. La orden la ponés vos allá.</p>' : '') +
         '<p class="muted" style="margin:0"><b>Zona:</b> ' + esc(a.plan.zona) + '</p>' +
         (a.plan.confluencias.length ? '<ul class="lista">' + a.plan.confluencias.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : '') +
         '<p class="muted" style="margin:0"><b>La idea se cae si:</b> ' + esc(a.plan.invalida_si) + '</p></div>';
-      if (u.tk) h += pintarTicket(u);
+      if (u.tk) h += u.tk.capital ? pintarTicketCapital(u) : pintarTicket(u);
       if (g && !u.tk) {
         h += '<h2>Guardián del riesgo</h2><div class="card stack"><dl class="out">' +
           '<dt>Lo máximo que perdés si toca el stop</dt><dd class="big">' + usd(g.arriesgar) + ' USDT</dd>' +
@@ -375,14 +378,22 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     h += '<div style="height:12px"></div><div class="row">' +
       (a.decision !== "esperar" ? '<button class="btn primary" id="e-calc">Pasar a la calculadora</button><button class="btn" id="e-anotar">Ya entré: anotar en el diario</button>' : '') +
       '<button class="btn" id="e-otra">Analizar de nuevo</button></div>' +
-      '<p class="muted">Esto es un análisis, no una garantía. El mercado puede hacer lo contrario. Vos decidís y ejecutás cada operación en Binance.</p>';
+      '<p class="muted">Esto es un análisis, no una garantía. El mercado puede hacer lo contrario. Vos decidís y ejecutás cada operación en ' + (u.tk && u.tk.capital ? "Capital.com" : "Binance") + '.</p>';
     $("e-res").innerHTML = h;
     edad(); dibujarVivo();
     activarCopiar($("e-res"));
+    if ($("e-capmin-ok")) $("e-capmin-ok").onclick = async () => {
+      const v = +String($("e-capmin").value).replace(",", "."), nom = u.tk.nombre;
+      C.capMin = C.capMin || {}; if (v > 0) C.capMin[nom] = v; else delete C.capMin[nom];
+      $("e-capmin-ok").disabled = true;
+      u.tk = await ticketCapital(u.mercado, u.sym, a, B().S.settings, u.tk.conv);
+      C.ultimoAnalisis = u; guardar(); pintar(u, true);
+    };
     if ($("e-calc")) $("e-calc").onclick = () => B().aCalculadora({ mkt: u.mercado === "cripto" ? "spot" : "fut", side: u.a.decision === "entrar_short" ? "short" : "long", entry: a.plan.entrada, stop: a.plan.stop, tp: a.plan.tp1, lev: g ? g.lev : 1 });
     if ($("e-anotar")) $("e-anotar").onclick = () => {
       const d = new Date(), hoy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-      B().addTrade({ date: hoy, pair: u.sym.includes("/") ? u.sym : u.sym.replace(/(USDT|USDC|FDUSD|BTC|ETH)$/, "/$1"), mkt: u.mercado === "cripto" ? "spot" : "fut", side: a.decision === "entrar_short" ? "short" : "long", amt: g ? +g.margen.toFixed(2) : 0, lev: g ? g.lev : 1, entry: a.plan.entrada, stop: a.plan.stop, pat: "", why: "Plan del equipo (" + ESTILOS[u.estilo].nombre + "): " + a.resumen, mood: "Tranquilo", rules: "si", pnl: null });
+      const k = u.tk && u.tk.capital && u.tk.unidades > 0 ? u.tk : null;
+      B().addTrade({ date: hoy, pair: k ? k.nombre : (u.sym.includes("/") ? u.sym : u.sym.replace(/(USDT|USDC|FDUSD|BTC|ETH)$/, "/$1")), mkt: k ? "fut" : (u.mercado === "cripto" ? "spot" : "fut"), side: a.decision === "entrar_short" ? "short" : "long", amt: k ? +k.margen.toFixed(2) : (g ? +g.margen.toFixed(2) : 0), lev: k ? k.lev : (g ? g.lev : 1), entry: a.plan.entrada, stop: a.plan.stop, pat: "", why: "Plan del equipo (" + ESTILOS[u.estilo].nombre + "): " + a.resumen + (k ? " · " + k.unidades + " unidades en Capital.com" : ""), mood: "Tranquilo", rules: "si", pnl: null, broker: u.tk && u.tk.capital ? "capital" : "binance", cuenta: u.tk && u.tk.capital ? u.tk.cuenta : (B().S.settings.cuenta || "demo") });
       $("e-anotar").textContent = "Anotada ✓ (ajustala en Diario)"; $("e-anotar").disabled = true;
     };
     $("e-otra").onclick = analizar;
@@ -410,7 +421,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     const yo = vivoId, sym = simbolo(mercado, activo()), fuente = MERCADOS[mercado].fuente;
     serie = []; ultT = 0; vivoPrecio = null; intentos = 0; vivoFuente = fuente;
     $("e-vivo-precio").textContent = "—"; $("e-vivo-cambio").textContent = ""; $("e-vivo-info").textContent = sym ? sym + " · velas de 1 minuto" : "";
-    $("e-vivo-bn").classList.toggle("hide", fuente === "twelve" || !sym);
+    $("e-vivo-bn").classList.toggle("hide", fuente === "twelve" || !sym || B().S.settings.broker === "capital");
     $("e-vivo-bn").textContent = "Abrir en Binance " + (fuente === "binance-fut" ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "");
     $("e-vivo-bn").onclick = () => abrirBinance(mercado, sym);
     dibujarVivo();
@@ -604,6 +615,84 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     if (!k.avisos.length && k.qty > 0) h += '<div class="alert good">Cuadra con tu plan.</div>';
     h += '<button class="btn primary" type="button" data-binance="1">Abrir ' + esc(u.sym) + ' en Binance ' + (k.fut ? "Futuros" : "Spot") + (C.bnModo === "demo" ? " (demo)" : "") + '</button>';
     h += '<p class="muted" style="margin:0">En Binance escogé orden límite, pegá precio y cantidad, y poné el stop y el objetivo (TP/SL). La orden la confirmás vos allá.</p></div>';
+    return h;
+  }
+
+
+  /* ================= orden lista para Capital.com (CFD) =================
+     Solo calcula. La app no abre, cambia ni cierra nada en Capital.com: la orden la ponés vos. */
+  const MAYORES = ["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD"];
+  const LEV0 = { fx: 30, fxm: 20, oro: 20, pla: 10, acc: 5, cri: 2 };
+  function claseCapital(merc, sym) {
+    if (merc === "forex") return MAYORES.includes(sym) ? "fx" : "fxm";
+    if (merc === "metales") return /^XAU/.test(sym) ? "oro" : "pla";
+    if (merc === "acciones") return "acc";
+    return "cri";
+  }
+  function nombreCapital(merc, sym) {
+    if (merc === "cripto" || merc === "futuros") { const m = sym.replace(/^1000/, "").match(/^(.+?)(USDT|USDC|FDUSD|USD)$/); return m ? m[1] + "/USD" : sym; }
+    return sym;
+  }
+  async function precioUSD(moneda) {
+    const pide = async par => { const r = await leer("https://api.twelvedata.com/price?symbol=" + encodeURIComponent(par) + "&apikey=" + encodeURIComponent(C.twelve)); const v = r.json && +r.json.price; return v > 0 ? v : null; };
+    if (!C.twelve) return null;
+    const d = await pide(moneda + "/USD").catch(() => null); if (d) return d;
+    const i = await pide("USD/" + moneda).catch(() => null); return i ? 1 / i : null;
+  }
+  async function ticketCapital(merc, sym, a, s, convPrevio) {
+    const clase = claseCapital(merc, sym), nombre = nombreCapital(merc, sym);
+    const L = Object.assign({}, LEV0, s.levs || {}), lev = Math.max(1, +L[clase] || LEV0[clase]);
+    const e = a.plan.entrada, st = a.plan.stop, t1 = a.plan.tp1 || null, t2 = a.plan.tp2 || null;
+    const riesgoMax = s.cap * s.risk / 100, monto = s.monto > 0 ? s.monto : 0;
+    const base = { capital: true, cuenta: s.cuenta || "demo", nombre, clase, lev, e, st, t1, t2, riesgoMax, monto, largo: a.decision !== "entrar_short", unidades: 0, avisos: [] };
+    /* cuánto vale en dólares 1 punto de precio por unidad */
+    let valorUnidad = 1, usdPorUnidad = e, conv = convPrevio || null;
+    if (merc === "forex" || merc === "metales") {
+      const [b, q] = sym.split("/");
+      if (q === "USD") { valorUnidad = 1; usdPorUnidad = e; }
+      else if (b === "USD") { valorUnidad = 1 / e; usdPorUnidad = 1; }
+      else {
+        if (!conv) { const r = await precioUSD(q); if (r) conv = { moneda: q, usd: r }; }
+        if (!conv) return Object.assign(base, { ok: false, avisos: ["No pude traer el cambio de " + q + " a dólares para calcular el tamaño. Probá de nuevo en un minuto."] });
+        valorUnidad = conv.usd; usdPorUnidad = e * conv.usd;
+      }
+    }
+    C.capMin = C.capMin || {};
+    const minimo = +C.capMin[nombre] || 0;
+    const paso = { fx: 1, fxm: 1, oro: 0.01, pla: 0.01, acc: 0.01, cri: 0.0001 }[clase];
+    const r = SMC.capitalCFD({ riesgoMax, entrada: e, stop: st, tp1: t1, tp2: t2, valorUnidad, usdPorUnidad, lev, monto, minimo, paso });
+    const avisos = r.avisos.slice();
+    if (/^1000/.test(sym)) avisos.push("En Binance este par va por 1000 monedas. En Capital.com el precio puede ser 1000 veces más chico: revisá el precio allá antes de copiar.");
+    const abiertas = B().S.trades.filter(t => !t.ej && (t.pnl === null || t.pnl === ""));
+    if (r.unidades > 0 && s.una !== false && abiertas.length) avisos.push("Tenés " + abiertas.length + " operación abierta en tu Diario (" + abiertas.map(t => t.pair).join(", ") + "). Tu plan es una a la vez: cerrala antes de abrir otra.");
+    return Object.assign(base, r, { avisos, minimo, conv, valorUnidad });
+  }
+  function pintarTicketCapital(u) {
+    const k = u.tk, s = B().S.settings, real = k.cuenta === "real";
+    let h = '<h2>Tu orden lista para Capital.com</h2><div class="card stack ticket">';
+    h += '<div class="row" style="align-items:center"><span class="pill ' + (real ? "short" : "long") + '">' + (real ? "Cuenta REAL" : "Cuenta DEMO") + '</span><span class="muted">Cambialo en Ajustes › Dónde operás</span></div>';
+    h += '<div class="lado ' + (k.largo ? "pos" : "neg") + '">' + (k.largo ? "Comprar" : "Vender") + ' · ' + esc(k.nombre) + ' · 1:' + k.lev + '</div>';
+    h += '<p class="muted" style="margin:0">Tu plan: ' + usd(s.cap) + ' de capital' + (k.monto ? ', ' + usd(k.monto) + ' por operación' : '') + ', riesgo ' + s.risk + ' % = como mucho ' + usd(k.riesgoMax) + ' de pérdida.</p>';
+    if (k.unidades > 0) {
+      h += '<dl class="out">' +
+        '<dt>Tamaño (unidades)</dt><dd class="big">' + k.unidades + copiarBtn(k.unidades) + '</dd>' +
+        '<dt>Precio de entrada (orden límite)</dt><dd>' + f(k.e) + copiarBtn(k.e) + '</dd>' +
+        '<dt>Stop loss</dt><dd class="neg">' + f(k.st) + copiarBtn(k.st) + '</dd>' +
+        (k.t1 ? '<dt>Toma de ganancias 1</dt><dd class="pos">' + f(k.t1) + copiarBtn(k.t1) + '</dd>' : '') +
+        (k.t2 ? '<dt>Toma de ganancias 2</dt><dd class="pos">' + f(k.t2) + copiarBtn(k.t2) + '</dd>' : '') +
+        '<dt>Apalancamiento</dt><dd>1:' + k.lev + '</dd>' +
+        '<dt>Margen que te bloquea</dt><dd>' + usd(k.margen) + ' USD</dd>' +
+        '<dt>Si toca el stop perdés</dt><dd class="neg">' + usd(k.perdida) + ' USD + el spread</dd>' +
+        (k.gana1 !== null ? '<dt>Si llega al objetivo 1 ganás</dt><dd class="pos">' + usd(k.gana1) + ' USD menos el spread</dd>' : '') +
+        '</dl>';
+    }
+    h += k.avisos.map(x => '<div class="alert ' + (k.unidades > 0 ? "warn" : "bad") + '">' + esc(x) + '</div>').join("");
+    if (!k.avisos.length && k.unidades > 0) h += '<div class="alert good">Cuadra con tu plan.</div>';
+    const ny = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })).getDay();
+    const triple = (k.clase === "fx" || k.clase === "fxm" || k.clase === "oro" || k.clase === "pla") && ny === 3;
+    h += '<div class="alert warn">Costo nocturno: si la dejás abierta de un día para otro, Capital.com te cobra o te paga un poco cada noche según el tamaño. ' + (triple ? "Hoy es miércoles: en forex y oro se cobra triple (cubre el fin de semana). " : "") + 'Capital.com te muestra cuánto en la pantalla de la orden.</div>';
+    h += '<label class="stack" style="gap:4px">Tamaño mínimo de ' + esc(k.nombre) + ' en Capital.com <span class="muted">(lo ves al abrir la orden; dejalo vacío si no lo sabés)</span><div class="row"><input id="e-capmin" type="number" inputmode="decimal" step="any" value="' + (k.minimo || "") + '" style="flex:1"><button class="btn" type="button" id="e-capmin-ok">Recalcular</button></div></label>';
+    h += '<p class="muted" style="margin:0">En Capital.com buscá ' + esc(k.nombre) + ', tocá ' + (k.largo ? "Comprar" : "Vender") + ', escogé orden límite y pegá precio, tamaño, stop loss y toma de ganancias. La orden la confirmás vos allá. Los precios aquí vienen de ' + (u.mercado === "cripto" || u.mercado === "futuros" ? "Binance" : "Twelve Data") + ' y en Capital.com pueden cambiar un poco.</p></div>';
     return h;
   }
 

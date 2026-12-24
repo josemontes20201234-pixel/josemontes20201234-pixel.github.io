@@ -232,7 +232,38 @@
     return out;
   }
 
-  const SMC = { leer, riesgo, ema, rsi, atr, decimales };
+
+  /* Capital.com (CFD): tamaño en unidades para no perder más de tu riesgo.
+     valorUnidad = cuántos USD gana o pierde 1 unidad cuando el precio se mueve 1.
+     usdPorUnidad = cuánto vale 1 unidad en USD (para el margen). */
+  function capitalCFD({ riesgoMax, entrada, stop, tp1, tp2, valorUnidad, usdPorUnidad, lev, monto, minimo, paso }) {
+    const out = { avisos: [], ok: true };
+    if (!(entrada > 0) || !(stop > 0) || entrada === stop) { out.ok = false; out.avisos.push("Falta una entrada y un stop válidos."); return out; }
+    const largo = entrada > stop, dist = Math.abs(entrada - stop);
+    const pasoU = paso > 0 ? paso : (minimo > 0 ? minimo : 0.01);
+    const abajo = v => Math.floor(v / pasoU + 1e-9) * pasoU;
+    let unidades = abajo(riesgoMax / (dist * valorUnidad));
+    let recortado = false;
+    if (monto > 0 && lev > 0 && unidades * usdPorUnidad / lev > monto) { unidades = abajo(monto * lev / usdPorUnidad); recortado = true; }
+    const conMinimo = minimo > 0 ? minimo * dist * valorUnidad : null;
+    if (minimo > 0 && unidades < minimo - 1e-12) {
+      out.ok = false;
+      out.avisos.push("El tamaño mínimo en Capital.com es " + minimo + " y con ese tamaño perderías " + conMinimo.toFixed(2) + " USD si toca el stop, más que tu " + riesgoMax.toFixed(2) + ". No te subo el riesgo: esperá una entrada con el stop más cerca o no entrés.");
+      return Object.assign(out, { largo, unidades: 0, conMinimo });
+    }
+    if (!(unidades > 0)) { out.ok = false; out.avisos.push("Con tu riesgo no alcanza ni para la unidad más chica. Esperá una entrada con el stop más cerca."); return Object.assign(out, { largo, unidades: 0 }); }
+    const dec = Math.max(0, Math.min(8, Math.round(-Math.log10(pasoU))));
+    unidades = +unidades.toFixed(dec);
+    const nocional = unidades * usdPorUnidad, margen = lev > 0 ? nocional / lev : nocional;
+    const perdida = unidades * dist * valorUnidad;
+    const gana = t => t ? unidades * Math.abs(t - entrada) * valorUnidad : null;
+    if (recortado) out.avisos.push("Lo bajé para que el margen no pase de tus " + monto.toFixed(2) + " por operación; así perdés menos que tu máximo.");
+    if (largo && tp1 && tp1 <= entrada) out.avisos.push("El objetivo está por debajo de la entrada en una compra.");
+    if (!largo && tp1 && tp1 >= entrada) out.avisos.push("El objetivo está por encima de la entrada en una venta.");
+    return Object.assign(out, { largo, unidades, nocional, margen, perdida, gana1: gana(tp1), gana2: gana(tp2), conMinimo });
+  }
+
+  const SMC = { leer, riesgo, capitalCFD, ema, rsi, atr, decimales };
   g.SMC = SMC;
   if (typeof module !== "undefined" && module.exports) module.exports = SMC;
 })(typeof window !== "undefined" ? window : globalThis);
