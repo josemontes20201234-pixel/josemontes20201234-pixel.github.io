@@ -1483,6 +1483,7 @@ async function revisarSeguimientos(env) {
   if (!seguimientoEncendido(env)) return;
   const h = horaDelDia(Date.now());
   if (h < 7 || h >= 20) return;
+  if (new Date(Date.now()).getUTCMinutes() % 30 >= 5) return; // una vez cada media hora: cuida los 1,000 «list» del día
   const cfg = await configWA(env);
   if (!cfg.activo || !cfg.clave || (await botsPausados(env))) return;
   for (const { name } of (await env.LEO.list({ prefix: "seg:pend:" })).keys) {
@@ -1670,7 +1671,12 @@ async function mensajesAuto(env) {
 // Mensajes que Jose aprobó y que su asistente (Claude) deja listos en el KV: «salida:<id>» = { para, texto, imagen? }.
 // Leo los manda desde el 6061-8603 en la siguiente revisión del minuto, uno por uno, y los borra. Solo dentro de las
 // 24 h (WhatsApp no deja texto libre fuera). Las imágenes viven en «img:<clave>» (base64, 7 días) y se sirven en /img/<clave>.png.
+// El plan gratis de Cloudflare da 1,000 «list» al día: listar cada minuto (1,440) se los acababa a media mañana.
+// Ahora se lista solo si quien dejó el mensaje puso «salidas:hay», o cada 10 minutos por si se le olvidó.
 async function mandarSalidas(env) {
+  const hay = await env.LEO.get("salidas:hay");
+  if (!hay && new Date(Date.now()).getUTCMinutes() % 10 !== 0) return;
+  if (hay) await env.LEO.delete("salidas:hay");
   const { keys } = await env.LEO.list({ prefix: "salida:" });
   if (!keys.length) return;
   const cfg = await configWA(env);
