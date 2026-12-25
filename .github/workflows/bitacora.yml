@@ -28,6 +28,12 @@ jobs:
           d=$(mktemp -d)
           javac -encoding UTF-8 -d "$d" trading/android/app/src/main/java/com/josemontes/bitacora/Indicadores.java trading/android/pruebas/IndicadoresPrueba.java
           java -cp "$d" com.josemontes.bitacora.IndicadoresPrueba
+      - name: Pruebas de subtítulos y tamaño (misma cuenta que la calculadora)
+        run: |
+          d=$(mktemp -d)
+          javac -encoding UTF-8 -d "$d" trading/android/app/src/main/java/com/josemontes/bitacora/Indicadores.java trading/android/app/src/main/java/com/josemontes/bitacora/Subtitulo.java trading/android/app/src/main/java/com/josemontes/bitacora/Tamano.java trading/android/pruebas/SubtituloPrueba.java trading/android/pruebas/TamanoPrueba.java trading/android/pruebas/org/json/JSONObject.java
+          java -cp "$d" com.josemontes.bitacora.SubtituloPrueba
+          java -cp "$d" com.josemontes.bitacora.TamanoPrueba
       - name: Compilar APK
         env:
           ENFOQUE_KEY_PASSWORD: ${{ secrets.ENFOQUE_KEY_PASSWORD }}

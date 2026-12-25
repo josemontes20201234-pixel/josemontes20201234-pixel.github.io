@@ -16,6 +16,7 @@ public class Permiso extends Activity {
         Intent i = new Intent(this, Burbuja.class);
         if (codigo == RESULT_OK && datos != null) i.setAction(Burbuja.CAPTURA_OK).putExtra("codigo", codigo).putExtra("datos", datos);
         else i.setAction(Burbuja.CAPTURA_NO);
+        if (getIntent() != null && getIntent().getBooleanExtra("sub", false)) i.putExtra("sub", true);
         startForegroundService(i);
         finish();
     }

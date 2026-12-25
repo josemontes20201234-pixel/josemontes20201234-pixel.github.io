@@ -61,7 +61,9 @@ import java.util.Locale;
  *    a Claude con tu clave; la pantalla deja de mandarse apenas se toma la foto.
  *  - Nunca toca tu cuenta de Binance: no compra, no vende, no retira. */
 public class Burbuja extends Service {
-    static final String ENCENDER = "encender", APAGAR = "apagar", CAPTURA_OK = "captura_ok", CAPTURA_NO = "captura_no";
+    static final String ENCENDER = "encender", APAGAR = "apagar", CAPTURA_OK = "captura_ok", CAPTURA_NO = "captura_no", SUB_APAGAR = "sub_apagar";
+    /** Si los subtítulos están encendidos (lo lee el botón del panel rápido). */
+    static volatile boolean subActivo;
     static final String PREFS = "burbuja";
     private static final String CANAL = "burbuja";
     private static final int NOTI = 7;
@@ -93,6 +95,13 @@ public class Burbuja extends Service {
     private VirtualDisplay pantalla;
     private ImageReader lector;
     private boolean capturaPendiente;
+
+    // subtítulos (el botón «Bitácora Trader» del panel rápido)
+    private boolean modoSub;
+    private LinearLayout tira, tiraDetalle;
+    private TextView tiraTexto, tiraCuenta;
+    private WindowManager.LayoutParams pTira;
+    private static final String PROTEGIDA = "PROTEGIDA";
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE); }
 
@@ -147,15 +156,19 @@ public class Burbuja extends Service {
     public int onStartCommand(Intent i, int flags, int id) {
         String a = i == null ? ENCENDER : String.valueOf(i.getAction());
         if (APAGAR.equals(a)) { apagar(); return START_NOT_STICKY; }
+        if (SUB_APAGAR.equals(a)) { apagarSub(); return START_NOT_STICKY; }
+        boolean pideSub = i != null && i.getBooleanExtra("sub", false);
+        if (pideSub) modoSub = true;
         primerPlano(false);
-        if (bola == null) mostrarBola();
+        if (!modoSub && bola == null) mostrarBola();
+        if (pideSub && tira == null) encenderSub();
         if (CAPTURA_OK.equals(a)) {
             try { primerPlano(true); }
             catch (RuntimeException e) { capturaPendiente = false; error("Android no dejó ver la pantalla", e.getMessage()); return START_NOT_STICKY; }
             iniciarProyeccion(i.getIntExtra("codigo", Activity.RESULT_CANCELED), i.getParcelableExtra("datos"));
         } else if (CAPTURA_NO.equals(a)) {
             capturaPendiente = false;
-            mostrarAviso(ORO_C, "Sin permiso no puedo ver la pantalla", "El análisis gratis sí funciona sin ese permiso.", null);
+            mostrarAviso(ORO_C, "Sin permiso no puedo ver la pantalla", modoSub ? "Los subtítulos con los precios del mercado sí siguen. Para que Claude mire, tocá «Mirar» y dale el permiso." : "El análisis gratis sí funciona sin ese permiso.", null);
         }
         return START_NOT_STICKY;
     }
@@ -167,10 +180,11 @@ public class Burbuja extends Service {
         PendingIntent apagar = PendingIntent.getService(this, 1, new Intent(this, Burbuja.class).setAction(APAGAR), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, CANAL)
                 .setSmallIcon(R.drawable.ic_noti)
-                .setContentTitle("Burbuja de Bitácora encendida")
-                .setContentText(conPantalla ? "Solo mira la pantalla cuando tocás «Que Claude mire»" : "No lee nada hasta que la tocás")
+                .setContentTitle(modoSub ? "Bitácora Trader: subtítulos encendidos" : "Burbuja de Bitácora encendida")
+                .setContentText(modoSub ? "La pantalla no sale del teléfono. Solo cuando tocás «Mirar» se manda una foto a Claude." : conPantalla ? "Solo mira la pantalla cuando tocás «Que Claude mire»" : "No lee nada hasta que la tocás")
+                .setStyle(new Notification.BigTextStyle().bigText(modoSub ? "Los subtítulos salen de los precios del mercado y se calculan en tu teléfono, gratis. La imagen de tu pantalla no sale del teléfono: solo cuando tocás «Mirar» se toma una foto y se manda a Claude con tu clave. Bitácora no toca tu app de trading ni opera por vos." : conPantalla ? "Solo mira la pantalla cuando tocás «Que Claude mire»" : "No lee nada hasta que la tocás"))
                 .setOngoing(true)
-                .addAction(new Notification.Action.Builder(null, "Apagar", apagar).build())
+                .addAction(new Notification.Action.Builder(null, "Apagar", modoSub ? PendingIntent.getService(this, 2, new Intent(this, Burbuja.class).setAction(SUB_APAGAR), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT) : apagar).build())
                 .build();
         try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -187,6 +201,7 @@ public class Burbuja extends Service {
     }
 
     private void apagar() {
+        quitarTira();
         cerrarProyeccion();
         try { if (panel != null) wm.removeView(panel); } catch (Exception ignored) { }
         try { if (bola != null) wm.removeView(bola); } catch (Exception ignored) { }
@@ -196,6 +211,8 @@ public class Burbuja extends Service {
     }
 
     @Override public void onDestroy() { try { if (voz != null) voz.shutdown(); } catch (Exception ignored) { } cerrarProyeccion(); if (hiloCaptura != null) hiloCaptura.quitSafely(); super.onDestroy(); }
+
+    private void estadoBola(int color, boolean ocupado) { if (bola != null) bola.estado(color, ocupado); }
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -332,7 +349,8 @@ public class Burbuja extends Service {
         otroPar.setSingleLine(true); otroPar.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         otroPar.setImeOptions(EditorInfo.IME_ACTION_DONE);
         otroPar.setBackground(fondo(0xFF1B1E23, BORDE, 10)); otroPar.setPadding(dp(12), dp(8), dp(12), dp(8));
-        otroPar.setOnEditorActionListener((v, act, ev) -> { String t = v.getText().toString().trim().toUpperCase(Locale.ROOT).replace("/", ""); if (!t.isEmpty()) { pr.edit().putString("par", t).apply(); pintarChips(); } return false; });
+        otroPar.setHint("Otro: DOGEUSDT, EUR/USD, AAPL…");
+        otroPar.setOnEditorActionListener((v, act, ev) -> { String t = parDatos(v.getText().toString()); if (t != null) { pr.edit().putString("par", t).apply(); pintarChips(); } return false; });
         c.addView(margen(otroPar, 8));
 
         c.addView(margen(texto("Temporalidad", 12, GRIS, false), 10));
@@ -415,13 +433,20 @@ public class Burbuja extends Service {
         botonModelo.setText(eco ? "Económico (Haiku) ⇄" : "Fuerte (Opus) ⇄");
     }
 
+    private static String claveDia() { return "miradas_" + new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()); }
+    private static String claveGastoDia() { return "gasto_dia_" + new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()); }
+
+    /** Lo que se escribe o se lee en la pantalla, convertido al símbolo para bajar velas:
+     *  cripto → Binance (BTCUSDT); oro, plata, divisas y acciones → Twelve Data (XAU/USD, EUR/USD, AAPL). */
+    static String parDatos(String escrito) { return Tamano.simboloDatos(escrito); }
+
     private static String claveMes() { return "gasto_" + new SimpleDateFormat("yyyyMM", Locale.US).format(new Date()); }
 
     // ---------------- análisis gratis ----------------
 
     private void analizarGratis() {
         if (ocupado) return;
-        ocupado = true; bola.estado(ORO_C, true);
+        ocupado = true; estadoBola(ORO_C, true);
         final String par = par(), tf = tf(), twelve = pr.getString("twelve", "");
         mostrarCargando("Bajando velas de " + nombre(par) + " " + tf + "…");
         new Thread(() -> {
@@ -451,13 +476,14 @@ public class Burbuja extends Service {
     private static String hora() { return new SimpleDateFormat("h:mm a", Locale.US).format(new Date()); }
 
     private void mostrarCargando(String t) {
+        if (modoSub && tiraDetalle != null) { tiraDetalle.removeAllViews(); tiraDetalle.addView(texto(t, 13, GRIS, false)); tiraDetalle.setVisibility(View.VISIBLE); }
         if (resultado == null) return;
         resultado.removeAllViews();
         resultado.addView(margen(texto(t, 13, GRIS, false), 8));
     }
 
     private void error(String t, String detalle) {
-        bola.estado(ORO_C, false);
+        estadoBola(ORO_C, false);
         mostrarAviso(ORO_C, t, detalle, null);
     }
 
@@ -465,7 +491,8 @@ public class Burbuja extends Service {
     private void pintarGuardado(JSONObject g) {
         int ver = g.optInt("veredicto", 0);
         int col = ver > 0 ? VERDE : ver < 0 ? ROJO : ORO_C;
-        bola.estado(col, false);
+        estadoBola(col, false);
+        if (modoSub && tira != null) { pintarEnTira(g); if (panel == null) return; }
         if (panel == null) abrirPanel();
         resultado.removeAllViews();
         LinearLayout caja = new LinearLayout(this); caja.setOrientation(LinearLayout.VERTICAL);
@@ -480,6 +507,9 @@ public class Burbuja extends Service {
         if (ver != 0) caja.addView(margen(texto("Stop " + g.optString("stop") + "   ·   Objetivo " + g.optString("objetivo"), 13, col, true), 4));
         JSONArray r = g.optJSONArray("razones");
         if (r != null) for (int i = 0; i < r.length(); i++) caja.addView(margen(texto("• " + r.optString(i), 13, 0xFFD6D8DB, false), 4));
+        String sc = g.optString("se_cae_si", "");
+        if (!sc.isEmpty()) caja.addView(margen(texto("La idea se cae si: " + sc, 13, BLANCO, false), 6));
+        if ("claude".equals(g.optString("fuente"))) caja.addView(margen(numeros(g), 8));
         String extra = g.optString("extra", "");
         if (!extra.isEmpty()) caja.addView(margen(texto(extra, 11, GRIS, false), 6));
         resultado.addView(caja);
@@ -487,6 +517,14 @@ public class Burbuja extends Service {
     }
 
     private void mostrarAviso(int col, String titulo, String detalle, String pie) {
+        if (modoSub && tiraDetalle != null) {
+            tiraDetalle.removeAllViews();
+            tiraDetalle.addView(texto(titulo, 14, col, true));
+            if (detalle != null) tiraDetalle.addView(margen(texto(detalle, 13, BLANCO, false), 2));
+            if (pie != null) tiraDetalle.addView(margen(texto(pie, 11, GRIS, false), 2));
+            tiraDetalle.setVisibility(View.VISIBLE);
+            if (panel == null) return;
+        }
         if (panel == null) abrirPanel();
         resultado.removeAllViews();
         LinearLayout caja = new LinearLayout(this); caja.setOrientation(LinearLayout.VERTICAL);
@@ -497,6 +535,217 @@ public class Burbuja extends Service {
         resultado.addView(caja);
     }
 
+    // ---------------- subtítulos ----------------
+
+    private void encenderSub() {
+        subActivo = true;
+        mostrarTira();
+        ui.removeCallbacks(ciclo);
+        ui.post(ciclo);
+        avisarMosaico();
+    }
+
+    private void apagarSub() {
+        modoSub = false; subActivo = false;
+        ui.removeCallbacks(ciclo);
+        quitarTira();
+        cerrarProyeccion();
+        avisarMosaico();
+        if (bola == null) { if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true); stopSelf(); }
+        else primerPlano(false);
+    }
+
+    private void avisarMosaico() {
+        try { android.service.quicksettings.TileService.requestListeningState(this, new android.content.ComponentName(this, Mosaico.class)); } catch (Exception ignored) { }
+    }
+
+    private void quitarTira() {
+        try { if (tira != null) wm.removeView(tira); } catch (Exception ignored) { }
+        tira = null; tiraDetalle = null; tiraTexto = null; tiraCuenta = null;
+    }
+
+    private TextView botonChico(String t, boolean principal, View.OnClickListener l) {
+        TextView v = texto(t, 13, principal ? 0xFF0F1114 : BLANCO, true);
+        v.setGravity(Gravity.CENTER); v.setPadding(dp(10), dp(6), dp(10), dp(6));
+        v.setBackground(fondo(principal ? ORO_C : 0xFF1B1E23, principal ? 0 : BORDE, 14));
+        v.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.leftMargin = dp(6); v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** La tira de subtítulos: una o dos líneas, se arrastra hacia arriba o abajo, y no tapa los botones de comprar y vender
+     *  (arranca arriba, debajo de la barra del teléfono). Los toques fuera de la tira pasan a tu app de trading. */
+    @SuppressLint("ClickableViewAccessibility")
+    private void mostrarTira() {
+        if (tira != null) return;
+        tira = new LinearLayout(this); tira.setOrientation(LinearLayout.VERTICAL);
+        tira.setPadding(dp(12), dp(8), dp(8), dp(8));
+        tira.setBackground(fondo(0xE60F1114, ORO_C, 14));
+        LinearLayout fila = new LinearLayout(this); fila.setGravity(Gravity.CENTER_VERTICAL);
+        tiraTexto = texto("Bitácora: leyendo el mercado de " + nombre(par()) + " " + tf() + "…", 15, BLANCO, false);
+        tiraTexto.setMaxLines(2); tiraTexto.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tiraTexto.setShadowLayer(3, 0, 1, 0xFF000000);
+        fila.addView(tiraTexto, new LinearLayout.LayoutParams(0, -2, 1));
+        fila.addView(botonChico("Mirar", true, v -> pedirClaude()));
+        fila.addView(botonChico("⋯", false, v -> alternarPanel()));
+        fila.addView(botonChico("✕", false, v -> apagarSub()));
+        tira.addView(fila);
+        tiraCuenta = texto("", 11, GRIS, false);
+        tira.addView(margen(tiraCuenta, 2));
+        tiraDetalle = new LinearLayout(this); tiraDetalle.setOrientation(LinearLayout.VERTICAL); tiraDetalle.setVisibility(View.GONE);
+        tira.addView(margen(tiraDetalle, 6));
+        pintarCuentaTira();
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        pTira = new WindowManager.LayoutParams(m.widthPixels - dp(16), -2, tipoVentana(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
+        pTira.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        pTira.y = pr.getInt("sub_y", (int) (m.heightPixels * 0.09));
+        final int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        tiraTexto.setOnTouchListener(new View.OnTouchListener() {
+            float y0r; int y0; boolean movio;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN: y0r = e.getRawY(); y0 = pTira.y; movio = false; return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (Math.abs(e.getRawY() - y0r) > slop) movio = true;
+                        if (movio) { pTira.y = Math.max(0, y0 + (int) (e.getRawY() - y0r)); try { wm.updateViewLayout(tira, pTira); } catch (Exception ignored) { } }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (movio) pr.edit().putInt("sub_y", pTira.y).apply();
+                        else if (tiraDetalle != null) { // tocar el texto muestra u oculta lo último que dijo Claude
+                            boolean ver = tiraDetalle.getVisibility() != View.VISIBLE && tiraDetalle.getChildCount() > 0;
+                            tiraDetalle.setVisibility(ver ? View.VISIBLE : View.GONE);
+                            tiraTexto.setMaxLines(ver ? 6 : 2);
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+        wm.addView(tira, pTira);
+    }
+
+    private void pintarCuentaTira() {
+        if (tiraCuenta == null) return;
+        tiraCuenta.setText(String.format(Locale.US, "Gratis, con precios del mercado · Claude solo al tocar «Mirar»: hoy %d de %d, $%.3f",
+                pr.getInt(claveDia(), 0), pr.getInt("tope_dia", 10), pr.getFloat(claveGastoDia(), 0f)));
+    }
+
+    /** Cada minuto (cada 2 con Twelve Data, que da 8 consultas por minuto gratis) recalcula en el teléfono. Gratis. */
+    private final Runnable ciclo = new Runnable() {
+        @Override public void run() {
+            if (!modoSub || tira == null) return;
+            tickGratis();
+            ui.postDelayed(this, par().contains("/") || par().matches("[A-Z]{1,5}") ? 120_000 : 60_000);
+        }
+    };
+
+    private void tickGratis() {
+        final String par = par(), tf = tf(), twelve = pr.getString("twelve", "");
+        new Thread(() -> {
+            String linea;
+            try {
+                List<Indicadores.Vela> v = Datos.velas(par, tf, twelve);
+                linea = Subtitulo.linea(nombre(par), tf, v, Indicadores.analizar(v));
+            } catch (Exception e) {
+                linea = "No pude leer " + nombre(par) + ": " + e.getMessage();
+            }
+            final String l = linea;
+            ui.post(() -> { if (tiraTexto != null) tiraTexto.setText(l); });
+        }).start();
+    }
+
+    private void pintarEnTira(JSONObject g) {
+        if (tiraDetalle == null) return;
+        int ver = g.optInt("veredicto", 0);
+        int col = ver > 0 ? VERDE : ver < 0 ? ROJO : ORO_C;
+        tiraDetalle.removeAllViews();
+        boolean claude = "claude".equals(g.optString("fuente"));
+        tiraDetalle.addView(texto((claude ? "Claude miró " : "Análisis gratis ") + g.optString("par") + " " + g.optString("tf") + " · " + g.optString("hora"), 11, GRIS, false));
+        tiraDetalle.addView(margen(texto(g.optString("titulo"), 16, col, true), 2));
+        String res = g.optString("resumen", "");
+        if (!res.isEmpty()) tiraDetalle.addView(margen(texto(res, 13, BLANCO, false), 2));
+        String sc = g.optString("se_cae_si", "");
+        if (!sc.isEmpty()) tiraDetalle.addView(margen(texto("La idea se cae si: " + sc, 13, BLANCO, false), 2));
+        if (claude) tiraDetalle.addView(margen(numeros(g), 6));
+        tiraDetalle.addView(margen(texto("Es una lectura, no una orden. Vos decidís y tocás comprar o vender en tu app.", 11, GRIS, false), 6));
+        tiraDetalle.setVisibility(View.VISIBLE);
+        if (tiraTexto != null) { tiraTexto.setText(g.optString("titulo") + (res.isEmpty() ? "" : ". " + res)); tiraTexto.setMaxLines(6); }
+        pintarCuentaTira();
+    }
+
+    private JSONObject plan() {
+        try { return new JSONObject(pr.getString("plan", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    /** Los números listos para copiar. El tamaño y los dólares salen de la calculadora (Tamano), no del texto de Claude.
+     *  Si no hay entrada clara, no hay números. */
+    private View numeros(JSONObject g) {
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL);
+        int ver = g.optInt("veredicto", 0);
+        double e = Tamano.numero(g.optString("entrada", g.optString("precio"))), st = Tamano.numero(g.optString("stop")), ob = Tamano.numero(g.optString("objetivo"));
+        if (ver == 0 || Double.isNaN(e) || Double.isNaN(st)) return c;
+        Tamano.Resultado t = Tamano.calcular(plan(), g.optString("par_leido", g.optString("par")), ver > 0, e, st, ob);
+        if (t.cabe) c.addView(texto(String.format(Locale.US, "Si toca el stop perdés −$%.2f", t.perdida), 18, ROJO, true));
+        c.addView(filaCopiar("Entrada", Indicadores.num(e)));
+        c.addView(filaCopiar("Stop", Indicadores.num(st)));
+        if (!Double.isNaN(ob)) c.addView(filaCopiar("Objetivo", Indicadores.num(ob)));
+        if (t.cabe) {
+            c.addView(filaCopiar("Tamaño (" + t.unidad + ")", stripCeros(t.unidades)));
+            c.addView(margen(texto(String.format(Locale.US, "Margen $%.2f a 1:%d%s", t.margen, t.lev, t.ganancia > 0 ? String.format(Locale.US, " · si llega al objetivo ganás $%.2f", t.ganancia) : ""), 12, GRIS, false), 2));
+            if (!t.mensaje.isEmpty()) c.addView(margen(texto(t.mensaje, 12, ORO_C, false), 2));
+            final Tamano.Resultado tt = t;
+            c.addView(margen(boton("Anotar en el diario", false, v -> anotar(g, ver > 0, e, st, tt)), 8));
+        } else c.addView(margen(texto(t.mensaje, 13, ORO_C, true), 4));
+        return c;
+    }
+
+    private static String stripCeros(double x) {
+        String t = String.format(Locale.US, "%.8f", x);
+        t = t.replaceAll("0+$", ""); return t.endsWith(".") ? t.substring(0, t.length() - 1) : t;
+    }
+
+    private View filaCopiar(String nombre, String valor) {
+        LinearLayout f = new LinearLayout(this); f.setGravity(Gravity.CENTER_VERTICAL);
+        f.addView(texto(nombre, 13, GRIS, false), new LinearLayout.LayoutParams(0, -2, 1));
+        f.addView(texto(valor, 15, BLANCO, true));
+        f.addView(botonChico("copiar", false, v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(nombre, valor));
+            ((TextView) v).setText("✓");
+            ui.postDelayed(() -> ((TextView) v).setText("copiar"), 1500);
+        }));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(4); f.setLayoutParams(lp);
+        return f;
+    }
+
+    /** Abre Bitácora y deja la operación anotada en el Diario (abierta, sin resultado). No toca tu app de trading. */
+    private void anotar(JSONObject g, boolean largo, double e, double st, Tamano.Resultado t) {
+        try {
+            JSONObject p = plan();
+            boolean capital = "capital".equals(p.optString("broker"));
+            JSONObject op = new JSONObject()
+                .put("date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()))
+                .put("pair", t.id).put("mkt", capital ? "fut" : "spot").put("side", largo ? "long" : "short")
+                .put("amt", Math.round(t.margen * 100) / 100.0).put("lev", t.lev).put("entry", e).put("stop", st)
+                .put("pat", "").put("why", "Lectura de Claude en la burbuja: " + g.optString("resumen") + " · " + stripCeros(t.unidades) + " " + t.unidad)
+                .put("mood", "Tranquilo").put("rules", "si").put("pnl", JSONObject.NULL)
+                .put("broker", capital ? "capital" : "binance").put("cuenta", p.optString("cuenta", "demo"));
+            startActivity(new Intent(this, Main.class).putExtra("anotar", op.toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch (Exception ex) { mostrarAviso(ORO_C, "No pude anotarla", ex.getMessage(), null); }
+    }
+
+    /** Si casi toda la imagen está negra, la app de trading protege su pantalla (FLAG_SECURE). */
+    private static boolean protegida(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(), negros = 0, total = 0;
+        for (int y = h / 10; y < h * 9 / 10; y += Math.max(1, h / 60))
+            for (int x = 0; x < w; x += Math.max(1, w / 40)) {
+                int c = b.getPixel(x, y); total++;
+                if (((c >> 16) & 0xFF) < 8 && ((c >> 8) & 0xFF) < 8 && (c & 0xFF) < 8) negros++;
+            }
+        return total > 0 && negros > total * 0.98;
+    }
+
     // ---------------- «Que Claude mire» ----------------
 
     private void pedirClaude() {
@@ -505,9 +754,14 @@ public class Burbuja extends Service {
             mostrarAviso(ORO_C, "Falta tu clave de Claude", "Abrí Bitácora Trader una vez: la burbuja toma la clave que ya pusiste en Ajustes › Tu equipo de IA.", null);
             return;
         }
+        int tope = pr.getInt("tope_dia", 10);
+        if (pr.getInt(claveDia(), 0) >= tope) {
+            mostrarAviso(ORO_C, "Ya usaste tus " + tope + " miradas de Claude de hoy", String.format(Locale.US, "Hoy gastaste $%.3f. Mañana se vuelven a poner. Los subtítulos gratis siguen.", pr.getFloat(claveGastoDia(), 0f)), null);
+            return;
+        }
         if (pantalla == null) {
             capturaPendiente = true;
-            mostrarAviso(ORO_C, "Te voy a pedir permiso para ver la pantalla", "Escogé «Pantalla completa» (o la app de Binance). Solo se toma una foto cuando tocás este botón.", null);
+            mostrarAviso(ORO_C, "Te voy a pedir permiso para ver la pantalla", "Escogé «Pantalla completa». Solo se toma una foto cuando tocás este botón, y esa foto es lo único que sale del teléfono.", null);
             ui.postDelayed(() -> startActivity(new Intent(this, Permiso.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)), 600);
             return;
         }
@@ -520,7 +774,7 @@ public class Burbuja extends Service {
             proyeccion = mpm.getMediaProjection(codigo, datos);
             if (proyeccion == null) throw new Exception("Android no dio el permiso");
             proyeccion.registerCallback(new MediaProjection.Callback() {
-                @Override public void onStop() { ui.post(() -> { cerrarProyeccion(); primerPlano(false); }); }
+                @Override public void onStop() { ui.post(() -> { cerrarProyeccion(); if (bola != null || modoSub) primerPlano(false); }); }
             }, ui);
             Rect b = tamPantalla();
             lector = ImageReader.newInstance(b.width(), b.height(), PixelFormat.RGBA_8888, 2);
@@ -564,7 +818,7 @@ public class Burbuja extends Service {
                 // mandar una imagen nueva aunque la gráfica esté quieta (mercado cerrado). Antes era al revés y no llegaba nada.
                 vd.setSurface(lr.getSurface());
                 final java.util.concurrent.CountDownLatch listo = new java.util.concurrent.CountDownLatch(1);
-                ui.post(() -> { if (bola != null) bola.setVisibility(View.INVISIBLE); if (panel != null) panel.setVisibility(View.INVISIBLE); listo.countDown(); });
+                ui.post(() -> { if (bola != null) bola.setVisibility(View.INVISIBLE); if (panel != null) panel.setVisibility(View.INVISIBLE); if (tira != null) tira.setVisibility(View.INVISIBLE); listo.countDown(); });
                 listo.await(1, java.util.concurrent.TimeUnit.SECONDS);
                 Thread.sleep(350);
                 Image im = null;
@@ -577,7 +831,7 @@ public class Burbuja extends Service {
                 try { vd.setSurface(null); } catch (Exception ignored) { } // deja de ver la pantalla al instante
                 if (im == null) err = "Android no mandó la imagen de la pantalla. Si al dar el permiso escogiste «Una sola app», apagá la burbuja, encendela otra vez y escogé «Pantalla completa».";
                 else {
-                    try { b64 = aJpeg(aBitmap(im)); } finally { im.close(); }
+                    try { Bitmap bm = aBitmap(im); if (protegida(bm)) err = PROTEGIDA; else b64 = aJpeg(bm); } finally { im.close(); }
                 }
             } catch (Throwable t) {
                 try { vd.setSurface(null); } catch (Exception ignored) { }
@@ -589,12 +843,20 @@ public class Burbuja extends Service {
     }
 
     private void terminarCaptura(int turno, String b64, String err) {
-        if (turno != turnoCaptura || bola == null) return;
+        if (turno != turnoCaptura || (bola == null && tira == null)) return;
         turnoCaptura++; // lo que llegue tarde de esta captura se ignora
-        bola.setVisibility(View.VISIBLE);
+        if (bola != null) bola.setVisibility(View.VISIBLE);
         if (panel != null) panel.setVisibility(View.VISIBLE);
+        if (tira != null) tira.setVisibility(View.VISIBLE);
+        if (PROTEGIDA.equals(err)) {
+            ocupado = false;
+            mostrarAviso(ORO_C, "Esa app no deja ver su pantalla", "La app de trading protege su pantalla y Android me la da en negro. No le doy la vuelta: te muestro lo que dicen los precios del mercado de " + nombre(par()) + ". No se gastó nada.", null);
+            if (!modoSub) ui.postDelayed(this::analizarGratis, 1500);
+            return;
+        }
         if (b64 == null) { ocupado = false; error("No pude tomar la captura", err); return; }
-        bola.estado(ORO_C, true);
+        pr.edit().putInt(claveDia(), pr.getInt(claveDia(), 0) + 1).apply();
+        estadoBola(ORO_C, true);
         mostrarCargando("Claude está mirando tu gráfica…");
         // ya no le paso a Claude los datos del último análisis gratis: podían ser de otro par (ej. BTC cuando mirabas DISUSDT)
         final String clave = pr.getString("claude", ""), modelo = modelo(), contexto = null, tfActual = tf(), twelve = pr.getString("twelve", "");
@@ -616,24 +878,26 @@ public class Burbuja extends Service {
             final String comp = comparacion;
             ui.post(() -> {
                 ocupado = false;
-                if (o.costo > 0) pr.edit().putFloat(claveMes(), (float) (pr.getFloat(claveMes(), 0f) + o.costo)).apply();
+                if (o.costo > 0) pr.edit().putFloat(claveMes(), (float) (pr.getFloat(claveMes(), 0f) + o.costo)).putFloat(claveGastoDia(), (float) (pr.getFloat(claveGastoDia(), 0f) + o.costo)).apply();
+                pintarCuentaTira();
                 if (o.error != null || o.r == null) { error("Claude no pudo", o.error); pintarPrecio(); return; }
                 JSONObject r = o.r;
                 if (!r.optBoolean("se_ve_grafica", true)) {
-                    bola.estado(ORO_C, false);
+                    estadoBola(ORO_C, false);
                     mostrarAviso(ORO_C, "No veo una gráfica", r.optString("resumen"), String.format(Locale.US, "Costó $%.4f", o.costo));
                     hablar("No veo una gráfica en la pantalla.");
                     pintarPrecio(); return;
                 }
                 // si Claude leyó el par en la pantalla, lo dejo escogido para el análisis gratis
-                String parLeido = r.optString("par", "").toUpperCase(Locale.ROOT).replace("PERP", "").replaceAll("[^A-Z0-9]", "");
-                if (parLeido.matches("[A-Z0-9]{2,20}USDT")) { pr.edit().putString("par", parLeido).apply(); pintarChips(); }
+                String parLeido = parDatos(r.optString("par", ""));
+                if (parLeido != null) { pr.edit().putString("par", parLeido).apply(); pintarChips(); }
                 String v = r.optString("veredicto");
                 int ver = "comprar".equals(v) ? 1 : "vender".equals(v) ? -1 : 0;
                 try {
                     JSONObject g = new JSONObject().put("fuente", "claude").put("par", r.optString("par")).put("tf", r.optString("temporalidad"))
                             .put("veredicto", ver)
-                            .put("titulo", (ver > 0 ? "Posible COMPRA" : ver < 0 ? "Posible VENTA (solo Futuros)" : "ESPERÁ") + "  ·  confianza " + r.optInt("confianza") + "/5")
+                            .put("titulo", (ver > 0 ? "Se ve una posible compra" : ver < 0 ? "Se ve una posible venta" : "No hay entrada clara") + (ver != 0 ? "  ·  confianza " + r.optInt("confianza") + "/5" : ""))
+                            .put("se_cae_si", r.optString("se_cae_si", "")).put("entrada", r.optString("entrada")).put("par_leido", r.optString("par")).put("costo", o.costo)
                             .put("resumen", r.optString("resumen")).put("precio", r.optString("precio", r.optString("entrada")))
                             .put("soporte", r.optString("soporte")).put("resistencia", r.optString("resistencia"))
                             .put("stop", r.optString("stop")).put("objetivo", r.optString("objetivo"))
@@ -641,7 +905,7 @@ public class Burbuja extends Service {
                             .put("extra", (comp.isEmpty() ? "" : comp + "\n") + String.format(Locale.US, "Tendencia %s · este análisis costó $%.4f", r.optString("tendencia"), o.costo));
                     pr.edit().putString("ultimo", g.toString()).apply();
                     pintarGuardado(g);
-                    String dicho = parHablado(r.optString("par")) + ". " + (ver > 0 ? "Posible compra" : ver < 0 ? "Posible venta en Futuros" : "Esperá") + ", confianza " + r.optInt("confianza") + " de 5. " + r.optString("resumen");
+                    String dicho = parHablado(r.optString("par")) + ". " + (ver > 0 ? "Se ve una posible compra" : ver < 0 ? "Se ve una posible venta" : "No hay entrada clara") + ". " + r.optString("resumen");
                     if (ver != 0) dicho += " Stop en " + r.optString("stop") + ", objetivo en " + r.optString("objetivo") + ".";
                     hablar(dicho);
                 } catch (Exception e) { error("Claude respondió raro", e.getMessage()); }

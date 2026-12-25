@@ -25,9 +25,12 @@ final class Datos {
     /** Velas del par y temporalidad (5m, 15m, 1h, 4h, 1d). Cripto: Binance, gratis y sin clave.
      *  Oro: Twelve Data con tu clave si la tenés; si no, PAXG/USDT de Binance, que sigue el precio del oro. */
     static List<Indicadores.Vela> velas(String par, String tf, String twelve) throws Exception {
-        if (ORO.equals(par) && twelve != null && !twelve.isEmpty()) {
+        boolean deTwelve = par.contains("/") || par.matches("[A-Z]{1,5}");
+        if (deTwelve && !ORO.equals(par) && (twelve == null || twelve.isEmpty()))
+            throw new Exception("para " + par + " falta tu clave gratis de Twelve Data (ponela en Bitácora › Ajustes › Tu equipo de IA)");
+        if (deTwelve && twelve != null && !twelve.isEmpty()) {
             String iv = tf.equals("1d") ? "1day" : tf.endsWith("m") ? tf.replace("m", "min") : tf;
-            String u = "https://api.twelvedata.com/time_series?symbol=" + URLEncoder.encode(ORO, "UTF-8") + "&interval=" + iv + "&outputsize=300&apikey=" + URLEncoder.encode(twelve, "UTF-8");
+            String u = "https://api.twelvedata.com/time_series?symbol=" + URLEncoder.encode(par, "UTF-8") + "&interval=" + iv + "&outputsize=300&apikey=" + URLEncoder.encode(twelve, "UTF-8");
             JSONObject j = new JSONObject(pedir("GET", u, null, null));
             if (!j.has("values")) throw new Exception("Twelve Data: " + j.optString("message", "no respondió"));
             JSONArray a = j.getJSONArray("values");
@@ -75,17 +78,18 @@ final class Datos {
 
     private static final String SISTEMA =
         "Sos el analista técnico de Bitácora Trader y le hablás a Jose, de El Salvador, de vos y en español sencillo. " +
-        "Te llega una captura de la pantalla de su teléfono mientras mira una gráfica (Binance o TradingView). " +
+        "Te llega una captura de la pantalla de su teléfono mientras mira una gráfica (Binance, Capital.com o TradingView). " +
         "Leela como un trader en TradingView: tendencia (máximos y mínimos, medias móviles si se ven), soportes y resistencias, " +
         "RSI, MACD y volumen si aparecen, y patrones de velas claros. " +
-        "Sé conservador: si no hay una entrada clara con relación riesgo/beneficio de al menos 1:1.5, el veredicto es esperar. " +
-        "No prometás ganancias ni digas que algo es seguro. Vender en corto solo se puede en Futuros. " +
-        "confianza va de 1 (muy dudosa) a 5 (muy clara). precio: el último precio que se ve en la pantalla. par: el símbolo tal como lo muestra Binance (ej. DISUSDT). Los niveles van como números de la gráfica o \"—\" si no aplica. " +
+        "Sé conservador: si no hay una entrada clara con relación riesgo/beneficio de al menos 1:1.5, el veredicto es esperar, y eso es una respuesta normal. " +
+        "No des órdenes como «comprá ya» o «vendé ya»: describí lo que se ve, en se_cae_si decí qué haría que la idea deje de servir, y nombrá el riesgo en las razones. No calcules tamaño ni dinero: eso lo hace la app. " +
+        "No prometás ganancias ni digas que algo es seguro. En Binance Spot no se puede vender en corto; en Futuros y en Capital.com sí. " +
+        "confianza va de 1 (muy dudosa) a 5 (muy clara). precio: el último precio que se ve en la pantalla. par: el símbolo tal como se ve en la pantalla (ej. BTCUSDT, XAUUSD, EURUSD, AAPL). Los niveles van como números de la gráfica o \"—\" si no aplica. " +
         "Si la pantalla no muestra una gráfica de precios, poné se_ve_grafica en false, veredicto esperar y explicá en resumen qué se ve. " +
         "razones: de 2 a 5 frases cortas. resumen: una o dos frases que Jose entienda de un vistazo.";
 
     private static JSONObject esquema() throws Exception {
-        String[] textos = {"par", "temporalidad", "precio", "tendencia", "soporte", "resistencia", "entrada", "stop", "objetivo", "resumen"};
+        String[] textos = {"par", "temporalidad", "precio", "tendencia", "soporte", "resistencia", "entrada", "stop", "objetivo", "se_cae_si", "resumen"};
         JSONObject p = new JSONObject();
         p.put("se_ve_grafica", new JSONObject().put("type", "boolean"));
         for (String t : textos) p.put(t, new JSONObject().put("type", "string"));

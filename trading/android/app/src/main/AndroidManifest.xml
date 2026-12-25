@@ -17,7 +17,7 @@
         android:allowBackup="false"
         android:theme="@style/Tema"
         android:supportsRtl="false">
-        <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+        <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -37,7 +37,13 @@
         <activity android:name=".Permiso" android:exported="false" android:theme="@style/Transparente"
             android:taskAffinity="com.josemontes.bitacora.burbuja" android:excludeFromRecents="true" />
         <service android:name=".Burbuja" android:exported="false" android:foregroundServiceType="specialUse|mediaProjection">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Burbuja flotante que analiza la gráfica de trading cuando el usuario la toca" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Burbuja y subtítulos que describen la gráfica de trading; Claude solo mira cuando el usuario toca" />
+        </service>
+        <!-- Botón «Bitácora Trader» del panel rápido, como «Grabar pantalla»: enciende los subtítulos -->
+        <service android:name=".Mosaico" android:exported="true" android:label="Bitácora Trader"
+            android:icon="@drawable/ic_noti" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
     </application>
 </manifest>

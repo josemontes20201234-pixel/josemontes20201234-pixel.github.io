@@ -27,6 +27,8 @@ import java.util.Iterator;
 public class Main extends Activity {
     private WebView web;
     private volatile String pagina = "";
+    /** Operación que la burbuja pidió anotar en el Diario; se anota cuando la página termina de cargar. */
+    private String porAnotar;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -54,8 +56,9 @@ public class Main extends Activity {
             @Override
             public void onPageStarted(WebView v, String url, Bitmap f) { pagina = url == null ? "" : url; }
             @Override
-            public void onPageFinished(WebView v, String url) { pagina = url == null ? "" : url; pasarClavesABurbuja(); }
+            public void onPageFinished(WebView v, String url) { pagina = url == null ? "" : url; pasarClavesABurbuja(); anotarPendiente(); }
         });
+        porAnotar = getIntent() == null ? null : getIntent().getStringExtra("anotar");
         if (b != null) web.restoreState(b); else web.loadUrl(Reglas.PAGINA);
         new Thread(this::revisarTrabas).start();
     }
@@ -123,12 +126,29 @@ public class Main extends Activity {
      *  Twelve Data que guardaste en Ajustes › Tu equipo de IA. No se mandan a ningún otro lado. */
     private void pasarClavesABurbuja() {
         if (!Reglas.paginaPropia(pagina)) return;
-        web.evaluateJavascript("(function(){try{var c=JSON.parse(localStorage.getItem('bitacora-equipo-v1')||'{}');return JSON.stringify({claude:c.claude||'',twelve:c.twelve||''});}catch(e){return '{}';}})()", r -> {
+        web.evaluateJavascript("(function(){try{var c=JSON.parse(localStorage.getItem('bitacora-equipo-v1')||'{}');var s=(JSON.parse(localStorage.getItem('bitacora-trader-v1')||'{}').settings)||{};return JSON.stringify({claude:c.claude||'',twelve:c.twelve||'',plan:{cap:s.cap,risk:s.risk,monto:s.monto,broker:s.broker,cuenta:s.cuenta,levs:s.levs,capMin:s.capMin,capSpread:s.capSpread}});}catch(e){return '{}';}})()", r -> {
             try {
                 JSONObject j = new JSONObject(new JSONObject("{\"v\":" + r + "}").getString("v"));
-                Burbuja.prefs(this).edit().putString("claude", j.optString("claude", "")).putString("twelve", j.optString("twelve", "")).apply();
+                JSONObject plan = j.optJSONObject("plan");
+                Burbuja.prefs(this).edit().putString("claude", j.optString("claude", "")).putString("twelve", j.optString("twelve", "")).putString("plan", plan == null ? "{}" : plan.toString()).apply();
             } catch (Exception ignored) { }
         });
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String a = i == null ? null : i.getStringExtra("anotar");
+        if (a != null) { porAnotar = a; if (!pagina.isEmpty()) anotarPendiente(); }
+    }
+
+    /** Anota en el Diario la operación que mandó la burbuja (solo el texto que armó la app, revisado como JSON). */
+    private void anotarPendiente() {
+        if (porAnotar == null || !Reglas.paginaPropia(pagina)) return;
+        String t = porAnotar; porAnotar = null;
+        try { new JSONObject(t); } catch (Exception e) { return; }
+        web.evaluateJavascript("(function(){var go=function(){if(window.Bitacora&&window.Bitacora.addTrade){window.Bitacora.addTrade(JSON.parse(" + JSONObject.quote(t) + "));window.Bitacora.show('diario');return true;}return false;};if(!go()){var n=0,iv=setInterval(function(){if(go()||++n>40)clearInterval(iv);},250);}})()", null);
+        android.widget.Toast.makeText(this, "Anotada en tu Diario, abierta y sin resultado. Ajustala cuando la cerrés.", android.widget.Toast.LENGTH_LONG).show();
     }
 
     @Override

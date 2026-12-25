@@ -23,6 +23,11 @@ public class Encender extends Activity {
             pidioNotis = true; requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1); return;
         }
         if (Settings.canDrawOverlays(this)) {
+            if (getIntent() != null && getIntent().getBooleanExtra("sub", false)) {
+                startActivity(new Intent(this, Permiso.class).putExtra("sub", true));
+                finish();
+                return;
+            }
             startForegroundService(new Intent(this, Burbuja.class).setAction(Burbuja.ENCENDER));
             finish();
             return;
@@ -31,7 +36,7 @@ public class Encender extends Activity {
         c.setPadding(60, 60, 60, 60); c.setBackgroundColor(0xFF0F1114);
         TextView t = new TextView(this); t.setText("Burbuja de Bitácora"); t.setTextColor(Burbuja.ORO_C); t.setTextSize(24); t.setTypeface(Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER);
         TextView d = new TextView(this); d.setTextColor(0xFFE6E6E6); d.setTextSize(16); d.setGravity(Gravity.CENTER); d.setPadding(0, 30, 0, 40);
-        d.setText("Para que la burbuja flote encima de Binance, Android te pide un permiso.\n\nTocá el botón, buscá «Bitácora Trader» y activá «Mostrar sobre otras apps». Después regresá aquí.");
+        d.setText("Para que Bitácora se vea encima de tu app de trading, Android te pide un permiso.\n\nTocá el botón, buscá «Bitácora Trader» y activá «Mostrar sobre otras apps». Después regresá aquí.");
         TextView b = new TextView(this); b.setText("Dar permiso"); b.setTextColor(0xFF0F1114); b.setTextSize(17); b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setGravity(Gravity.CENTER); b.setPadding(40, 30, 40, 30); b.setBackgroundColor(Burbuja.ORO_C);
         b.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
