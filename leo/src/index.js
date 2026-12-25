@@ -1338,7 +1338,13 @@ const AVISO_CITA_MIN = 60;
 async function avisosCitas(env) {
   const ahora = Date.now(), h = horaDelDia(ahora);
   if (h < 5 || h > 16 || !(await env.LEO.get("zeus:conector"))) return;
-  const d = JSON.parse(await conector(env, "leo_mensajes", { solo: "citas_hoy" }));
+  // La agenda del día se guarda 30 minutos: leerla cada 5 minutos gastaba la cuota diaria de Firebase.
+  const kc = "avcita:lista:" + ymdSV(ahora);
+  let d = await leerJSON(env, kc, null);
+  if (!d) {
+    d = JSON.parse(await conector(env, "leo_mensajes", { solo: "citas_hoy" }));
+    await env.LEO.put(kc, JSON.stringify(d), { expirationTtl: 1800 });
+  }
   for (const c of d.citas_hoy || []) {
     const faltan = Math.round((c.t - ahora) / 60000);
     if (faltan <= 0 || faltan > AVISO_CITA_MIN) continue;

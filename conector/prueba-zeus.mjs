@@ -55,6 +55,7 @@ COLS.ocupado = [
   doc("ocupado", "2026-12-11_10", { cuando: { timestampValue: "2026-12-11T16:00:00Z" } }),
   doc("ocupado", "2026-12-12_08", { cuando: { timestampValue: "2026-12-12T14:00:00Z" }, b: { booleanValue: true } }), // Jose bloqueó esa hora
 ];
+let consultas = [], listadas = [];
 let escrituras = [], ocupadas = new Set(COLS.ocupado.map(x => x.name.split("/").pop()));
 globalThis.fetch = async (url, op = {}) => {
   url = String(url);
@@ -67,7 +68,15 @@ globalThis.fetch = async (url, op = {}) => {
     ocupadas.add(id); escrituras.push(w);
     return new Response(JSON.stringify({ writeResults: w.map(() => ({})) }), { status: 200 });
   }
+  if (url.endsWith("/documents:runQuery")) {
+    // solo un rango de fechas por «cuando»: así se cuida la cuota de lecturas de Firebase
+    const q = JSON.parse(op.body).structuredQuery, [a, b] = q.where.compositeFilter.filters.map(f => Date.parse(f.fieldFilter.value.timestampValue));
+    consultas.push(q.from[0].collectionId);
+    const docs = (COLS[q.from[0].collectionId] || []).filter(d => { const t = Date.parse(d.fields.cuando && d.fields.cuando.timestampValue); return t >= a && t < b; });
+    return new Response(JSON.stringify(docs.length ? docs.map(document => ({ document })) : [{ readTime: "x" }]), { status: 200 });
+  }
   const m = url.match(/\/documents\/([a-z]+)\?/);
+  if (m && (m[1] === "citas" || m[1] === "ocupado")) listadas.push(m[1]);
   if (!m || !COLS[m[1]]) return new Response(JSON.stringify({ error: { message: "ruta falsa " + url } }), { status: 404 });
   return new Response(JSON.stringify({ documents: COLS[m[1]] }), { status: 200 });
 };
@@ -165,5 +174,10 @@ await prueba("agendar_cita sin teléfono conocido la aparta igual (sin WhatsApp)
   const t = await herramienta("agendar_cita", { fecha: "2026-12-12", hora: 9, nombre: "Rodrigo" });
   assert.match(t, /Rodrigo · Por definir · sábado 12\/12 a las 9:00 a\. m\./);
   assert.equal(escrituras[0][0].update.fields.tel.stringValue, "");
+});
+await prueba("la agenda ya no lee todas las citas de la historia (cuota de Firebase)", async () => {
+  assert.ok(consultas.includes("citas"), "usa consultas por fecha");
+  assert.deepEqual(listadas, [], "nunca lista toda la colección de citas u ocupado");
+  assert.equal(await herramienta("ping"), "ok");
 });
 console.log(pasan + " pruebas pasaron");

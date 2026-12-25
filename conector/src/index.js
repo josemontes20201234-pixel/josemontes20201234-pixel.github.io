@@ -57,6 +57,22 @@ async function listar(env, col) {
   }
   return todos;
 }
+// Solo los documentos de un rango de fechas (campo «cuando»): Firebase cobra una lectura por documento,
+// y listar toda la colección en cada revisión se acababa las 50,000 lecturas gratis del día (24 dic).
+async function porFecha(env, col, desdeMs, hastaMs) {
+  const t = await idToken(env);
+  const r = await fetch(FS + ":runQuery", { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json" },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: col }], where: { compositeFilter: { op: "AND", filters: [
+      { fieldFilter: { field: { fieldPath: "cuando" }, op: "GREATER_THAN_OR_EQUAL", value: { timestampValue: new Date(desdeMs).toISOString() } } },
+      { fieldFilter: { field: { fieldPath: "cuando" }, op: "LESS_THAN", value: { timestampValue: new Date(hastaMs).toISOString() } } },
+    ] } } } }) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(j)) throw new Error("Firebase (" + col + "): " + ((j && j[0] && j[0].error && j[0].error.message) || (j && j.error && j.error.message) || r.status));
+  const todos = [];
+  for (const x of j) { if (!x.document) continue; const o = {}; const f = x.document.fields || {}; for (const k in f) o[k] = val(f[k]); o.__id = x.document.name.split("/").pop(); todos.push(o); }
+  return todos;
+}
+const rangoDias = dias => { const l = dias.slice().sort(); return [instante(l[0], 0).getTime(), instante(l[l.length - 1], 0).getTime() + DIA]; };
 async function cargar(env) {
   const docs = await listar(env, "crm"), D = { ventas: [], gastos: [], fiados: [], inv: [], personas: [], tstock: [] };
   const map = { v_: "ventas", g_: "gastos", f_: "fiados", i_: "inv", p_: "personas" };
@@ -125,7 +141,8 @@ const preciosDel = f => f >= "2026-12-15" ? SERV_NUEVOS : SERV_ANTES;
 const nombreBonito = n => String(n || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("es").replace(/(^|\s)\S/g, x => x.toLocaleUpperCase("es"));
 // Horas ya tomadas ese día: por citas (de cualquier página) y por horas que Jose bloqueó.
 async function horasTomadas(env, fecha) {
-  const [C, O] = await Promise.all([listar(env, "citas"), listar(env, "ocupado").catch(() => [])]);
+  const [x, y] = rangoDias([fecha]);
+  const [C, O] = await Promise.all([porFecha(env, "citas", x, y), porFecha(env, "ocupado", x, y).catch(() => [])]);
   const tomadas = new Set();
   for (const c of C) { const t = Date.parse(c.cuando); if (!isNaN(t) && ymdSV(t) === fecha) tomadas.add(Number(hora(t).slice(0, 2))); }
   for (const o of O) if (String(o.__id).startsWith(fecha + "_")) tomadas.add(Number(o.__id.slice(11)));
@@ -183,7 +200,9 @@ async function datosLeoMensajes(env) {
 }
 // Citas de la agenda (colección «citas», la misma de Leo) para los días dados (AAAA-MM-DD de El Salvador), en orden.
 async function citasDel(env, dias) {
-  return (await listar(env, "citas"))
+  if (!dias.length) return [];
+  const [x, y] = rangoDias(dias);
+  return (await porFecha(env, "citas", x, y))
     .map(c => ({ t: Date.parse(c.cuando), nombre: c.nombre || "", tel: c.tel || "", servicio: c.servicio || "", nota: c.nota || "" }))
     .filter(c => !isNaN(c.t) && dias.includes(ymdSV(c.t)))
     .sort((x, y) => x.t - y.t);
@@ -349,6 +368,7 @@ const t=document.getElementById("txt");t.replaceWith(im);document.getElementById
 // ---------- herramientas
 const HERR = [
   { name: "resumen_caja", description: "Resumen de la Caja de Meraki Barbershop: ventas, gastos, ganancia, formas de pago, lo más vendido, fiados pendientes e inventario bajo.", inputSchema: { type: "object", properties: { periodo: { type: "string", enum: ["hoy", "ayer", "semana", "semana_pasada", "mes"], description: "Por defecto hoy" } } }, annotations: { readOnlyHint: true } },
+  { name: "ping", description: "Revisa que la Caja responda (una sola lectura). Para el bot de Telegram.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "precios", description: "Lista de servicios con sus precios vigentes hoy (el 15 de diciembre de 2026 suben solos) y de bebidas/productos del inventario.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "anotar_venta", description: "Anota un cobro en la Caja del CRM. Los precios salen solos: servicios de la lista vigente y productos de la Tienda Meraki (L3VEL3) de la página. Si el pago es 'fiado' queda en Fiados (necesita cliente). Las bebidas y los productos de la tienda bajan de las existencias. Con el cliente (nombre, teléfono o N.º de Tarjeta Meraki) la venta queda en su historial y con su WhatsApp para el comprobante. Confirmá con Jose lo que vas a anotar si algo no está claro.", inputSchema: { type: "object", required: ["pago"], properties: {
       servicios: { type: "array", items: { type: "string" }, description: "Nombres de servicios, ej. ['Combo el patrón']" },
@@ -389,6 +409,11 @@ const HERR = [
 
 async function llamar(env, n, a) {
   a = a || {};
+  if (n === "ping") {
+    const r = await fetch(FS + "/config/programa", { headers: { authorization: "Bearer " + (await idToken(env)) } });
+    if (!r.ok && r.status !== 404) { const j = await r.json().catch(() => ({})); throw new Error("Firebase (config): " + ((j.error && j.error.message) || r.status)); }
+    return "ok";
+  }
   if (n === "precios") { const D = await cargar(env); return "Precios vigentes (" + ymdSV(Date.now()) + "):\n" + servicios().map(s => "- " + s[0] + ": " + plata(s[1])).join("\n") + "\nBebidas/productos:\n" + D.inv.filter(x => !x.borrado).map(x => "- " + x.n + ": " + plata(x.p) + " (quedan " + (Number(x.stock) || 0) + ")").join("\n"); }
   if (n === "resumen_caja") return resumen(await cargar(env), a.periodo || "hoy");
   if (n === "anotar_venta") {
