@@ -390,7 +390,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       u.tk = await ticketCapital(u.mercado, u.sym, a, B().S.settings, u.tk.conv);
       C.ultimoAnalisis = u; guardar(); pintar(u, true);
     };
-    const aCap = u.tk && u.tk.capital && (u.tk.nombre === "BTC/USD" || u.tk.nombre === "XAU/USD");
+    const aCap = !!(u.tk && u.tk.capital);
     if ($("e-calc")) $("e-calc").onclick = () => B().aCalculadora({ activo: aCap ? u.tk.nombre : null, mkt: aCap ? "cap" : u.mercado === "cripto" ? "spot" : "fut", side: u.a.decision === "entrar_short" ? "short" : "long", entry: a.plan.entrada, stop: a.plan.stop, tp: a.plan.tp1, lev: g ? g.lev : 1 });
     if ($("e-anotar")) $("e-anotar").onclick = () => {
       const d = new Date(), hoy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -875,4 +875,30 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     $("a-bn-x").onclick = () => { C.bnKey = ""; C.bnSec = ""; guardar(); llenarAjustes(); pintarCuenta(); msg("a-bn-msg", '<div class="alert good">Clave de Binance borrada de este teléfono.</div>'); };
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar); else iniciar();
+
+  /* ================= para la calculadora y la máquina del tiempo (index.html, maquina.js) ================= */
+  async function velasLargas(fuente, sym, tf, cuantas) {
+    cuantas = Math.min(5000, cuantas || 5000);
+    if (fuente === "twelve") {
+      if (!C.twelve) throw new Error("Para este mercado falta tu clave gratis de Twelve Data. Ponela en Ajustes › Tu equipo de IA.");
+      const r = await leer("https://api.twelvedata.com/time_series?symbol=" + encodeURIComponent(sym) + "&interval=" + TF_TWELVE[tf] + "&outputsize=" + cuantas + "&apikey=" + encodeURIComponent(C.twelve));
+      if (r.estado !== 200 || !r.json || r.json.status === "error" || !Array.isArray(r.json.values))
+        throw new Error("Twelve Data no devolvió " + sym + ": " + ((r.json && r.json.message) || ("error " + r.estado)));
+      return r.json.values.slice().reverse().map(x => ({ t: Date.parse(x.datetime), o: +x.open, h: +x.high, l: +x.low, c: +x.close }));
+    }
+    const base = fuente === "binance-fut" ? "https://fapi.binance.com/fapi/v1/klines" : "https://data-api.binance.vision/api/v3/klines";
+    const lim = fuente === "binance-fut" ? 1500 : 1000;
+    let todas = [], fin = null;
+    while (todas.length < cuantas) {
+      const r = await leer(base + "?symbol=" + encodeURIComponent(sym) + "&interval=" + tf + "&limit=" + lim + (fin ? "&endTime=" + fin : ""));
+      if (r.estado !== 200 || !Array.isArray(r.json)) throw new Error("Binance no devolvió velas de " + sym + ((r.json && r.json.msg) ? " (" + r.json.msg + ")" : ""));
+      const v = r.json.map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] }));
+      if (!v.length) break;
+      todas = v.concat(todas);
+      if (v.length < lim) break;
+      fin = v[0].t - 1;
+    }
+    return todas.slice(-cuantas);
+  }
+  window.BitacoraEquipo = { velasLargas, precioUSD, tieneTwelve: () => !!C.twelve };
 })();

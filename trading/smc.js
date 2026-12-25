@@ -263,7 +263,62 @@
     return Object.assign(out, { largo, unidades, nocional, margen, perdida, gana1: gana(tp1), gana2: gana(tp2), conMinimo });
   }
 
-  const SMC = { leer, riesgo, capitalCFD, ema, rsi, atr, decimales };
+
+  /* ===== Máquina del tiempo: cuenta lo que pasó en el pasado, no predice =====
+     velas: [{o,h,l,c}] de más vieja a más nueva. distStop y distObj en fracción del precio de entrada
+     (0.01 = 1 %). Si una vela toca stop y objetivo, cuenta como stop. */
+  function azar(semilla) { let a = semilla >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function recorrer(largo, sd, td, pasos) {
+    /* pasos(i) devuelve [h, l, c] relativos a la entrada (1 = precio de entrada) o null si se acaban */
+    const stop = largo ? 1 - sd : 1 + sd, obj = largo ? 1 + td : 1 - td;
+    let ult = 1;
+    for (let i = 0; ; i++) {
+      const b = pasos(i); if (!b) break;
+      const [h, l, c] = b; ult = c;
+      if (largo ? l <= stop : h >= stop) return { r: "stop", R: -1 };
+      if (largo ? h >= obj : l <= obj) return { r: "obj", R: td / sd };
+    }
+    const mov = (largo ? ult - 1 : 1 - ult) / sd;
+    return { r: "nada", R: Math.max(-1, Math.min(td / sd, mov)) };
+  }
+  function maquina(velas, { largo = true, distStop, distObj, horizonte = 96, repeticiones = 10000, semilla = 19 } = {}) {
+    if (!(distStop > 0) || !(distObj > 0)) return { error: "Falta un stop y un objetivo válidos." };
+    if (!Array.isArray(velas) || velas.length < horizonte + 30) return { error: "No hay suficientes velas para contar (" + (velas ? velas.length : 0) + ")." };
+    const sd = distStop, td = distObj, R = td / sd, H = horizonte;
+    const cuenta = () => ({ stop: 0, obj: 0, nada: 0, n: 0, sumaR: 0 });
+    const sumar = (k, x) => { k[x.r]++; k.n++; k.sumaR += x.R; };
+    /* 1) Lo que pasó de verdad: entrando al cierre de cada vela del pasado */
+    const real = cuenta(), alAzar = cuenta(), contrario = cuenta();
+    const rnd = azar(semilla);
+    for (let s = 0; s + H < velas.length; s++) {
+      const e = velas[s].c;
+      const pasos = i => i < H ? [velas[s + 1 + i].h / e, velas[s + 1 + i].l / e, velas[s + 1 + i].c / e] : null;
+      sumar(real, recorrer(largo, sd, td, pasos));
+      sumar(contrario, recorrer(!largo, sd, td, pasos));
+      sumar(alAzar, recorrer(rnd() < 0.5, sd, td, pasos));
+    }
+    /* 2) Repeticiones: caminos armados con velas del pasado escogidas al azar (misma forma, otro orden) */
+    const rel = [];
+    for (let k = 1; k < velas.length; k++) { const p = velas[k - 1].c; rel.push([velas[k].h / p, velas[k].l / p, velas[k].c / p]); }
+    const rep = cuenta(), rnd2 = azar(semilla + 1);
+    for (let j = 0; j < repeticiones; j++) {
+      let base = 1;
+      const pasos = i => { if (i >= H) return null; const b = rel[Math.floor(rnd2() * rel.length)]; const out = [base * b[0], base * b[1], base * b[2]]; base = out[2]; return out; };
+      sumar(rep, recorrer(largo, sd, td, pasos));
+    }
+    const pct = (k, x) => k.n ? k[x] / k.n * 100 : 0;
+    const resumen = k => ({ stop: pct(k, "stop"), obj: pct(k, "obj"), nada: pct(k, "nada"), n: k.n, Rprom: k.n ? k.sumaR / k.n : 0,
+      objDeDecididas: (k.stop + k.obj) ? k.obj / (k.stop + k.obj) * 100 : 0 });
+    const equilibrio = 100 / (1 + R);
+    const r = resumen(real), d = r.objDeDecididas - equilibrio;
+    /* las entradas se pisan entre sí (una vela sirve para muchas), así que cuento solo las ventanas que no se pisan */
+    const independientes = Math.max(1, Math.floor((velas.length - 1) / H));
+    const q = equilibrio / 100, margen = 196 * Math.sqrt(q * (1 - q) / independientes);
+    const lectura = Math.abs(d) < Math.max(5, margen) ? "moneda" : d >= 15 ? "fuerte_favor" : d > 0 ? "favor" : d <= -15 ? "fuerte_contra" : "contra";
+    return { real: r, repeticiones: resumen(rep), alAzar: resumen(alAzar), contrario: resumen(contrario), equilibrio, R, lectura, margen, independientes, velas: velas.length, horizonte: H };
+  }
+
+  const SMC = { leer, riesgo, capitalCFD, maquina, ema, rsi, atr, decimales };
   g.SMC = SMC;
   if (typeof module !== "undefined" && module.exports) module.exports = SMC;
 })(typeof window !== "undefined" ? window : globalThis);
