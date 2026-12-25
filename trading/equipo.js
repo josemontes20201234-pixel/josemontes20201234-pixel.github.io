@@ -385,11 +385,13 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
     if ($("e-capmin-ok")) $("e-capmin-ok").onclick = async () => {
       const v = +String($("e-capmin").value).replace(",", "."), nom = u.tk.nombre;
       C.capMin = C.capMin || {}; if (v > 0) C.capMin[nom] = v; else delete C.capMin[nom];
+      const S0 = B().S; S0.settings.capMin = Object.assign({}, S0.settings.capMin || {}); if (v > 0) S0.settings.capMin[nom] = v; else delete S0.settings.capMin[nom]; B().save();
       $("e-capmin-ok").disabled = true;
       u.tk = await ticketCapital(u.mercado, u.sym, a, B().S.settings, u.tk.conv);
       C.ultimoAnalisis = u; guardar(); pintar(u, true);
     };
-    if ($("e-calc")) $("e-calc").onclick = () => B().aCalculadora({ mkt: u.mercado === "cripto" ? "spot" : "fut", side: u.a.decision === "entrar_short" ? "short" : "long", entry: a.plan.entrada, stop: a.plan.stop, tp: a.plan.tp1, lev: g ? g.lev : 1 });
+    const aCap = u.tk && u.tk.capital && (u.tk.nombre === "BTC/USD" || u.tk.nombre === "XAU/USD");
+    if ($("e-calc")) $("e-calc").onclick = () => B().aCalculadora({ activo: aCap ? u.tk.nombre : null, mkt: aCap ? "cap" : u.mercado === "cripto" ? "spot" : "fut", side: u.a.decision === "entrar_short" ? "short" : "long", entry: a.plan.entrada, stop: a.plan.stop, tp: a.plan.tp1, lev: g ? g.lev : 1 });
     if ($("e-anotar")) $("e-anotar").onclick = () => {
       const d = new Date(), hoy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
       const k = u.tk && u.tk.capital && u.tk.unidades > 0 ? u.tk : null;
@@ -658,7 +660,7 @@ EVITAR: cuándo no conviene operar, o "nada en especial"`
       }
     }
     C.capMin = C.capMin || {};
-    const minimo = +C.capMin[nombre] || 0;
+    const minimo = +((s.capMin || {})[nombre] || C.capMin[nombre]) || 0;
     const paso = { fx: 1, fxm: 1, oro: 0.01, pla: 0.01, acc: 0.01, cri: 0.0001 }[clase];
     const r = SMC.capitalCFD({ riesgoMax, entrada: e, stop: st, tp1: t1, tp2: t2, valorUnidad, usdPorUnidad, lev, monto, minimo, paso });
     const avisos = r.avisos.slice();

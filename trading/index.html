@@ -185,13 +185,17 @@ h3.sub:first-child{margin-top:0}
 
   <h2>Calculadora de riesgo</h2>
   <div class="card stack">
-    <div class="seg" id="mkt"><button data-v="spot" class="on">Spot</button><button data-v="fut">Futuros</button></div>
+    <div class="seg seg3" id="mkt"><button data-v="spot" class="on">Binance Spot</button><button data-v="fut">Binance Futuros</button><button data-v="cap">Capital.com</button></div>
     <div class="seg side hide" id="side"><button data-v="long" class="on">Long (sube)</button><button data-v="short">Short (baja)</button></div>
-    <div class="inline">
+    <div class="cap-only hide stack">
+      <div class="seg" id="c-activo"><button type="button" data-v="BTC/USD" class="on">Bitcoin</button><button type="button" data-v="XAU/USD">Oro</button></div>
+      <p class="muted" style="margin:0">Poné los precios de tus líneas en la gráfica de Capital.com: entrás, el stop va del otro lado de tu soporte o resistencia, y el objetivo en la siguiente línea. Es pura cuenta: no usa IA ni gasta saldo.</p>
+    </div>
+    <div class="inline bn-only">
       <label>Par en Binance<input id="c-pair" value="BTCUSDT" autocapitalize="characters" placeholder="BTCUSDT"></label>
       <button class="btn" type="button" id="livePrice">Precio actual</button>
     </div>
-    <div class="muted" id="liveMsg" style="margin-top:-4px"></div>
+    <div class="muted bn-only" id="liveMsg" style="margin-top:-4px"></div>
     <div class="grid2">
       <label>Capital total (USDT)<input id="c-cap" type="number" inputmode="decimal" step="any"></label>
       <label>Riesgo por operación (%)<input id="c-risk" type="number" inputmode="decimal" step="0.1"></label>
@@ -199,6 +203,8 @@ h3.sub:first-child{margin-top:0}
       <label>Stop loss<input id="c-stop" type="number" inputmode="decimal" step="any" value="97"></label>
       <label>Take profit<input id="c-tp" type="number" inputmode="decimal" step="any" value="107"></label>
       <label class="fut-only hide">Apalancamiento (x)<input id="c-lev" type="number" inputmode="numeric" step="1" value="3"></label>
+      <label class="cap-only hide">Apalancamiento (1:x)<input id="c-caplev" type="number" inputmode="numeric" step="1"></label>
+      <label class="cap-only hide">Tamaño mínimo en Capital.com<input id="c-capmin" type="number" inputmode="decimal" step="any" placeholder="si no lo sabés, vacío"></label>
     </div>
     <div id="calcAlerts" class="stack"></div>
     <dl class="out" id="calcOut"></dl>
@@ -470,12 +476,59 @@ function renderDay(){const d=dayState();
 /* ---- calculator ---- */
 let mkt="spot",side="long";
 function segs(id,cb){$(id).querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{$(id).querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));cb(b.dataset.v);calc();renderChecklist();}))}
-segs("mkt",v=>{mkt=v;$("side").classList.toggle("hide",v!=="fut");document.querySelectorAll(".fut-only").forEach(e=>e.classList.toggle("hide",v!=="fut"));});
+let capAct="BTC/USD";
+const capClase=a=>a==="XAU/USD"?"oro":"cri";
+function capLevDef(){const L=Object.assign({fx:30,fxm:20,oro:20,pla:10,acc:5,cri:2},S.settings.levs||{});return L[capClase(capAct)];}
+function capMinGet(){return (S.settings.capMin||{})[capAct]||"";}
+function capRefill(){$("c-caplev").value=capLevDef();$("c-capmin").value=capMinGet();}
+function modo(v){mkt=v;const cap=v==="cap";
+  $("side").classList.toggle("hide",v==="spot");
+  $("side").querySelector('[data-v="long"]').textContent=cap?"Comprar (sube)":"Long (sube)";$("side").querySelector('[data-v="short"]').textContent=cap?"Vender (baja)":"Short (baja)";
+  document.querySelectorAll(".fut-only").forEach(e=>e.classList.toggle("hide",v!=="fut"));
+  document.querySelectorAll(".cap-only").forEach(e=>e.classList.toggle("hide",!cap));
+  document.querySelectorAll(".bn-only").forEach(e=>e.classList.toggle("hide",cap));
+  $("c-cap").previousSibling.textContent=cap?"Capital total (USD)":"Capital total (USDT)";
+  if(cap)capRefill();}
+segs("mkt",modo);
 segs("side",v=>side=v);
+segs("c-activo",v=>{capAct=v;capRefill();});
+$("c-capmin").addEventListener("change",()=>{const v=+String($("c-capmin").value).replace(",",".");S.settings.capMin=Object.assign({},S.settings.capMin||{});if(v>0)S.settings.capMin[capAct]=v;else delete S.settings.capMin[capAct];save();calc();renderChecklist();});
+$("c-caplev").addEventListener("input",()=>{calc();renderChecklist();});
 ["c-cap","c-risk","c-entry","c-stop","c-tp","c-lev"].forEach(id=>$(id).addEventListener("input",()=>{calc();renderChecklist();}));
 let last={};
+function calcCapital(cap,risk,e,st,tp){
+  const al=[];const largo=side==="long";const lev=Math.max(1,+$("c-caplev").value||capLevDef());
+  const minimo=+String($("c-capmin").value).replace(",",".")||0;const monto=S.settings.monto>0?S.settings.monto:0;
+  if(largo?st>=e:st<=e)al.push(['bad',largo?"Si comprás, el stop va <b>abajo</b> de la entrada (debajo de tu soporte).":"Si vendés, el stop va <b>arriba</b> de la entrada (encima de tu resistencia)."]);
+  if(tp>0&&(largo?tp<=e:tp>=e))al.push(['bad',"El objetivo está del lado equivocado."]);
+  if(!window.SMC){$("calcOut").innerHTML='<dt>Cargando…</dt><dd></dd>';last={};return;}
+  const riesgoMax=cap*risk/100;
+  const r=al.some(a=>a[0]==="bad")?{ok:false,unidades:0,avisos:[]}:SMC.capitalCFD({riesgoMax,entrada:e,stop:st,tp1:tp>0?tp:null,tp2:null,valorUnidad:1,usdPorUnidad:e,lev,monto,minimo,paso:capAct==="XAU/USD"?0.01:0.0001});
+  r.avisos.forEach(x=>al.push([r.unidades>0?'warn':'bad',esc(x)]));
+  if(risk>2)al.push(['warn',"Arriesgar más de 2% por operación te puede vaciar la cuenta en una mala racha."]);
+  const dist=Math.abs(e-st);const rr=tp>0?Math.abs(tp-e)/dist:NaN;
+  if(isFinite(rr)&&rr>0&&rr<2&&!al.some(a=>a[0]==="bad"))al.push(['warn',"Ganás menos de 2 veces lo que arriesgás. Con eso necesitás acertar muy seguido."]);
+  const abiertas=S.trades.filter(t=>!t.ej&&(t.pnl===null||t.pnl===""));
+  if(S.settings.una!==false&&abiertas.length)al.push(['warn',"Tenés "+abiertas.length+" operación abierta en tu Diario. Tu plan es una a la vez: cerrala antes de abrir otra."]);
+  let out="";
+  if(r.unidades>0){
+    out+='<dt>Si toca el stop perdés</dt><dd class="big neg">−'+fmt(r.perdida)+' USD</dd>';
+    out+='<dt>Tamaño a poner en Capital.com</dt><dd class="big">'+r.unidades+' unidades</dd>';
+    out+='<dt>Margen que te bloquea (1:'+lev+')</dt><dd>'+fmt(r.margen)+' USD</dd>';
+    if(r.gana1!==null)out+='<dt>Si llega a tu objetivo ganás</dt><dd class="pos">+'+fmt(r.gana1)+' USD</dd>';
+    if(isFinite(rr)&&rr>0)out+='<dt>Riesgo : beneficio</dt><dd>1 : '+fmt(rr,1)+'</dd>';
+    out+='<dt>Distancia al stop</dt><dd>'+fmt(dist,2)+' dólares ('+fmt(dist/e*100,2)+' %)</dd>';
+  }else if(!al.length)out='<dt>Llená entrada y stop.</dt><dd></dd>';
+  else out='<dt>Esta operación no cabe en tu plan.</dt><dd></dd>';
+  if(r.unidades>0)al.push(['warn',"Antes de confirmar en Capital.com, revisá que la pérdida que te muestra al poner el stop sea más o menos −"+fmt(r.perdida)+" USD. Más el spread, y el costo nocturno si la dejás de un día para otro."]);
+  $("calcOut").innerHTML=out.replace(/<dt>(.*?)<\/dt>(<dd[^>]*>.*?<\/dd>)/g,'<div class="kv"><dt>$1</dt>$2</div>');
+  $("calcAlerts").innerHTML=al.map(a=>'<div class="alert '+a[0]+'">'+a[1]+'</div>').join("");
+  const pctReal=r.unidades>0?r.perdida/cap*100:risk;
+  last={margin:r.margen||0,lev,rr,risk:pctReal,bad:al.some(a=>a[0]==="bad"),e,st,liqOk:true,unidades:r.unidades};
+}
 function calc(){
   const cap=+$("c-cap").value,risk=+$("c-risk").value,e=+$("c-entry").value,st=+$("c-stop").value,tp=+$("c-tp").value;
+  if(mkt==="cap"){if(!(cap>0&&risk>0&&e>0&&st>0)){$("calcOut").innerHTML='<dt>Llená capital, riesgo, entrada y stop.</dt><dd></dd>';$("calcAlerts").innerHTML="";last={};return;}return calcCapital(cap,risk,e,st,tp);}
   const lev=mkt==="fut"?Math.max(1,+$("c-lev").value||1):1;const fee=(S.settings.fee||0)/100;
   const dir=mkt==="fut"?side:"long";const al=[];let out="";
   if(!(cap>0&&risk>0&&e>0&&st>0)){ $("calcOut").innerHTML='<dt>Llená capital, riesgo, entrada y stop.</dt><dd></dd>';$("calcAlerts").innerHTML="";last={};return;}
@@ -542,6 +595,8 @@ function renderVerdict(list,auto){
 }
 $("resetCheck").addEventListener("click",()=>{checked={};renderChecklist();});
 $("toJournal").addEventListener("click",()=>{
+  if(mkt==="cap"){resetForm();$("f-broker").value="capital";$("f-mkt").value="fut";$("f-side").value=side;$("f-pair").value=capAct;if(last.margin)$("f-amt").value=+last.margin.toFixed(2);$("f-lev").value=last.lev||1;
+    $("f-entry").value=$("c-entry").value;$("f-stop").value=$("c-stop").value;if(last.unidades)$("f-why").value=last.unidades+" unidades en Capital.com. ";show("diario");$("f-why").focus();return;}
   resetForm();$("f-mkt").value=mkt;$("f-side").value=mkt==="fut"?side:"long";
   $("f-pair").value=pairFmt($("c-pair").value);if(last.margin)$("f-amt").value=+last.margin.toFixed(2);$("f-lev").value=mkt==="fut"?(+$("c-lev").value||1):1;
   $("f-entry").value=$("c-entry").value;$("f-stop").value=$("c-stop").value;show("diario");$("f-pair").focus();});
@@ -699,7 +754,7 @@ $("s-cuenta").querySelectorAll("button").forEach(b=>b.addEventListener("click",(
 $("saveBroker").addEventListener("click",()=>{const L={};["fx","fxm","oro","pla","acc","cri"].forEach(k=>L[k]=Math.max(1,+$("s-lev-"+k).value||LEV0[k]));
   S.settings=Object.assign({},S.settings,{broker:brokerSel,cuenta:cuentaSel,levs:L});save();fillBroker();resetForm();
   $("brokerMsg").innerHTML='<div class="alert good">Guardado: '+(brokerSel==="capital"?"Capital.com":"Binance")+', cuenta '+(cuentaSel==="demo"?"demo":"real")+'. Tus próximos análisis traen la orden para ahí.</div>';
-  window.dispatchEvent(new Event("bitacora-broker"));});
+  window.dispatchEvent(new Event("bitacora-broker"));if(mkt==="cap"){capRefill();calc();renderChecklist();}});
 fillBroker();
 
 /* ---- respaldo ---- */
@@ -713,9 +768,10 @@ $("bkPaste").addEventListener("click",()=>{const ta=$("bkTxt");if(ta.classList.c
 /* ---- para el equipo de IA (equipo.js) ---- */
 window.Bitacora={get S(){return S},save,renderList,renderDay,dayState,show,
   addTrade(t){t.id=Date.now()+Math.floor(Math.random()*1000);S.trades.push(t);save();renderList();renderDay();},
-  aCalculadora({mkt:m,side:sd,entry,stop,tp,lev}){
+  aCalculadora({mkt:m,side:sd,entry,stop,tp,lev,activo}){
     const bm=document.querySelector('#mkt button[data-v="'+m+'"]');if(bm)bm.click();
-    const bs=document.querySelector('#side button[data-v="'+sd+'"]');if(bs&&m==="fut")bs.click();
+    if(m==="cap"&&activo){const ba=document.querySelector('#c-activo button[data-v="'+activo+'"]');if(ba)ba.click();}
+    const bs=document.querySelector('#side button[data-v="'+sd+'"]');if(bs&&m!=="spot")bs.click();
     if(entry)$("c-entry").value=entry;if(stop)$("c-stop").value=stop;if(tp)$("c-tp").value=tp;if(lev&&$("c-lev"))$("c-lev").value=lev;
     calc();renderChecklist();show("operar");}};
 
@@ -723,6 +779,8 @@ window.Bitacora={get S(){return S},save,renderList,renderDay,dayState,show,
 function padNav(){const n=document.querySelector("nav");if(n)document.body.style.paddingBottom=(n.offsetHeight+40)+"px";}
 addEventListener("resize",padNav);padNav();setTimeout(padNav,500);
 fillSettings();resetForm();calc();renderList();renderDay();
+if(S.settings.broker==="capital"){const bc=document.querySelector('#mkt button[data-v="cap"]');if(bc)bc.click();}
+addEventListener("load",()=>{calc();renderChecklist();});
 if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeusercontent/.test(location.hostname)){try{navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}}
 })();
 </script>
