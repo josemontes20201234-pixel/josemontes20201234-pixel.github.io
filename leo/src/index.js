@@ -1155,6 +1155,8 @@ const personaWA = (cfg, num) => cfg.ignorar.find((x) => x.numero === num) || nul
 // «conocido» no se ignora: Leo le contesta como asistente de Jose y le pasa el recado
 const ignoradoWA = (cfg, num) => cfg.ignorar.some((x) => x.numero === num && x.tipo !== "conocido");
 const cercanoWA = (cfg, num) => cfg.ignorar.some((x) => x.numero === num && x.tipo === "cercano");
+// «callado»: del círculo cercano, pero Leo nunca le escribe nada (Jose, 25 dic 2026: su esposa). A Jose sí le llega su recordatorio.
+const calladoWA = (cfg, num) => cfg.ignorar.some((x) => x.numero === num && x.tipo === "cercano" && x.callado === true);
 function limpiarIgnorar(lista) {
   if (!Array.isArray(lista)) return null;
   const out = [];
@@ -1162,7 +1164,8 @@ function limpiarIgnorar(lista) {
     const numero = numeroWA(x && x.numero);
     if (numero.length < 10 || numero.length > 15 || out.some((y) => y.numero === numero)) continue;
     const tipo = x && (x.tipo === "cercano" || x.tipo === "conocido") ? x.tipo : "";
-    out.push({ numero, nombre: String((x && x.nombre) || "").replace(/\s+/g, " ").trim().slice(0, 40), ...(tipo ? { tipo } : {}) });
+    out.push({ numero, nombre: String((x && x.nombre) || "").replace(/\s+/g, " ").trim().slice(0, 40), ...(tipo ? { tipo } : {}),
+      ...(tipo === "cercano" && x.callado === true ? { callado: true } : {}) });
     if (out.length >= 150) break;
   }
   return out;
@@ -1210,6 +1213,13 @@ async function revisarCercanos(env) {
     const x = p[numero];
     if (!cercanoWA(cfg, numero)) { delete p[numero]; cambio = true; continue; } // lo quitaron de la lista
     const quien = x.nombre || localWA(numero), min = (Date.now() - x.desde) / 6e4;
+    if (calladoWA(cfg, numero)) { // a ella Leo no le escribe nunca: solo el recordatorio para Jose, una vez
+      if (min >= Math.min(cfg.cercanoAviso, cfg.cercanoEscribir)) {
+        await avisarJose(env, "💬 " + quien + " te escribió hace " + Math.round(min) + " minutos y todavía no le has contestado.");
+        delete p[numero]; cambio = true;
+      }
+      continue;
+    }
     if (min >= cfg.cercanoEscribir) {
       try { // sin nombre en el saludo: en la lista Jose los anota como «Mi esposa», «Mamá»…
         await enviarYCloud(cfg.clave, x.de, numero, { type: "text", text: { body: "Hola 👋 Soy Leo, el asistente de Jose. Al parecer Jose anda trabajando y todavía no ha visto tu mensaje; ya le recordé que te escriba en cuanto pueda 🙏" } });
@@ -1257,7 +1267,7 @@ async function recibirWhatsApp(env, ev) {
   if (await botsPausados(env)) return; // pausa general: Jose atiende todo a mano
   if (cercanoWA(cfg, cliente)) {
     const tc = String(m.type === "text" ? ((m.text || {}).body || "") : "");
-    if ((await env.LEO.get("wa:cercleo:" + cliente)) && !(await env.LEO.get("wa:cercgr:" + cliente)) && esGracias(tc)) {
+    if (!calladoWA(cfg, cliente) && (await env.LEO.get("wa:cercleo:" + cliente)) && !(await env.LEO.get("wa:cercgr:" + cliente)) && esGracias(tc)) {
       await env.LEO.put("wa:cercgr:" + cliente, "1", { expirationTtl: CERCLEO_S });
       try { await enviarYCloud(cfg.clave, digitos(m.to), cliente, { type: "text", text: { body: GRACIAS_LEO } }); } catch {}
       return; // un «gracias» no vuelve a contar los 20 minutos
@@ -1692,6 +1702,7 @@ async function mandarSalidas(env) {
     await env.LEO.delete(name);
     if (!m || !m.para) continue;
     const para = numeroWA(m.para), quien = m.nombre || localWA(para);
+    if (calladoWA(cfg, para)) { await avisarJose(env, "⚠️ No mandé el mensaje para " + quien + ": Leo nunca le escribe a ese número."); continue; }
     if (!cfg.clave) { await avisarJose(env, "⚠️ No mandé el mensaje para " + quien + ": falta la clave de YCloud."); continue; }
     if (!(await ventanaAbierta(env, para))) { await avisarJose(env, "⚠️ No mandé el mensaje para " + quien + ": hace más de 24 h que no te escribe y WhatsApp no deja mandarle texto libre. Mandáselo desde tu WhatsApp."); continue; }
     const texto = String(m.texto || "").slice(0, 1000);
@@ -2676,6 +2687,7 @@ export default {
         if (b.ignorar !== undefined) {
           const lista = limpiarIgnorar(b.ignorar);
           if (!lista) return json({ error: "Lista inválida" }, 400);
+          for (const x of lista) if (x.tipo === "cercano" && !x.callado && calladoWA(cfg, x.numero)) x.callado = true; // la app no sabe de «callado»
           cfg.ignorar = lista;
         }
         if (b.cercanoAviso !== undefined) cfg.cercanoAviso = minutosWA(b.cercanoAviso, cfg.cercanoAviso);

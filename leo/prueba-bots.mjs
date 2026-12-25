@@ -157,6 +157,35 @@ await prueba("círculo cercano: si Jose le contesta a mano, no hay aviso ni mens
   assert.equal(enviados.length, 0);
 });
 
+await prueba("callado (la esposa): Leo nunca le escribe, ni respaldo ni «con gusto»; a Jose sí le avisa una vez", async () => {
+  kv.set("wa:cfg", JSON.stringify({ activo: true, cercanoAviso: 20, cercanoEscribir: 20, ignorar: [{ numero: "50370000001", nombre: "Mi esposa", tipo: "cercano", callado: true }] }));
+  kv.set("wa:cercleo:50370000001", String(ahora)); // aunque quedara marcado de antes
+  await entra("50370000001", "Gracias Leo 🙏");
+  await entra("50370000001", "Amor, ¿a qué hora venís?");
+  assert.equal(encolados.length, 0);
+  ahora += 21 * 6e4; await minuto();
+  assert.match(avisos(), /Mi esposa te escribió hace 21 minutos/);
+  ahora += 120 * 6e4; await minuto(); await minuto();
+  assert.equal((avisos().match(/Mi esposa te escribió/g) || []).length, 1);
+  kv.set("salida:9", JSON.stringify({ para: "70000001", texto: "Hola" })); kv.set("salidas:hay", "1");
+  kv.set("wa:ult:50370000001", String(ahora)); await minuto();
+  assert.equal(enviados.length, 0, "a ella no le sale nada");
+  // si Jose le contesta antes de los 20 minutos, tampoco hay aviso
+  kv.delete("aviso:ultimo"); for (const k of [...kv.keys()]) if (/^aviso:\d/.test(k)) kv.delete(k);
+  await entra("50370000001", "¿Ya comiste?");
+  ahora += 5 * 6e4; await eco("50370000001");
+  ahora += 30 * 6e4; await minuto();
+  assert.equal(avisos(), "");
+  assert.equal(enviados.length, 0);
+});
+
+await prueba("callado: guardar la lista desde Meraki CRM (que no sabe de «callado») no se lo quita", async () => {
+  kv.set("wa:cfg", JSON.stringify({ activo: true, ignorar: [{ numero: "50370000001", nombre: "Mi esposa", tipo: "cercano", callado: true }, { numero: "50370000004", nombre: "Mamá", tipo: "cercano" }] }));
+  const r = await worker.fetch(new Request("https://x/whatsapp-ajustes", { method: "POST", headers: { "x-avisos": CLAVE_APP },
+    body: JSON.stringify({ ignorar: [{ numero: "7000-0001", nombre: "Mi esposa", tipo: "cercano" }, { numero: "7000-0004", nombre: "Mamá", tipo: "cercano", callado: "sí" }] }) }), env, ctx).then((x) => x.json());
+  assert.deepEqual(r.ignorar, [{ numero: "50370000001", nombre: "Mi esposa", tipo: "cercano", callado: true }, { numero: "50370000004", nombre: "Mamá", tipo: "cercano" }]);
+});
+
 await prueba("número de antes sin tipo: Leo sigue sin contestarle y sin respaldo", async () => {
   await entra("50370000003");
   assert.equal(encolados.length, 0);
