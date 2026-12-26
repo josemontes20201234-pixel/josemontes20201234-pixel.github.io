@@ -55,7 +55,7 @@ await prueba("clientes de vuelta: fuera de las 9 o en lunes no manda; misma ause
   en("2026-12-28T15:10:00Z"); await cron(); assert.equal(enviados.length, 0); // lunes
   en("2026-12-29T15:10:00Z"); await cron(); assert.equal(enviados.length, 1);
   en("2027-01-05T15:10:00Z"); await cron(); assert.equal(enviados.length, 1, "misma última visita: no se le vuelve a escribir");
-  datos.vuelta = [{ ...cliente(1), ultima: "2026-12-30" }]; await cron(); assert.equal(enviados.length, 2, "vino otra vez y volvió a faltar: sí");
+  datos.vuelta = [{ ...cliente(1), ultima: "2026-12-30" }]; kv.delete("auto:datos"); await cron(); // los datos se guardan 20 min assert.equal(enviados.length, 2, "vino otra vez y volvió a faltar: sí");
 });
 await prueba("con la ventana de 24 h abierta va con botones normales (gratis), no plantilla", async () => {
   en("2026-12-26T15:10:00Z");
