@@ -41,7 +41,7 @@ async function prueba(nombre, fn) {
 }
 const cita = { fecha: "2026-12-20", hora: 9, nombre: "Mario López", tel: "77778888", servicio: "Corte moderno", domicilio: "Apopa", direccion: "Col. Valle Verde, pasaje 3, casa 12, frente a la tienda" };
 
-await prueba("a domicilio en Apopa: suma $3, ocupa la hora siguiente y Jose ve la dirección", async () => {
+await prueba("a domicilio en Apopa: suma $5, ocupa la hora siguiente y Jose ve la dirección", async () => {
   pasos = [["horas_libres", { fecha: "2026-12-20", domicilio: true }], ["apartar_cita", cita]];
   ocupadas = ["2026-12-20_07"];
   await chat("50377778888", "Quiero corte a domicilio");
@@ -51,16 +51,22 @@ await prueba("a domicilio en Apopa: suma $3, ocupa la hora siguiente y Jose ve l
   assert.ok(!libres.includes(16), "a las 4 no: a las 5 ya cerró");
   assert.ok(libres.includes(9));
   assert.equal(resultados[1].ok, true);
-  assert.equal(resultados[1].precio, 8);
+  assert.equal(resultados[1].precio, 10);
   const nombres = commits[0].writes.map((w) => w.update.name.split("/").slice(-2).join("/"));
   assert.deepEqual(nombres, ["citas/2026-12-20_09", "ocupado/2026-12-20_09", "ocupado/2026-12-20_10"]);
-  assert.match(commits[0].writes[0].update.fields.nota.stringValue, /A domicilio en Apopa \(\+\$3\): Col\. Valle Verde/);
-  assert.match(resultados[1].resumen, /a domicilio \(Apopa, \+\$3\)/);
+  assert.match(commits[0].writes[0].update.fields.nota.stringValue, /A domicilio en Apopa \(\+\$5\): Col\. Valle Verde/);
+  assert.match(resultados[1].resumen, /a domicilio \(Apopa, \+\$5\)/);
 });
-await prueba("Nejapa cuesta $5 extra", async () => {
+await prueba("Nejapa cuesta $8 extra", async () => {
   pasos = [["apartar_cita", { ...cita, domicilio: "Nejapa" }]];
   await chat("50377778888", "Para Nejapa");
-  assert.equal(resultados[0].precio, 10);
+  assert.equal(resultados[0].precio, 13);
+});
+await prueba("San Salvador no se aparta solo: Jose confirma", async () => {
+  pasos = [["apartar_cita", { ...cita, domicilio: "San Salvador" }]];
+  await chat("50377778888", "Para San Salvador");
+  assert.match(resultados[0].error, /usá avisar_a_jose/);
+  assert.equal(commits.length, 0);
 });
 await prueba("sin dirección no aparta", async () => {
   pasos = [["apartar_cita", { ...cita, direccion: "" }]];

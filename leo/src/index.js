@@ -68,8 +68,8 @@ const buscarServicio = (lista, nombre) => {
 };
 const listaPrecios = (lista) => lista.map((s) => "  • " + s[0] + " $" + s[1].toFixed(2) + ": " + s[2] + ".");
 const HORAS = [6, 7, 8, 9, 10, 11, 13, 14, 15, 16]; // bloques de una hora; 12 a 1 es almuerzo
-// Corte a domicilio (Jose, 23 dic 2026): extra por zona y aparta dos horas seguidas por el viaje.
-const DOMICILIO = { Apopa: 3, Nejapa: 5, Tonacatepeque: 5 };
+// Corte a domicilio (Jose, 23 dic 2026; precios nuevos 26 dic): extra por visita y por zona, y aparta dos horas seguidas por el viaje.
+const DOMICILIO = { Apopa: 5, Nejapa: 8, Tonacatepeque: 8 };
 // Waze lleva directo al pin de Google Maps (Plus Code RR2C+69R, Apopa)
 const WAZE = "https://waze.com/ul?ll=13.8006125,-89.1791094&navigate=yes";
 const DIAS_ADELANTE = 14;
@@ -350,7 +350,7 @@ function sistema(env, canal, extra = "", jose = [], especial = []) {
     "1) Preguntá qué servicio quiere y para qué día. Cada vez que vayás a mencionar horas libres, usá la herramienta horas_libres en ese momento, aunque ya la hayas usado antes en la conversación (la agenda cambia y la regla de una hora de aviso también). Nunca digás horas libres de memoria ni de mensajes anteriores.",
     "2) Pedí nombre y número de WhatsApp de 8 dígitos si aún no los tenés (si el cliente manda un número de 8 dígitos que empieza con 6 o 7, ese es su WhatsApp)" + (canal === "whatsapp" ? " (en WhatsApp ya conocés el número de quien escribe, pero confirmalo)." : "."),
     "3) Antes de guardar, repetí servicio, día, hora y nombre y esperá un «sí». Luego usá apartar_cita.",
-    "A DOMICILIO: Jose va a la casa del cliente en Apopa (+$3 sobre el precio del servicio), Nejapa (+$5) y Tonacatepeque (+$5). Si alguien lo pide: preguntá la zona y la dirección completa (colonia, calle, casa y un punto de referencia), usá horas_libres con domicilio=true (el domicilio aparta dos horas por el viaje), decile el total con el extra, y al confirmar usá apartar_cita con domicilio y direccion. Para otra zona, usá avisar_a_jose y decile que Jose le confirma.",
+    "A DOMICILIO: Jose va a la casa del cliente en Apopa (+$5 por visita sobre el precio de los servicios), Nejapa (+$8 por visita) y Tonacatepeque (+$8 por visita). El extra es uno por visita, aunque corte a varias personas en la misma casa. Si alguien lo pide: preguntá la zona y la dirección completa (colonia, calle, casa y un punto de referencia), usá horas_libres con domicilio=true (el domicilio aparta dos horas por el viaje), decile el total con el extra, y al confirmar usá apartar_cita con domicilio y direccion. En San Salvador, Santa Tecla o para un evento (boda, fiesta, sesión de fotos) el precio es $15 por persona, mínimo 2 personas: ahí NO apartés hora; pedí la zona o el lugar, la fecha y hora que quiere y cuántas personas son, usá avisar_a_jose con todo eso y decile que Jose le confirma la hora y el total. Para cualquier otra zona, usá avisar_a_jose y decile que Jose le confirma.",
     "4) Si no se puede, ofrecé otras horas. Para cancelar o cambiar una cita, usá avisar_a_jose (todavía no podés cancelar vos).",
     "5) Comprobante: vos no podés mandar mensajes por WhatsApp, correos ni archivos; nunca lo prometás. Si piden comprobante, deciles que este chat es su confirmación (pueden tomarle captura) y repetiles servicio, día, hora, nombre y precio.",
     "",
