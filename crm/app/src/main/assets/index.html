@@ -1667,6 +1667,7 @@ function pintarHoyCitas() {
   const el = $("#hoyCitas"); if (!el) return;
   if (!D.aj.rt) { el.innerHTML = '<div class="mut small">Conectá Tarjeta Meraki en Ajustes para ver tus citas.</div>'; return; }
   if (D.citas.error === "regla") { el.innerHTML = '<div class="small">Falta activar las citas en Firebase. <button class="mini" data-ir="citas">Ver cómo</button></div>'; el.onclick = e => { if (e.target.closest("[data-ir]")) ir("citas"); }; return; }
+  if (D.citas.error) { el.innerHTML = '<div class="small warn">No se pudieron cargar tus citas, así que no te muestro horas libres. Probá otra vez en un rato.</div><div class="acts" style="margin-top:10px"><button class="mini" data-ir="citas">Ver agenda</button></div>'; el.onclick = e => { if (e.target.closest("[data-ir]")) ir("citas"); }; return; }
   const h = ymdSV(Date.now()), m = ymdSV(Date.now() + DIA);
   const hoyL = D.citas.lista.filter(c => ymdSV(new Date(c.cuando).getTime()) === h && new Date(c.cuando).getTime() > Date.now() - 3600e3);
   const manL = D.citas.lista.filter(c => ymdSV(new Date(c.cuando).getTime()) === m);
@@ -1717,6 +1718,7 @@ function pintarCitas() {
   h += '<div class="small mut" style="margin:10px 0 6px">' + DIAS_L[dSel.getUTCDay()].replace(/^./, x => x.toUpperCase()) + ' ' + dSel.getUTCDate() + ' de ' + MESES[dSel.getUTCMonth()] + '</div>';
   const hDia = horarioDia(diaC, vigentes());
   if (dSel.getUTCDay() === 1) h += '<div class="card"><div class="empty">Lunes: descansás. La página no deja apartar este día.</div></div>';
+  else if (D.citas.error) h += '<div class="card"><div class="empty">No se pudieron cargar las citas de este día, así que no te muestro horas libres ni dejo apartar o bloquear. Puede haber citas que no se ven.</div><div class="acts" style="margin-top:10px"><button class="mini" id="cReintentar">Probar otra vez</button></div></div>';
   else {
     if (hDia.especial) h += '<div class="small" style="color:var(--gold2);font-weight:700;margin:0 2px 8px">' + (hDia.cerrado ? "Este día cerrás (horario especial)." : "Horario especial: de " + hmTxt(hDia.abre) + " a " + hmTxt(hDia.cierra)) + '</div>';
     h += '<div class="card">';
@@ -1753,6 +1755,7 @@ function pintarCitas() {
     if (b.dataset.cancel && c) return cancelarCita(c);
     if (b.dataset.bloq) { if (await escribirFS([crear("ocupado", b.dataset.bloq, {cuando:instanteC(b.dataset.bloq.slice(0, 10), Number(b.dataset.bloq.slice(11))), b:true})])) { await traerCitas(); pintarCitas(); toast("Hora bloqueada"); } return; }
     if (b.dataset.desb) { if (await escribirFS([borrarW("ocupado", b.dataset.desb)])) { await traerCitas(); pintarCitas(); toast("Hora libre otra vez"); } return; }
+    if (b.id === "cReintentar") { await traerCitas(); pintarCitas(); return toast(D.citas.error ? "Todavía no se pueden cargar las citas" : "Citas cargadas ✓"); }
     if (b.dataset.apartar) return apartarCita(diaC, Number(b.dataset.apartar));
     if (b.id === "cBloqDia") {
       const W = HORAS_C.map(hr => idC(diaC, hr)).filter((id, i) => !D.citas.lista.some(c => c.id === id) && !D.citas.bloq.includes(id) && instanteC(diaC, HORAS_C[i]).getTime() > Date.now()).map(id => crear("ocupado", id, {cuando:instanteC(id.slice(0, 10), Number(id.slice(11))), b:true}));
