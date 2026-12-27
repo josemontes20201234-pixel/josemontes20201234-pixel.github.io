@@ -1310,7 +1310,7 @@ async function enviarYCloud(clave, de, para, mensaje) {
    Cada uno se enciende aparte en wrangler.toml (AUTO_VUELTA, AUTO_RECORDATORIO, AUTO_RESENA, AUTO_CUMPLE = "1"). */
 const NUMERO_MERAKI = "50360618603";
 const RESENA_GOOGLE = "https://search.google.com/local/writereview?placeid=ChIJdTGddwA7Y48RHQGqJej-ANE";
-const PLANTILLA = { vuelta: "meraki_vuelta", recordatorio: "meraki_recordatorio", resena: "meraki_resena", cumple: "meraki_cumple" };
+const PLANTILLA = { vuelta: "meraki_vuelta_u", recordatorio: "meraki_recordatorio_u", resena: "meraki_resena_u", cumple: "meraki_cumple_u" }; // de usted, aprobadas por Meta el 27 dic 2026
 const VUELTA_MAX_DIA = 5, AUTO_MAX_DIA = 25;
 const autoEncendido = (env, k) => String(env["AUTO_" + k.toUpperCase()] || "") === "1";
 const primerNombre = (n) => (String(n || "").trim().split(/\s+/)[0] || "").slice(0, 30);

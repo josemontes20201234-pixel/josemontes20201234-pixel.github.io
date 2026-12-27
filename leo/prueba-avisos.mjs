@@ -43,7 +43,7 @@ await prueba("clientes de vuelta: a las 9 manda la plantilla, máximo 5, salta c
   await cron();
   assert.equal(enviados.length, 5);
   assert.equal(enviados[0].type, "template");
-  assert.equal(enviados[0].template.name, "meraki_vuelta");
+  assert.equal(enviados[0].template.name, "meraki_vuelta_u");
   assert.equal(enviados[0].template.components[0].parameters[0].text, "Cliente");
   assert.ok(!enviados.some((e) => e.to === "+50370000001" || e.to === "+50370000009"));
   enviados = []; await cron(); // 9:10 otra vez: ya no repite ni pasa de 5 en el día
@@ -81,7 +81,7 @@ await prueba("recordatorio: a las 5 p. m. del día antes, una sola vez por cita"
   datos.citas_manana = [{ id: "2026-12-27_09", nombre: "Mario López", tel: "50377778888", servicio: "Corte moderno", t: Date.parse("2026-12-27T15:00:00Z") }];
   await cron(); await cron();
   assert.equal(enviados.length, 1);
-  assert.equal(enviados[0].template.name, "meraki_recordatorio");
+  assert.equal(enviados[0].template.name, "meraki_recordatorio_u");
   assert.deepEqual(enviados[0].template.components[0].parameters.map((p) => p.text), ["Mario", "domingo", "9 a. m.", "Corte moderno"]);
 });
 await prueba("reseña: unas 2 horas después del corte, no antes, y una vez cada 4 meses", async () => {
@@ -89,7 +89,7 @@ await prueba("reseña: unas 2 horas después del corte, no antes, y una vez cada
   en("2026-12-26T17:00:00Z"); await cron(); assert.equal(enviados.length, 0, "a la hora todavía no");
   en("2026-12-26T18:05:00Z"); await cron(); await cron();
   assert.equal(enviados.length, 1);
-  assert.equal(enviados[0].template.name, "meraki_resena");
+  assert.equal(enviados[0].template.name, "meraki_resena_u");
   datos.atendidos[0].t = Date.parse("2027-01-10T16:00:00Z"); en("2027-01-10T18:05:00Z"); await cron();
   assert.equal(enviados.length, 1, "en enero todavía no le vuelve a pedir");
 });
@@ -104,7 +104,7 @@ await prueba("cumpleaños: a las 9 lo felicita con el regalo, una vez al año, y
   datos.cumple = [{ nombre: "Johan Flores", tel: "50378802427" }];
   await cron(); await cron();
   assert.equal(enviados.length, 1);
-  assert.equal(enviados[0].template.name, "meraki_cumple");
+  assert.equal(enviados[0].template.name, "meraki_cumple_u");
   assert.equal(kv.get("cumple:reciente:50378802427"), "2026-12-26");
 });
 await prueba("salidas aprobadas: manda la imagen con su texto dentro de las 24 h y la borra de la cola", async () => {
