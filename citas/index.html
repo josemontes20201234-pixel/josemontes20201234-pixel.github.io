@@ -216,7 +216,7 @@ function libres(f) { const j = diaJose(f); return j.cerrado || sinAgenda ? [] : 
 function pintarDias() {
   $("#dias").innerHTML = diasDisponibles().map(d => {
     const cerrado = d.dow === 1 || diaJose(d.f).cerrado, n = cerrado ? 0 : libres(d.f).length;
-    const s = cerrado ? "cerrado" : n ? n + (n === 1 ? " libre" : " libres") : "lleno";
+    const s = cerrado ? "cerrado" : sinAgenda ? "—" : n ? n + (n === 1 ? " libre" : " libres") : "lleno";
     return '<button class="dia' + (sel.dia === d.f ? " on" : "") + '" data-f="' + d.f + '"' + (cerrado || !n ? " disabled" : "") + '><div class="d">' + (d.i === 0 ? "Hoy" : d.i === 1 ? "Mañ." : DS[d.dow]) + '</div><div class="n">' + d.n + '</div><div class="s">' + s + '</div></button>';
   }).join("");
 }
