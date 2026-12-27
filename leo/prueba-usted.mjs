@@ -19,3 +19,9 @@ assert.match(s, /«quien le atiende», «le esperamos»/);
 assert.doesNotMatch(fijos.join(" "), /\b[Ll]o esperamos\b|no lo vemos/);
 assert.match(s, /Aunque el cliente te escriba de vos o de tú, vos le seguís hablando de usted/);
 console.log("✓ " + n + " textos fijos para clientes, todos sin vos");
+// Jose, 27 dic 2026: anticipo de domicilio y Tarjeta Meraki en la décima visita a domicilio
+assert.match(s, /se pide de adelanto la mitad del total por transferencia/);
+assert.match(s, /la mitad del total en San Salvador, Santa Tecla y eventos/);
+assert.match(s, /No puede mandar el adelanto de domicilio/);
+assert.match(s, /en la décima visita \(el premio\) el cliente no paga el extra de ir a su casa, pero el corte sí se paga/);
+console.log("✓ reglas de anticipo y décima visita a domicilio");
