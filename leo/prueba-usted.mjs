@@ -15,5 +15,7 @@ let n = 0;
 for (const t of fijos) { if (/Soy Leo, el asistente de Jose/.test(t)) continue; n++; assert.doesNotMatch(t, VOS, "texto con vos: " + t.slice(0, 120)); }
 assert.ok(n >= 12, "revisé " + n + " textos");
 assert.match(s, /A los clientes les hablás de USTED/);
+assert.match(s, /«quien le atiende», «le esperamos»/);
+assert.doesNotMatch(fijos.join(" "), /\b[Ll]o esperamos\b|no lo vemos/);
 assert.match(s, /Aunque el cliente te escriba de vos o de tú, vos le seguís hablando de usted/);
 console.log("✓ " + n + " textos fijos para clientes, todos sin vos");
