@@ -1643,6 +1643,42 @@ const PLANTILLAS_USTED = {
 };
 Object.assign(PLANTILLAS_NUEVAS, PLANTILLAS_USTED);
 // Una sola vez después de publicar: pide los 6 a revisión y le avisa a Jose cómo quedó.
+// Cada 15 minutos revisa en YCloud cómo van los 6 mensajes de usted y le avisa a Jose (solo a él) cuando Meta aprueba o rechaza alguno (Jose dijo que sí, 27 dic).
+const FINAL_PLANTILLA = ["APPROVED", "REJECTED", "DISABLED", "PAUSED", "DELETED", "ARCHIVED"];
+const NOMBRE_PLANTILLA = { meraki_vuelta_u: "clientes de vuelta", meraki_recordatorio_u: "recordatorio de cita", meraki_resena_u: "reseña de Google", meraki_cumple_u: "cumpleaños", meraki_espera_u: "lista de espera", meraki_tarjeta_antes_u: "Tarjeta Meraki" };
+async function revisarPlantillasUsted(env, ahora = Date.now()) {
+  if (new Date(ahora).getUTCMinutes() % 15 !== 3) return;
+  if (!(await env.LEO.get("plantillas:usted:hecho")) || (await env.LEO.get("plantillas:usted:fin"))) return;
+  const cfg = await configWA(env);
+  if (!cfg.clave) return;
+  const h = { "X-API-Key": cfg.clave };
+  const rn = await fetch("https://api.ycloud.com/v2/whatsapp/phoneNumbers?limit=20", { headers: h });
+  const jn = await rn.json().catch(() => ({}));
+  const num = (jn.items || []).find((x) => digitos(x.phoneNumber) === NUMERO_MERAKI) || (jn.items || [])[0];
+  if (!num || !num.wabaId) return;
+  const antes = await leerJSON(env, "plantillas:usted:estado", {}), ahoraEst = { ...antes }, nuevos = [];
+  for (const nombre of Object.keys(PLANTILLAS_USTED)) {
+    if (FINAL_PLANTILLA.includes((antes[nombre] || {}).status)) continue;
+    const r = await fetch("https://api.ycloud.com/v2/whatsapp/templates/" + encodeURIComponent(num.wabaId) + "/" + nombre + "/es", { headers: h });
+    if (!r.ok) continue;
+    const j = await r.json().catch(() => ({}));
+    const st = String(j.status || "");
+    if (!st || (antes[nombre] || {}).status === st) continue;
+    ahoraEst[nombre] = { status: st, reason: String(j.reason || "").slice(0, 120) };
+    if (FINAL_PLANTILLA.includes(st)) nuevos.push(nombre);
+  }
+  if (JSON.stringify(ahoraEst) === JSON.stringify(antes)) return;
+  await env.LEO.put("plantillas:usted:estado", JSON.stringify(ahoraEst));
+  if (nuevos.length) {
+    const ok = nuevos.filter((n) => ahoraEst[n].status === "APPROVED"), mal = nuevos.filter((n) => ahoraEst[n].status !== "APPROVED");
+    const partes = [];
+    if (ok.length) partes.push("✅ Meta aprobó " + ok.map((n) => NOMBRE_PLANTILLA[n]).join(", "));
+    if (mal.length) partes.push("❌ Meta no aprobó " + mal.map((n) => NOMBRE_PLANTILLA[n] + (ahoraEst[n].reason && ahoraEst[n].reason !== "NONE" ? " (" + ahoraEst[n].reason + ")" : "")).join(", "));
+    const faltan = Object.keys(PLANTILLAS_USTED).filter((n) => !FINAL_PLANTILLA.includes((ahoraEst[n] || {}).status));
+    await avisarJose(env, "📨 Mensajes de WhatsApp de usted: " + partes.join(". ") + "." + (faltan.length ? " Siguen en revisión: " + faltan.length + "." : " Ya respondió por los 6.") + " Mientras no cambiemos a Leo, siguen saliendo los de ahora.");
+  }
+  if (Object.keys(PLANTILLAS_USTED).every((n) => FINAL_PLANTILLA.includes((ahoraEst[n] || {}).status))) await env.LEO.put("plantillas:usted:fin", "1");
+}
 async function mandarPlantillasUsted(env) {
   if (await env.LEO.get("plantillas:usted:hecho")) return;
   await env.LEO.put("plantillas:usted:hecho", new Date().toISOString());
@@ -2625,6 +2661,7 @@ export default {
     await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));
     await revisarEspera(env).catch((e) => console.log("espera error", String(e)));
     await ofrecerFlojas(env).catch((e) => diag(env, "flojas", { ok: false, error: String(e.message || e).slice(0, 160) }));
+    await revisarPlantillasUsted(env).catch((e) => console.log("plantillas usted", String(e)));
     await mandarPlantillasUsted(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
     await crearPlantillas(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
     await revisarCercanos(env).catch((e) => console.log("cercanos error", String(e)));
@@ -2965,3 +3002,4 @@ export class ChatWA {
     catch (e) { await diag(this.env, "wa", { ok: false, paso: "atender", error: String((e && e.message) || e).slice(0, 160) }); }
   }
 }
+export { revisarPlantillasUsted };
