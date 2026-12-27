@@ -77,7 +77,7 @@ await prueba("cancelación: solo la del mismo número; se libera la hora y Leo s
   assert.equal(resultados[0].ok, true);
   const of = enviados.find((e) => e.to === "+" + B);
   assert.equal(of.interactive.body.text, "¡Hola Cliente! 👋 Soy Leo, de Meraki Barbershop 💈 Se liberó el espacio de mañana jueves a las 10:00 a. m. que quería. ¿Se lo aparto?");
-  assert.deepEqual(of.interactive.action.buttons.map((b) => b.reply.title), ["Sí, apártemela", "No, gracias"]);
+  assert.deepEqual(of.interactive.action.buttons.map((b) => b.reply.title), ["Sí, apártemelo", "No, gracias"]);
   assert.match(avisos(), /❌ Cliente Uno canceló su cita del jueves 2026-12-24 a las 10:00 a\. m\..*Leo ya le ofreció el espacio a Cliente Dos/);
 });
 

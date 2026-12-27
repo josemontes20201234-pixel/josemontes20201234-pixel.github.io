@@ -25,3 +25,11 @@ assert.match(s, /la mitad del total en San Salvador, Santa Tecla y eventos/);
 assert.match(s, /No puede mandar el adelanto de domicilio/);
 assert.match(s, /en la décima visita \(el premio\) el cliente no paga el extra de ir a su casa, pero el corte sí se paga/);
 console.log("✓ reglas de anticipo y décima visita a domicilio");
+// Jose, 27 dic 2026: los 6 mensajes de Meta, de usted
+const pu = s.match(/const PLANTILLAS_USTED = \{([\s\S]*?)\n\};/)[1];
+assert.doesNotMatch(pu, VOS, "plantilla con vos");
+assert.doesNotMatch(pu, /\b(te|tu|tus)\b/, "plantilla con tú");
+assert.equal((pu.match(/^  meraki_\w+_u:/gm) || []).length, 6);
+assert.match(pu, /"Sí, apártemelo"/);
+assert.match(s, /"sí, apártemelo", "si, apartemelo"/);
+console.log("✓ 6 plantillas de usted, sin vos ni tú");

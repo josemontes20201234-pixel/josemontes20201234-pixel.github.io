@@ -1415,7 +1415,7 @@ async function ofrecerHora(env, cfg, fecha, hora) {
     if (!(await ventanaAbierta(env, c.tel))) { sinVentana.push(c.nombre); continue; }
     const cuerpo = "¡Hola " + primerNombre(c.nombre) + "! 👋 Soy Leo, de Meraki Barbershop 💈 Se liberó el espacio de " + cuandoCita(fecha, hora) + " que quería. ¿Se lo aparto?";
     try {
-      await enviarYCloud(cfg.clave, NUMERO_MERAKI, c.tel, { type: "interactive", interactive: { type: "button", body: { text: cuerpo }, action: { buttons: [{ type: "reply", reply: { id: "esp_si", title: "Sí, apártemela" } }, { type: "reply", reply: { id: "esp_no", title: "No, gracias" } }] } } });
+      await enviarYCloud(cfg.clave, NUMERO_MERAKI, c.tel, { type: "interactive", interactive: { type: "button", body: { text: cuerpo }, action: { buttons: [{ type: "reply", reply: { id: "esp_si", title: "Sí, apártemelo" } }, { type: "reply", reply: { id: "esp_no", title: "No, gracias" } }] } } });
     } catch { sinVentana.push(c.nombre); continue; }
     await env.LEO.put(k, JSON.stringify(lista), { expirationTtl: 2 * 86400 });
     await env.LEO.put("espera:oferta:" + c.tel, JSON.stringify({ fecha, hora, nombre: c.nombre, servicio: c.servicio, hasta: Date.now() + ESPERA_OFERTA_MS }), { expirationTtl: 2 * 3600 });
@@ -1445,7 +1445,7 @@ async function revisarEspera(env) {
 }
 // Cuando el cliente toca «Sí, apartámela» o «No, gracias» de una oferta de la lista de espera
 async function botonEspera(env, cfg, cliente, t) {
-  if (!["sí, apartámela", "si, apartamela", "sí, apártemela", "si, apartemela"].includes(t) && t !== "no, gracias") return false;
+  if (!["sí, apartámela", "si, apartamela", "sí, apártemela", "si, apartemela", "sí, apártemelo", "si, apartemelo"].includes(t) && t !== "no, gracias") return false;
   const o = await leerJSON(env, "espera:oferta:" + cliente, null);
   if (!o) {
     if (t === "no, gracias") return false; // puede ser de otro mensaje (clientes de vuelta)
@@ -1615,6 +1615,43 @@ const PLANTILLAS_NUEVAS = {
     { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Apartar mi espacio" }] },
   ] },
 };
+// Los mismos mensajes de usted (Jose, 27 dic 2026: no vosear a los clientes). Se mandan a revisión UNA vez; los de ahora siguen hasta que Meta apruebe estos.
+const PLANTILLAS_USTED = {
+  meraki_vuelta_u: { category: "MARKETING", components: [
+    { type: "BODY", text: "Hola {{1}} 👋 Soy Leo, el asistente de Meraki Barbershop 🦁💈 Hace rato no le vemos por la barbería. Si viene a su corte estos días, las cejas van de regalo. ¿Le aparto un espacio?", example: { body_text: [["Carlos"]] } },
+    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Apartar mi espacio" }, { type: "QUICK_REPLY", text: "No, gracias" }] },
+  ] },
+  meraki_recordatorio_u: { category: "UTILITY", components: [
+    { type: "BODY", text: "Hola {{1}} 👋 Soy Leo, de Meraki Barbershop 💈 Le recuerdo su cita de mañana {{2}} a las {{3}}: {{4}}. Si necesita cambiarla, responda a este mensaje.", example: { body_text: [["Carlos", "jueves", "10:00 a. m.", "Corte moderno"]] } },
+    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Ahí estaré" }, { type: "QUICK_REPLY", text: "Necesito cambiarla" }] },
+  ] },
+  meraki_resena_u: { category: "MARKETING", components: [
+    { type: "BODY", text: "¡Gracias por venir hoy, {{1}}! 💈 Si le gustó su corte, nos ayudaría mucho dejando su opinión en Google: " + RESENA_GOOGLE, example: { body_text: [["Carlos"]] } },
+  ] },
+  meraki_cumple_u: { category: "MARKETING", components: [
+    { type: "BODY", text: "¡Feliz cumpleaños, {{1}}! 🎂 Soy Leo, de Meraki Barbershop 🦁💈 Para celebrarlo, si viene a su corte esta semana le regalamos el diseño de barba, o el perfilado de contornos si no usa barba. ¿Le aparto un espacio?", example: { body_text: [["Carlos"]] } },
+    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Apartar mi espacio" }] },
+  ] },
+  meraki_espera_u: { category: "UTILITY", components: [
+    { type: "BODY", text: "Hola {{1}} 👋 Soy Leo, de Meraki Barbershop 💈 Se liberó el espacio de {{2}} que quería. ¿Se lo aparto?", example: { body_text: [["Carlos", "mañana jueves a las 10:00 a. m."]] } },
+    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Sí, apártemelo" }, { type: "QUICK_REPLY", text: "No, gracias" }] },
+  ] },
+  meraki_tarjeta_antes_u: { category: "MARKETING", components: [
+    { type: "BODY", text: "Hola {{1}} 👋 Soy Leo, de Meraki Barbershop 🦁💈 Buenas noticias: como sacó su Tarjeta Meraki antes del 15 de diciembre, le seguimos respetando los precios de antes hasta el 31 de enero de 2027. Su corte moderno sigue a $4 y el clásico a $3.50. ¿Le aparto un espacio?", example: { body_text: [["Carlos"]] } },
+    { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Apartar mi espacio" }] },
+  ] },
+};
+Object.assign(PLANTILLAS_NUEVAS, PLANTILLAS_USTED);
+// Una sola vez después de publicar: pide los 6 a revisión y le avisa a Jose cómo quedó.
+async function mandarPlantillasUsted(env) {
+  if (await env.LEO.get("plantillas:usted:hecho")) return;
+  await env.LEO.put("plantillas:usted:hecho", new Date().toISOString());
+  await env.LEO.put("plantillas:crear", JSON.stringify(Object.keys(PLANTILLAS_USTED)), { expirationTtl: 86400 });
+  await crearPlantillas(env);
+  const r = await leerJSON(env, "plantillas:resultado", {});
+  const ok = Object.keys(PLANTILLAS_USTED).filter((n) => r[n] && r[n].ok), mal = Object.keys(PLANTILLAS_USTED).filter((n) => !(r[n] && r[n].ok));
+  await avisarJose(env, "📨 Mensajes de WhatsApp de usted: " + (ok.length ? ok.length + " mandados a revisión de Meta" : "ninguno se pudo mandar") + (mal.length ? ". No se mandaron: " + mal.join(", ") + (r.error ? " (" + r.error + ")" : "") : "") + ". Mientras Meta los revisa, siguen saliendo los de ahora.");
+}
 async function crearPlantillas(env) {
   const pedidas = await leerJSON(env, "plantillas:crear", null);
   if (!Array.isArray(pedidas) || !pedidas.length) return;
@@ -2588,6 +2625,7 @@ export default {
     await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));
     await revisarEspera(env).catch((e) => console.log("espera error", String(e)));
     await ofrecerFlojas(env).catch((e) => diag(env, "flojas", { ok: false, error: String(e.message || e).slice(0, 160) }));
+    await mandarPlantillasUsted(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
     await crearPlantillas(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
     await revisarCercanos(env).catch((e) => console.log("cercanos error", String(e)));
     await revisarSeguido(env).catch((e) => console.log("revision error", String(e)));
