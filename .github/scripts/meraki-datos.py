@@ -29,7 +29,7 @@ TARJETA_RESPETA_HASTA = "2027-01-31"
 ANIVERSARIO = ("2026-12-08", "2026-12-13")
 ANIVERSARIO_AVISO = "2026-12-01"    # la página lo anuncia desde el 1 de diciembre
 REFERIDOS_HASTA = "2026-12-31"
-DOMICILIO = "Servicio a domicilio, se suma al servicio y se agenda por WhatsApp: $3.00 extra en Apopa y $5.00 extra en Nejapa y Tonacatepeque."
+DOMICILIO = "Servicio a domicilio, se agenda por WhatsApp: en Apopa se suma $5.00 por visita a los servicios, y en Nejapa y Tonacatepeque $8.00 por visita. En San Salvador, Santa Tecla y eventos como bodas: $15.00 por persona, mínimo 2 personas (Jose confirma la hora)."  # Jose, 26 dic 2026
 
 hoy = os.environ.get("HOY") or datetime.now(timezone(timedelta(hours=-6))).strftime("%Y-%m-%d")
 
@@ -78,9 +78,9 @@ ofertas = [{
 ofertas.append({
     "@type": "Offer",
     "itemOffered": {"@type": "Service", "name": "Servicio a domicilio",
-                    "description": "Corte en tu casa en Apopa, Nejapa o Tonacatepeque. Se agenda por WhatsApp."},
-    "priceSpecification": {"@type": "PriceSpecification", "minPrice": "3.00", "maxPrice": "5.00", "priceCurrency": "USD",
-                           "description": "Costo extra que se suma al servicio: $3.00 en Apopa y $5.00 en Nejapa y Tonacatepeque."},
+                    "description": "Corte en tu casa en Apopa, Nejapa o Tonacatepeque, y en San Salvador, Santa Tecla o para eventos. Se agenda por WhatsApp."},
+    "priceSpecification": {"@type": "PriceSpecification", "minPrice": "5.00", "maxPrice": "8.00", "priceCurrency": "USD",
+                           "description": "Costo extra por visita que se suma a los servicios: $5.00 en Apopa y $8.00 en Nejapa y Tonacatepeque. En San Salvador, Santa Tecla y eventos como bodas: $15.00 por persona, mínimo 2 personas."},
 })
 datos["hasOfferCatalog"] = {"@type": "OfferCatalog", "name": "Servicios de Meraki Barbershop", "itemListElement": ofertas}
 datos["potentialAction"] = {
