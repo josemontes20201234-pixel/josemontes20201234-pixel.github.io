@@ -49,7 +49,7 @@ await prueba("al apartar un corte, Leo recibe la venta extra con el texto exacto
   pasos = [["apartar_cita", corte]];
   await chat("50370000011", "Quiero corte mañana a las 10");
   assert.equal(resultados[0].ok, true);
-  assert.match(resultados[0].nota_para_leo, /¡Listo, tu cita quedó apartada! ✅/);
+  assert.match(resultados[0].nota_para_leo, /¡Listo, su cita quedó apartada! ✅/);
   assert.match(resultados[0].nota_para_leo, /Combo el patrón \(cejas y tónico\) queda en \$6\.50, y con el Full detalle \(barba con navaja y toalla tibia\) en \$8\./);
   assert.match(resultados[0].nota_para_leo, /\[\[botones: Combo el patrón \| Full detalle \| Así está bien\]\]/);
 });
@@ -67,7 +67,7 @@ await prueba("si elige Combo el patrón, se cambia su propia cita y Jose recibe 
   assert.match(av, /➕ Cliente Uno subió su cita del jueves 2026-12-24 a las 10:00 a\. m\.: de Corte moderno a Combo el patrón \(\$6\.5\)/);
 });
 await prueba("regalo de Navidad: se le pide a Leo una vez; si lo ofreció, ya no se repite", async () => {
-  final = "Con gusto 💈\n\nPor cierto, ¿ya tenés el regalo de Navidad? 🎁 Podés regalar un corte en Meraki: el clásico sale en $4, el moderno en $5 y el Full detalle en $8. Vale 3 meses. ¿Te ayudo con una?";
+  final = "Con gusto 💈\n\nPor cierto, ¿ya tiene el regalo de Navidad? 🎁 Puede regalar un corte en Meraki: el clásico sale en $4, el moderno en $5 y el Full detalle en $8. Vale 3 meses. ¿Le ayudo con una?";
   await chat("50370000022", "Hola, ¿abren mañana?");
   assert.match(sistemas.join(" "), /TARJETA DE REGALO DE NAVIDAD/);
   assert.equal(kv.get("regalo:ofrecido:50370000022"), "1");

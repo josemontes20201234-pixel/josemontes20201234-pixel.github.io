@@ -76,8 +76,8 @@ await prueba("cancelación: solo la del mismo número; se libera la hora y Leo s
   assert.deepEqual(cancelados[0], { fecha: "2026-12-24", hora: 10, tel: A });
   assert.equal(resultados[0].ok, true);
   const of = enviados.find((e) => e.to === "+" + B);
-  assert.equal(of.interactive.body.text, "¡Hola Cliente! 👋 Soy Leo, de Meraki Barbershop 💈 Se liberó el espacio de mañana jueves a las 10:00 a. m. que querías. ¿Te lo aparto?");
-  assert.deepEqual(of.interactive.action.buttons.map((b) => b.reply.title), ["Sí, apartámela", "No, gracias"]);
+  assert.equal(of.interactive.body.text, "¡Hola Cliente! 👋 Soy Leo, de Meraki Barbershop 💈 Se liberó el espacio de mañana jueves a las 10:00 a. m. que quería. ¿Se lo aparto?");
+  assert.deepEqual(of.interactive.action.buttons.map((b) => b.reply.title), ["Sí, apártemela", "No, gracias"]);
   assert.match(avisos(), /❌ Cliente Uno canceló su cita del jueves 2026-12-24 a las 10:00 a\. m\..*Leo ya le ofreció el espacio a Cliente Dos/);
 });
 
@@ -87,7 +87,7 @@ await prueba("«Sí, apartámela»: Leo aparta la hora, le confirma al cliente y
   await boton(B, "Sí, apartámela");
   assert.equal(commits.length, 1);
   assert.equal(commits[0].writes[0].update.fields.nombre.stringValue, "Cliente Dos");
-  assert.match(enviados.at(-1).text.body, /^¡Listo, Cliente! ✅ Te aparté mañana jueves a las 10:00 a\. m\./);
+  assert.match(enviados.at(-1).text.body, /^¡Listo, Cliente! ✅ Le aparté mañana jueves a las 10:00 a\. m\./);
   assert.match(avisos(), /Nueva cita por Leo \(lista de espera\)/);
   assert.equal(kv.get("espera:oferta:" + B), undefined);
 });
@@ -105,7 +105,7 @@ await prueba("sin respuesta en 30 minutos: pasa al siguiente; «No, gracias» ta
   assert.equal(enviados[0].to, "+" + C);
   assert.deepEqual(JSON.parse(kv.get("espera:activas")), [C]);
   await boton(C, "No, gracias");
-  assert.equal(enviados.at(-1).text.body, "¡Va, sin problema! Aquí estamos cuando querás 💈🦁");
+  assert.equal(enviados.at(-1).text.body, "¡Va, sin problema! Aquí estamos cuando guste 💈🦁");
   assert.equal(commits.length, 0);
 });
 

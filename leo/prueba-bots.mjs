@@ -102,7 +102,7 @@ await prueba("sin saldo en Claude: en vez de quedarse callado manda el mensaje f
   falloClaude = '{"type":"error","error":{"message":"Your credit balance is too low"}}';
   await chatWA("50377778888", "Hola");
   assert.equal(enviados.length, 1);
-  assert.match(enviados[0].text.body, /Jose te responde pronto|él te responde pronto/);
+  assert.match(enviados[0].text.body, /Jose le responde pronto|él le responde pronto/);
   assert.match(avisos(), /Recargá el saldo/);
 });
 

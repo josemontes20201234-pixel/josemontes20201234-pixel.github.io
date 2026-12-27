@@ -1,0 +1,19 @@
+// Jose, 26 dic 2026: a los clientes no se les habla de vos. Revisa los textos fijos que Leo les manda.
+import fs from "fs";
+import assert from "assert/strict";
+const s = fs.readFileSync(new URL("./src/index.js", import.meta.url), "utf8");
+const VOS = /\b(tenés|querés|podés|venís|vení|decime|apartá|apartámela|sos|usás|querías|preguntaste|tomás|gustó tu|te pedimos|te pasa|te esperamos|te aparté|te recuerdo|te escribo|te busco|te aparto|te lo aparto|te ayudo|atenderte|te responde)\b/i;
+const fijos = [];
+for (const m of s.matchAll(/body: \{? ?text: \{ body: ("(?:[^"\\]|\\.)*")/g)) fijos.push(m[1]);
+for (const m of s.matchAll(/body: \{ text: (cuerpo|"(?:[^"\\]|\\.)*") \}/g)) fijos.push(m[1]);
+for (const k of ["MENSAJE_SIN_CEREBRO", "REGALO_NAVIDAD", "VENTA_EXTRA_TEXTO", "TEXTO_ANTICIPO", "const cuerpo", "const texto"]) {
+  for (const m of s.matchAll(new RegExp(k.replace(" ", "\\s+") + "\\s*=\\s*([^;]+);", "g"))) fijos.push(m[1]);
+}
+const auto = s.match(/const TEXTO_AUTO = \{([\s\S]*?)\n\};/)[1];
+fijos.push(auto);
+let n = 0;
+for (const t of fijos) { if (/Soy Leo, el asistente de Jose/.test(t)) continue; n++; assert.doesNotMatch(t, VOS, "texto con vos: " + t.slice(0, 120)); }
+assert.ok(n >= 12, "revisé " + n + " textos");
+assert.match(s, /A los clientes les hablás de USTED/);
+assert.match(s, /Aunque el cliente te escriba de vos o de tú, vos le seguís hablando de usted/);
+console.log("✓ " + n + " textos fijos para clientes, todos sin vos");

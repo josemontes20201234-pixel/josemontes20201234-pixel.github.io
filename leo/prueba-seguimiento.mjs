@@ -55,7 +55,7 @@ await prueba("preguntó precio y no apartó: a las 20 horas Leo le escribe una s
   assert.equal(enviados.length, 0);
   ahora += 3600e3 + 60e3; await cinco(); // jueves 24, 12:01 p. m.
   assert.equal(enviados.length, 1);
-  assert.equal(enviados[0].text.body, "Hola Cliente 👋 Soy Leo, de Meraki Barbershop 💈 Ayer me preguntaste por un corte. Mañana viernes todavía tengo libre a las 6:00 a. m. ¿Te lo aparto?");
+  assert.equal(enviados[0].text.body, "Hola Cliente 👋 Soy Leo, de Meraki Barbershop 💈 Ayer me preguntó por un corte. Mañana viernes todavía tengo libre a las 6:00 a. m. ¿Se lo aparto?");
   assert.match(avisos(), /🔁 Leo le dio seguimiento a Cliente Uno/);
   ahora += 3600e3; await cinco();
   assert.equal(enviados.length, 1);
@@ -78,7 +78,7 @@ await prueba("«ofrecelas»: máximo una hora distinta por cliente, sin los que 
   await minuto();
   assert.equal(enviados.length, 1);
   assert.equal(enviados[0].to, "+" + A);
-  assert.equal(enviados[0].text.body, "Hola Cliente 👋 Soy Leo, de Meraki Barbershop 💈 Mañana a las 7:00 a. m. me queda un espacio libre, y si lo tomás las cejas van de regalo. ¿Te lo aparto?");
+  assert.equal(enviados[0].text.body, "Hola Cliente 👋 Soy Leo, de Meraki Barbershop 💈 Mañana a las 7:00 a. m. me queda un espacio libre, y si lo toma, las cejas van de regalo. ¿Se lo aparto?");
   assert.match(avisos(), /Leo ofreció las horas libres de mañana, con las cejas de regalo, a: Cliente \(7:00 a\. m\.\)/);
   assert.equal(kv.get("flojas:ofrecer"), undefined);
 });
@@ -86,7 +86,7 @@ await prueba("domicilio: Leo pide $3 de adelanto con el texto exacto y Jose reci
   pasos = [["apartar_cita", { fecha: "2026-12-26", hora: 9, nombre: "Cliente Uno", tel: "70000011", servicio: "Corte moderno", domicilio: "Apopa", direccion: "Calle de prueba 1, casa 2" }]];
   await chat(A, "Quiero corte a domicilio el sábado a las 9");
   assert.equal(resultados[0].ok, true);
-  assert.match(resultados[0].nota_para_leo, /«Para apartar tu corte a domicilio te pedimos un adelanto de \$3 por transferencia\. Jose te pasa los datos por aquí y, cuando le llegue, tu cita queda confirmada ✅»/);
+  assert.match(resultados[0].nota_para_leo, /«Para apartar su corte a domicilio le pedimos un adelanto de \$3 por transferencia\. Jose le pasa los datos por aquí y, cuando le llegue, su cita queda confirmada ✅»/);
   assert.match(avisos(), /💵 Corte a domicilio por Leo: le pedí a Cliente Uno un adelanto de \$3 por transferencia/);
 });
 console.log(n + " pruebas pasaron");
