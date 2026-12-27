@@ -1641,7 +1641,13 @@ async function mensajesAuto(env) {
   const ahora = Date.now(), hoy = ymdSV(ahora), h = horaDelDia(ahora), dia = diaSemana(hoy);
   const quiere = { vuelta: tipos.includes("vuelta") && h === 9 && dia !== 1, recordatorio: tipos.includes("recordatorio") && h === 17, resena: tipos.includes("resena") && h >= 7 && h < 20, cumple: tipos.includes("cumple") && h === 9 };
   if (!Object.values(quiere).some(Boolean)) return;
-  const d = JSON.parse(await conector(env, "leo_mensajes", {}));
+  // Los datos de la Caja se guardan 20 minutos: la reseña revisaba cada 5 minutos de 7 a 8 p. m. leyendo toda la Caja,
+  // y eso se acababa las 50,000 lecturas gratis de Firebase al día (25 dic).
+  let d = await leerJSON(env, "auto:datos", null);
+  if (!d) {
+    d = JSON.parse(await conector(env, "leo_mensajes", {}));
+    await env.LEO.put("auto:datos", JSON.stringify(d), { expirationTtl: 1200 });
+  }
   const libre = (tel) => tel && !ignoradoWA(cfg, tel) && !cercanoWA(cfg, tel);
   const hechos = [];
   if (quiere.vuelta) {
