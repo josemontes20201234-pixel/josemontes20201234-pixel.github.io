@@ -48,7 +48,7 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
         : '<span class="cinta__enlace">' + txt + "</span>";
     };
     if (entre("2026-12-01", "2026-12-07")) ponerCinta("Semana Aniversario Meraki, del martes 8 al domingo 13 de diciembre: con cada visita, un boleto para la rifa de un Servicio full detalle.", "Aniversario Meraki · 8–13 dic · Rifa full detalle", "aniversario/");
-    else if (entre("2026-12-08", "2026-12-13")) ponerCinta("Estamos de aniversario: con cada visita te llevás un boleto para la rifa de un Servicio full detalle, el domingo 13.", "Estamos de aniversario · Rifa el domingo 13", "aniversario/");
+    else if (entre("2026-12-08", "2026-12-13")) ponerCinta("Estamos de aniversario: con cada visita te llevas un boleto para la rifa de un Servicio full detalle, el domingo 13.", "Estamos de aniversario · Rifa el domingo 13", "aniversario/");
     else if (entre("2026-12-15", "2027-01-31")) ponerCinta("¿Tu Tarjeta Meraki es de antes del 15 de diciembre? Te respetamos el precio anterior hasta el 31 de enero.", "Tarjeta Meraki de antes del 15 dic: precio anterior hasta el 31 de enero");
     else ponerCinta("Ahora aceptamos tarjeta de crédito y débito.");
   }
@@ -123,7 +123,7 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
     estado.classList.toggle("estado--abierto", abierto);
     estado.classList.toggle("estado--aviso", d.especial && !abierto);
   };
-  // En «Visitanos»: los días con horario especial de las próximas dos semanas
+  // En «Visítanos»: los días con horario especial de las próximas dos semanas
   var rango = function (a, b) {
     var da = fechaD(a), db = fechaD(b);
     if (da.getUTCMonth() === db.getUTCMonth()) return "Del " + DIAS_L[da.getUTCDay()] + " " + da.getUTCDate() + " al " + fechaTxt(b);
@@ -176,7 +176,7 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
     ["Servicio full detalle", 6, "Corte moderno o clásico, barba perfilada con navaja y toalla tibia."],
     ["Diseño de barba el patrón", 3.5, "Diseño y definición de barba."],
     ["Perfilado express", 2, "Perfilado rápido."],
-    ["Ritual Meraki Spa", 5, "Cuidado y relajación. Preguntanos los detalles."]
+    ["Ritual Meraki Spa", 5, "Cuidado y relajación. Pregúntanos los detalles."]
   ];
   var NUEVOS = [
     ["Corte clásico", 4, "Corte a tijera o máquina, acabado limpio y perfilado de patillas."],
@@ -185,7 +185,7 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
     ["Servicio full detalle", 8, "Corte moderno o clásico, barba perfilada con navaja y toalla tibia."],
     ["Diseño de barba Meraki", 4.5, "Diseño y definición de barba."],
     ["Perfilado express", 2.5, "Perfilado rápido."],
-    ["Ritual Meraki Spa", 6.5, "Cuidado y relajación. Preguntanos los detalles."]
+    ["Ritual Meraki Spa", 6.5, "Cuidado y relajación. Pregúntanos los detalles."]
   ];
   window.MerakiPrecios = hoy >= "2026-12-15" ? NUEVOS : ACTUALES; // la página de regalo los usa
   var lista = $("servicios-lista");
@@ -224,7 +224,7 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
   }
   var nota = $("nota-precios");
   if (nota) {
-    if (entre("2026-12-08", "2026-12-13")) nota.textContent = "Semana Aniversario: con cada visita te llevás un boleto para la rifa de un Servicio full detalle, el domingo 13 de diciembre.";
+    if (entre("2026-12-08", "2026-12-13")) nota.textContent = "Semana Aniversario: con cada visita te llevas un boleto para la rifa de un Servicio full detalle, el domingo 13 de diciembre.";
     else if (entre("2026-12-15", "2027-01-31")) nota.textContent = "Precios nuevos desde el 15 de diciembre. Si tu Tarjeta Meraki es de antes de esa fecha, te respetamos el precio anterior hasta el 31 de enero.";
     if (nota.textContent) nota.hidden = false;
   }
@@ -240,7 +240,7 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
         adCaja.innerHTML = ad.map(function (x) {
           return '<div class="comparar"><img src="' + x.despues + '" width="' + x.ancho + '" height="' + x.alto + '" loading="lazy" decoding="async" alt="Después del corte">' +
             '<div class="comparar__antes"><img src="' + x.antes + '" loading="lazy" decoding="async" alt="Antes del corte"></div>' +
-            '<input class="comparar__rango" type="range" min="0" max="100" value="50" aria-label="Deslizá para comparar el antes y el después">' +
+            '<input class="comparar__rango" type="range" min="0" max="100" value="50" aria-label="Desliza para comparar el antes y el después">' +
             '<span class="comparar__linea" aria-hidden="true"></span><span class="comparar__etiqueta comparar__etiqueta--antes">Antes</span>' +
             '<span class="comparar__etiqueta comparar__etiqueta--despues">Después</span></div>';
         }).join("");
@@ -332,8 +332,8 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
     '<div class="leo-panel__mensajes" role="log" aria-live="polite"></div>' +
     '<div class="leo-panel__rapidos" hidden></div>' +
     '<form class="leo-panel__form" novalidate>' +
-      '<label class="sr" for="leo-texto">Escribile a Leo</label>' +
-      '<input id="leo-texto" type="text" maxlength="600" autocomplete="off" enterkeyhint="send" placeholder="Escribile a Leo…">' +
+      '<label class="sr" for="leo-texto">Escríbele a Leo</label>' +
+      '<input id="leo-texto" type="text" maxlength="600" autocomplete="off" enterkeyhint="send" placeholder="Escríbele a Leo…">' +
       '<button class="leo-panel__enviar" type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.2 15 12 3.4 13.8z"/></svg></button>' +
     "</form>" +
     '<p class="leo-panel__nota">Leo es una IA y puede equivocarse. <a href="/privacidad/">Privacidad</a></p>';
@@ -426,7 +426,7 @@ if (location.hostname === "josemontes20201234-pixel.github.io" && location.pathn
         ponerRapidos(j.botones);
       })
       .catch(function () {
-        agregar({ de: "leo", texto: "No me pude conectar ahorita 😕 Probá otra vez en un momento, o escribile a Jose por WhatsApp.", wa: true });
+        agregar({ de: "leo", texto: "No me pude conectar ahorita 😕 Prueba otra vez en un momento, o escríbele a Jose por WhatsApp.", wa: true });
       })
       .then(function () {
         clearTimeout(reloj);

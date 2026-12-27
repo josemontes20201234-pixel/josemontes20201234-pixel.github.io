@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>¿Qué corte te queda? Test de visagismo | Meraki Barbershop</title>
-<meta name="description" content="Escaneá tu cara con la cámara o contestá 3 preguntas, y descubrí qué cortes y qué barba van con la forma de tu cara: ovalada, redonda, cuadrada, alargada, corazón, diamante o triangular. Meraki Barbershop, Apopa.">
+<meta name="description" content="Escanea tu cara con la cámara o contesta 3 preguntas, y descubre qué cortes y qué barba van con la forma de tu cara: ovalada, redonda, cuadrada, alargada, corazón, diamante o triangular. Meraki Barbershop, Apopa.">
 <link rel="canonical" href="https://merakibarbershop.com/visagismo/">
 <meta name="theme-color" content="#16130F">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_SV">
 <meta property="og:site_name" content="Meraki Barbershop">
 <meta property="og:title" content="¿Qué corte te queda? Test de visagismo de Meraki">
-<meta property="og:description" content="Escaneá tu cara con la cámara y te decimos qué cortes y qué barba van con vos.">
+<meta property="og:description" content="Escanea tu cara con la cámara y te decimos qué cortes y qué barba van contigo.">
 <meta property="og:url" content="https://merakibarbershop.com/visagismo/">
 <meta property="og:image" content="https://merakibarbershop.com/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -79,7 +79,7 @@
     </div>
     <div class="portada__contenido">
       <h1 class="titular" id="t-portada">¿Qué corte te queda?</h1>
-      <p class="bajada">Escaneá tu cara con la cámara o contestá 3 preguntas, y te decimos qué cortes y qué barba van con vos.</p>
+      <p class="bajada">Escanea tu cara con la cámara o contesta 3 preguntas, y te decimos qué cortes y qué barba van contigo.</p>
       <div class="acciones"><a class="boton" href="#escaner">Escanear mi cara</a><a class="boton boton--linea" href="#test">Contestar 3 preguntas</a></div>
     </div>
   </section>
@@ -88,7 +88,7 @@
     <div class="test escaner" id="esc-caja">
       <div id="esc-intro">
         <p class="test__paso">Escáner facial</p>
-        <h2 class="test__pregunta" id="t-escaner">Escaneá tu cara</h2>
+        <h2 class="test__pregunta" id="t-escaner">Escanea tu cara</h2>
         <p class="escaner__texto">La cámara mide tu frente, tus pómulos, tu quijada y el largo de tu cara, y te dice qué forma tiene. Toma unos segundos.</p>
         <ul class="escaner__datos">
           <li>Todo pasa en tu teléfono: tu imagen no se envía ni se guarda.</li>
@@ -153,17 +153,17 @@
       <p class="resultado__meta" id="r-meta"></p>
       <h3>Cortes que te favorecen</h3>
       <ul class="lista lista--si" id="r-si"></ul>
-      <h3>Mejor evitá</h3>
+      <h3>Mejor evita</h3>
       <ul class="lista lista--no" id="r-no"></ul>
       <h3>Tu barba</h3>
       <p class="seccion__intro" id="r-barba"></p>
-      <h3>Pedí en Meraki</h3>
+      <h3>Pide en Meraki</h3>
       <div class="chips" id="r-servicios"></div>
       <div class="acciones">
         <a class="boton" id="r-leo" href="../../citas/">Apartar con Leo</a>
         <a class="boton boton--linea" id="r-compartir" href="https://wa.me/" target="_blank" rel="noopener">Compartir mi resultado</a>
       </div>
-      <p class="aviso">Leo te recomienda el servicio y te aparta la hora en el chat. También podés apartar en la <a href="../../citas/">agenda en línea</a>.</p>
+      <p class="aviso">Leo te recomienda el servicio y te aparta la hora en el chat. También puedes apartar en la <a href="../../citas/">agenda en línea</a>.</p>
       <p class="aviso">Es una guía general. En tu cita, Jose revisa tu tipo de cabello, tus remolinos y tu estilo para darte el corte exacto.</p>
       <div class="test__abajo">
         <button class="enlace-boton" id="r-otra" type="button">Hacer el test otra vez</button>
@@ -175,7 +175,7 @@
   <div class="franja">
     <section class="seccion" aria-labelledby="t-formas">
       <h2 id="t-formas">Las 7 formas de cara</h2>
-      <p class="seccion__intro">Tocá una para ver qué cortes le quedan.</p>
+      <p class="seccion__intro">Toca una para ver qué cortes le quedan.</p>
       <div class="formas" id="lista-formas"></div>
     </section>
   </div>
@@ -246,7 +246,7 @@
       barba: "Una barba que termine en punta o un candado alargado estiran la cara. Que la línea de las mejillas quede bien perfilada.",
       servicios: ["Corte moderno", "Servicio full detalle"] },
     cuadrada: { nombre: "Cuadrada", pista: "Frente, pómulos y quijada de un ancho parecido, con la quijada marcada.",
-      meta: "Tenés rasgos fuertes: el corte los luce o los suaviza.",
+      meta: "Tienes rasgos fuertes: el corte los luce o los suaviza.",
       si: ["Degradado medio", "Crew cut o buzz cut", "Textura arriba con los lados cortos", "Undercut"],
       no: ["Cortes muy cuadrados arriba que repitan la forma de la cara"],
       barba: "Barba corta y pareja para lucir la quijada, o un poco redondeada abajo para suavizarla.",
@@ -300,7 +300,7 @@
   function ir(clave) { pila.push(clave); preguntar(clave); }
   function elegirForma() {
     eligiendo = true;
-    $("test-paso").textContent = "Elegí tu forma de cara";
+    $("test-paso").textContent = "Elige tu forma de cara";
     $("test-pregunta").textContent = "¿Cuál se parece más a la tuya?";
     $("test-opciones").innerHTML = '<div class="formas">' + Object.keys(FORMAS).map(function (f) {
       return '<button class="opcion" type="button" data-va="' + f + '">' + icono(f) + FORMAS[f].nombre + "</button>";

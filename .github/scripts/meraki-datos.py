@@ -146,7 +146,7 @@ if ANIVERSARIO_AVISO <= hoy <= ANIVERSARIO[1]:
                   "Esa semana se cobran los precios de siempre y con cada visita el cliente recibe un boleto para la rifa "
                   f"de un Servicio full detalle, el domingo 13. Más información: {WEB}aniversario/")
 if hoy <= REFERIDOS_HASTA:
-    promos.append("- Traé a un amigo, hasta el 31 de diciembre de 2026: si un cliente nuevo viene recomendado por otro cliente, "
+    promos.append("- Trae a un amigo, hasta el 31 de diciembre de 2026: si un cliente nuevo viene recomendado por otro cliente, "
                   "su bebida va por la casa y quien lo recomendó gana un sello extra en su Tarjeta Meraki. "
                   "Solo tiene que decir quién lo recomendó.")
 if promos:
