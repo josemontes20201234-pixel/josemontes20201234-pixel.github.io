@@ -160,6 +160,7 @@ const fTxt = f => { const d = new Date(f + "T12:00:00Z"); return DL[d.getUTCDay(
 
 const sel = {serv:null, si:null, dia:null, hora:null};   // si = servicio elegido; serv = su nombre según el día
 let ocupado = new Set();
+let sinAgenda = false; // no se pudo leer la agenda: no se muestran horas libres
 // Horario especial que Jose pone en su app (cerrado, abre más tarde, cierra más temprano). Esas horas además quedan
 // bloqueadas en la agenda; esto es para que el día diga «cerrado» y no «lleno».
 let especial = [];
@@ -211,7 +212,7 @@ function diasDisponibles() {
   }
   return L;
 }
-function libres(f) { const j = diaJose(f); return j.cerrado ? [] : HORAS.filter(h => instante(f, h).getTime() > Date.now() + 3600e3 && !ocupado.has(idDe(f, h)) && h * 60 >= j.abre && h * 60 + 60 <= j.cierra); }
+function libres(f) { const j = diaJose(f); return j.cerrado || sinAgenda ? [] : HORAS.filter(h => instante(f, h).getTime() > Date.now() + 3600e3 && !ocupado.has(idDe(f, h)) && h * 60 >= j.abre && h * 60 + 60 <= j.cierra); }
 function pintarDias() {
   $("#dias").innerHTML = diasDisponibles().map(d => {
     const cerrado = d.dow === 1 || diaJose(d.f).cerrado, n = cerrado ? 0 : libres(d.f).length;
@@ -250,9 +251,11 @@ async function cargar() {
   try {
     const s = await getDocs(query(collection(db, "ocupado"), where("cuando", ">=", desde)));
     ocupado = new Set(s.docs.map(d => d.id));
+    sinAgenda = false;
     $("#err").textContent = "";
   } catch(e) {
-    $("#err").textContent = "No pudimos ver las horas libres. Revisá tu internet o escribinos al WhatsApp. (" + (e.code || e.message || e) + ")";
+    sinAgenda = true; // sin la agenda no sabemos qué está libre: mejor no mostrar nada que mostrar todo libre
+    $("#err").textContent = "Ahorita no pudimos ver las horas libres. Probá otra vez en un rato o escribinos al WhatsApp y te apartamos la cita. (" + (e.code || e.message || e) + ")";
   }
   pintarDias(); pintarHoras(); revisar();
 }
