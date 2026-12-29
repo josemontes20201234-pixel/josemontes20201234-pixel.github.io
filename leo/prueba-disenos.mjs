@@ -49,7 +49,12 @@ await prueba("Leo conoce los extras, sus precios y las reglas del diseño en el 
   for (const x of ["Corte de ceja $1.25", "Líneas clásicas $2.00", "Diseño básico $3.00", "Freestyle intermedio $4.50", "Arte VIP (3D/sombras) $6.50"]) assert.ok(t.includes(x), x);
   assert.match(t, /preguntale si lo quiere en el pelo o en la barba/);
   assert.match(t, /pedile una foto del diseño/);
-  assert.match(t, /va de \$3\.00 a \$6\.50 aparte del corte/);
+  assert.match(t, /va de \$2\.00 a \$6\.50 aparte del corte/);
+  assert.match(t, /Líneas clásicas, Diseño básico, Freestyle intermedio, Arte VIP/);
+  assert.match(t, /solo quiere retocarlas, normalmente es Líneas clásicas \(\$2\.00\)/);
+  assert.match(t, /PRECIOS PRIMERO: .*contestá eso primero, en ese mismo mensaje y antes de pedirle la hora/);
+  assert.match(t, /Corte moderno \+ diseño básico \+ líneas clásicas: \$10\.00/);
+  assert.match(t, /NO REPITÁS: /);
   assert.match(t, /Nunca digás que un diseño o una línea va incluido en un corte/);
   assert.match(t, /Nunca digás «quedamos así»/);
 });
@@ -63,6 +68,25 @@ await prueba("corte moderno con líneas clásicas: suma $2 en la misma cita y qu
   const nombres = commits[0].writes.map((w) => w.update.name.split("/").slice(-2).join("/"));
   assert.deepEqual(nombres, ["citas/2026-12-20_09", "ocupado/2026-12-20_09"]);
   assert.match(commits[0].writes[0].update.fields.nota.stringValue, /Extra: Líneas clásicas \(\+\$2\.00\)/);
+});
+await prueba("diseño básico y retoque de líneas en la misma cita: $5 + $3 + $2 = $10", async () => {
+  pasos = [["apartar_cita", { ...cita, extras: ["Diseño básico", "Líneas clásicas"] }]];
+  await chat("50370000001", "Sí, a las 9, con los dos");
+  assert.equal(resultados[0].ok, true);
+  assert.equal(resultados[0].precio, 10);
+  assert.match(resultados[0].resumen, /Corte moderno \+ Diseño básico \(\+\$3\.00\) \+ Líneas clásicas \(\+\$2\.00\)/);
+  assert.match(commits[0].writes[0].update.fields.nota.stringValue, /Extras: Diseño básico \(\+\$3\.00\), Líneas clásicas \(\+\$2\.00\)/);
+});
+await prueba("si llega el mismo extra dos veces se cobra una sola", async () => {
+  pasos = [["apartar_cita", { ...cita, extra: "Líneas clásicas", extras: ["Líneas clásicas"] }]];
+  await chat("50370000001", "Sí");
+  assert.equal(resultados[0].precio, 7);
+});
+await prueba("lo que Jose escribió a mano: Leo lo usa y suma sus precios", async () => {
+  kv.set("wa:jose:50370000001", JSON.stringify([{ t: Date.now(), texto: "Serían $8 con el corte y el diseño" }]));
+  pasos = [];
+  await chat("50370000001", "¿Y con el retoque cuánto?");
+  assert.match(sistemas.join(" "), /si Jose dio precios, usalos y sumalos/);
 });
 await prueba("freestyle intermedio confirmado por Jose: $5 + $4.50 = $9.50", async () => {
   pasos = [["apartar_cita", { ...cita, extra: "Freestyle intermedio" }]];

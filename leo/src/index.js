@@ -69,7 +69,7 @@ const EXTRAS = [
   ["Freestyle intermedio", 4.5],
   ["Arte VIP (3D/sombras)", 6.5],
 ];
-const DISENOS_PELO = ["Diseño básico", "Freestyle intermedio", "Arte VIP (3D/sombras)"];
+const DISENOS_PELO = ["Líneas clásicas", "Diseño básico", "Freestyle intermedio", "Arte VIP (3D/sombras)"]; // líneas clásicas también: el retoque de líneas que ya trae (Jose, 28 dic)
 const preciosPara = (fecha) => (String(fecha) >= CAMBIO_PRECIOS ? SERVICIOS_NUEVOS : SERVICIOS);
 const buscarServicio = (lista, nombre) => {
   const n = String(nombre || "").toLowerCase().trim();
@@ -264,7 +264,7 @@ async function citasDelCliente(env, ctx) {
   } catch { return []; }
 }
 
-async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, domicilio, direccion, extra: extraPedido }, env, ctx) {
+async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, domicilio, direccion, extra: extraPedido, extras: extrasPedidos }, env, ctx) {
   hora = Number(hora);
   const previas = await citasDelCliente(env, ctx);
   const misma = previas.find((c) => c.fecha === fecha && Number(c.hora) === hora);
@@ -282,9 +282,11 @@ async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, dom
   if (domicilio && !extra) return { error: "Solo vamos a domicilio en " + Object.keys(DOMICILIO).join(", ") + ". Para otra zona usá avisar_a_jose." };
   direccion = String(direccion || "").trim().slice(0, 160);
   if (domicilio && direccion.length < 5) return { error: "Falta la dirección del domicilio (colonia, calle, casa y un punto de referencia)." };
-  const ext = extraPedido ? EXTRAS.find((x) => x[0] === extraPedido) : null;
-  if (extraPedido && !ext) return { error: "Ese extra no está en la lista. Opciones: " + EXTRAS.map((x) => x[0]).join(", ") + ". Si piden otro, usá avisar_a_jose." };
-  if (ext) nota = ("✂️ Extra: " + ext[0] + " (+$" + ext[1].toFixed(2) + "). " + nota).slice(0, 240);
+  const pedidos = [...new Set([extraPedido, ...(Array.isArray(extrasPedidos) ? extrasPedidos : [])].filter(Boolean).map(String))];
+  const exts = pedidos.map((n) => EXTRAS.find((x) => x[0] === n));
+  if (exts.some((x) => !x)) return { error: "Ese extra no está en la lista. Opciones: " + EXTRAS.map((x) => x[0]).join(", ") + ". Si piden otro, usá avisar_a_jose." };
+  const extTxt = exts.map((x) => x[0] + " (+$" + x[1].toFixed(2) + ")");
+  if (exts.length) nota = ("✂️ Extra" + (exts.length > 1 ? "s" : "") + ": " + extTxt.join(", ") + ". " + nota).slice(0, 240);
   if (domicilio) nota = ("🏠 A domicilio en " + domicilio + " (+$" + extra + "): " + direccion + ". Ocupa también la hora siguiente. " + nota).slice(0, 300);
   const dispo = await horasLibres(fecha, env, !!domicilio);
   if (dispo.error) return dispo;
@@ -312,8 +314,8 @@ async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, dom
     ] }),
   });
   if (!r.ok) return { error: r.status === 409 ? "Esa hora se acaba de ocupar." : "No se pudo guardar la cita (" + r.status + ")." };
-  const precio = Math.round((serv[1] + extra + (ext ? ext[1] : 0)) * 100) / 100;
-  const resumen = serv[0] + (ext ? " + " + ext[0] + " (+$" + ext[1].toFixed(2) + ")" : "") + (domicilio ? " a domicilio (" + domicilio + ", +$" + extra + ")" : "") + " · " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " · " + nombre + " · " + tel + (domicilio ? " · " + direccion : "");
+  const precio = Math.round((serv[1] + extra + exts.reduce((a, x) => a + x[1], 0)) * 100) / 100;
+  const resumen = serv[0] + extTxt.map((x) => " + " + x).join("") + (domicilio ? " a domicilio (" + domicilio + ", +$" + extra + ")" : "") + " · " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " · " + nombre + " · " + tel + (domicilio ? " · " + direccion : "");
   if (env && ctx && ctx.usuario) { // se anota para este cliente; se borra sola un día después de la última cita
     const lista = [...previas, { fecha, hora, resumen, precio }];
     const hasta = Math.max(...lista.map((c) => instante(c.fecha, Number(c.hora)).getTime())) + 86400e3;
@@ -365,7 +367,9 @@ function sistema(env, canal, extra = "", jose = [], especial = []) {
     "2) Pedí nombre y número de WhatsApp de 8 dígitos si aún no los tenés (si el cliente manda un número de 8 dígitos que empieza con 6 o 7, ese es su WhatsApp)" + (canal === "whatsapp" ? " (en WhatsApp ya conocés el número de quien escribe, pero confirmalo)." : "."),
     "3) Antes de guardar, repetí servicio, día, hora y nombre y esperá un «sí». Luego usá apartar_cita.",
     "A DOMICILIO: Jose va a la casa del cliente en Apopa (+$5 por visita sobre el precio de los servicios), Nejapa (+$8 por visita) y Tonacatepeque (+$8 por visita). El extra es uno por visita, aunque corte a varias personas en la misma casa. Si alguien lo pide: preguntá la zona y la dirección completa (colonia, calle, casa y un punto de referencia), usá horas_libres con domicilio=true (el domicilio aparta dos horas por el viaje), decile el total con el extra, y al confirmar usá apartar_cita con domicilio y direccion. En San Salvador, Santa Tecla o para un evento (boda, fiesta, sesión de fotos) el precio es $15 por persona, mínimo 2 personas: ahí NO apartés hora; pedí la zona o el lugar, la fecha y hora que quiere y cuántas personas son, usá avisar_a_jose con todo eso y decile que Jose le confirma la hora y el total, y que para apartarlo se pide de adelanto la mitad del total por transferencia (los datos se los pasa Jose). Para cualquier otra zona, usá avisar_a_jose y decile que Jose le confirma. Adelanto a domicilio: $" + ANTICIPO_DOMICILIO + " en Apopa, Nejapa y Tonacatepeque; la mitad del total en San Salvador, Santa Tecla y eventos. Si el cliente dice que no puede mandar el adelanto por transferencia, no le insistás ni le propongás otra forma: usá avisar_a_jose con el motivo «No puede mandar el adelanto de domicilio» y decile que Jose le escribe para ver cómo lo hacen. Tarjeta Meraki a domicilio: en la décima visita (el premio) el cliente no paga el extra de ir a su casa, pero el corte sí se paga. Jose revisa los sellos en persona.",
-    "LÍNEAS Y DISEÑOS (extras que se suman al precio del corte, no vienen incluidos en ningún corte): " + EXTRAS.map((x) => x[0] + " $" + x[1].toFixed(2)).join(" · ") + ". Si el cliente dice solo «diseño», preguntale si lo quiere en el pelo o en la barba (en la barba es el Diseño de barba Meraki). Si es en el pelo: pedile una foto del diseño que quiere; Jose ve la foto y confirma cuál nivel es (" + DISENOS_PELO.join(", ") + "), así que decile que según el diseño va de $" + EXTRAS.find((x) => x[0] === DISENOS_PELO[0])[1].toFixed(2) + " a $" + EXTRAS.find((x) => x[0] === DISENOS_PELO[DISENOS_PELO.length - 1])[1].toFixed(2) + " aparte del corte y que Jose le confirma el precio, y usá avisar_a_jose con lo que pide. Nunca digás que un diseño o una línea va incluido en un corte, y no ofrezcás ni cobrés nada que no esté en esta lista: si piden otra cosa, decí que Jose lo confirma y usá avisar_a_jose. El extra va en la misma cita del corte (en la misma hora): al apartar, usá el campo extra de apartar_cita (con un diseño en el pelo, solo si Jose ya confirmó el nivel; si no, ponelo en la nota como «Diseño en el pelo, Jose confirma el nivel») y decile el total del corte más el extra.",
+    "LÍNEAS Y DISEÑOS (extras que se suman al precio del corte, no vienen incluidos en ningún corte): " + EXTRAS.map((x) => x[0] + " $" + x[1].toFixed(2)).join(" · ") + ". Si el cliente dice solo «diseño», preguntale si lo quiere en el pelo o en la barba (en la barba es el Diseño de barba Meraki). Si es en el pelo: pedile una foto del diseño que quiere; Jose ve la foto y confirma cuál nivel es (" + DISENOS_PELO.join(", ") + "), así que decile que según el diseño va de $" + EXTRAS.find((x) => x[0] === DISENOS_PELO[0])[1].toFixed(2) + " a $" + EXTRAS.find((x) => x[0] === DISENOS_PELO[DISENOS_PELO.length - 1])[1].toFixed(2) + " aparte del corte y que Jose le confirma el precio, y usá avisar_a_jose con lo que pide. Nunca digás que un diseño o una línea va incluido en un corte, y no ofrezcás ni cobrés nada que no esté en esta lista: si piden otra cosa, decí que Jose lo confirma y usá avisar_a_jose. El extra va en la misma cita del corte (en la misma hora): al apartar, usá el campo extra de apartar_cita (con un diseño en el pelo, solo si Jose ya confirmó el nivel; si no, ponelo en la nota como «Diseño en el pelo, Jose confirma el nivel») y decile el total del corte más el extra. Si ya trae el diseño o las líneas y solo quiere retocarlas, normalmente es Líneas clásicas ($2.00); Jose lo confirma con la foto.",
+    "PRECIOS PRIMERO: si el cliente pregunta cuánto sale, si un precio incluye algo o dice un precio («8 con todo»), contestá eso primero, en ese mismo mensaje y antes de pedirle la hora o el nombre. Sumá vos los precios que ya sabés (la lista de servicios, los extras y los que Jose haya escrito en este chat) y dale en un mensaje corto cada opción con su total, por ejemplo «Corte moderno + diseño básico: $8.00» y «Corte moderno + diseño básico + líneas clásicas: $10.00». Decí claro qué incluye cada total y qué no; si el cliente cree que un precio incluye algo que no incluye, corregilo con amabilidad antes de apartar. Solo lo que de verdad no sabés (un diseño de una foto que Jose no ha visto) queda para Jose, y lo decís una vez. Antes de apartar, repetí el total desglosado y lo que no va incluido.",
+    "NO REPITÁS: lo que ya dijiste en esta plática (que Jose confirma, que falta la hora, que todavía no hay nada apartado) no lo repitás en cada mensaje: decilo una vez, y otra vez solo si el cliente pregunta o cuando ya vayas a apartar. Cada mensaje contesta lo último que dijo el cliente.",
     "Nunca digás «quedamos así», «ya está» ni nada que suene a cita apartada si no usaste apartar_cita: mientras no escoja la hora y confirme, decile claro que todavía no hay nada apartado.",
     "4) Si no se puede, ofrecé otras horas. Para cancelar o cambiar una cita, usá avisar_a_jose (todavía no podés cancelar vos).",
     "5) Comprobante: vos no podés mandar mensajes por WhatsApp, correos ni archivos; nunca lo prometás. Si piden comprobante, deciles que este chat es su confirmación (pueden tomarle captura) y repetiles servicio, día, hora, nombre y precio.",
@@ -406,6 +410,7 @@ function sistema(env, canal, extra = "", jose = [], especial = []) {
     avisos.push("HORARIO ESPECIAL (lo puso Jose desde su app; vale más que el horario normal de arriba):", ...lineasHorario(especial, hoy),
       "Si preguntan si están abiertos, a qué hora abren o cierran, o quieren cita en esos días, decilo claro y amable, sin inventar motivos (el aviso no dice por qué). Esas horas ya no se pueden apartar: ofrecé solo las que dé horas_libres.");
   }
+  if (nocheJose(env)) avisos.push("HORARIO DE NOCHE: ahora (de 6 p. m. a 6 a. m.) Jose está descansando. Vos seguí atendiendo normal: precios, horarios y apartar citas. Lo que solo Jose puede ver o decidir (fotos de diseños, recados, dinero, quejas, cuando piden hablar con él) pasáselo igual con avisar_a_jose, pero decile al cliente que Jose le contesta en la mañana, desde las 6 a. m.; no digás «en cuanto pueda» ni «ahorita».");
   const hora = lineas.pop() + (avisos.length ? "\n" + avisos.join("\n") : "") + (extra ? "\n" + extra : "");
   return [
     { type: "text", text: lineas.join("\n"), cache_control: { type: "ephemeral" } }, // fijo: se reutiliza entre mensajes
@@ -434,6 +439,7 @@ const HERRAMIENTAS = [
         otra: { type: "boolean", description: "true solo si el cliente ya tiene una cita y confirmó que quiere OTRA además de esa" },
         domicilio: { type: "string", enum: Object.keys(DOMICILIO), description: "Solo si el corte es a domicilio: la zona" },
         extra: { type: "string", enum: EXTRAS.map((x) => x[0]), description: "Solo si el cliente pidió un extra de líneas y diseños: se suma al precio y queda en la nota de la misma cita. Un diseño en el pelo, solo si Jose ya confirmó el nivel." },
+        extras: { type: "array", items: { type: "string", enum: EXTRAS.map((x) => x[0]) }, description: "Si pidió dos o más extras en la misma cita (por ejemplo Diseño básico y Líneas clásicas): todos se suman al precio." },
         direccion: { type: "string", description: "Solo a domicilio: colonia, calle, número de casa y un punto de referencia" },
       },
       required: ["fecha", "hora", "nombre", "tel", "servicio"],
@@ -548,24 +554,24 @@ async function ejecutar(env, nombre, input, ctx) {
   if (nombre === "horas_libres") return horasLibres(input.fecha, env, !!input.domicilio);
   if (nombre === "apartar_cita") {
     const r = await apartarCita(input, env, ctx);
-    if (r.ok && !r.ya_estaba_apartada) await avisarJose(env, "📅 Nueva cita por Leo (" + ctx.canal + "): " + r.resumen + (ctx.alias ? " · " + ctx.alias : ""));
+    if (r.ok && !r.ya_estaba_apartada) await avisarJose(env, "📅 Nueva cita por Leo (" + ctx.canal + "): " + r.resumen + (ctx.alias ? " · " + ctx.alias : ""), "cliente");
     if (r.ok && !r.ya_estaba_apartada && ctx.canal === "whatsapp" && anticipoEncendido(env) && /domicilio/i.test(r.resumen)) {
       r.nota_para_leo = "Es a domicilio: después de los datos de la cita, decile exactamente: «" + TEXTO_ANTICIPO + "». Vos nunca des números de cuenta; Jose se los pasa.";
-      await avisarJose(env, "💵 Corte a domicilio por Leo: le pedí a " + (input.nombre || ctx.alias || localWA(ctx.usuario)) + " un adelanto de $" + ANTICIPO_DOMICILIO + " por transferencia. Pasale tus datos en su chat y confirmale cuando llegue (" + localWA(ctx.usuario) + ").");
+      await avisarJose(env, "💵 Corte a domicilio por Leo: le pedí a " + (input.nombre || ctx.alias || localWA(ctx.usuario)) + " un adelanto de $" + ANTICIPO_DOMICILIO + " por transferencia. Pasale tus datos en su chat y confirmale cuando llegue (" + localWA(ctx.usuario) + ").", "cliente");
     }
     if (r.ok && !r.ya_estaba_apartada && ctx.canal === "whatsapp" && ventaExtraEncendida(env) && /^Corte (clásico|moderno)\b/.test(r.resumen) && !/domicilio/i.test(r.resumen))
       r.nota_para_leo = "Confirmale empezando exactamente con «¡Listo, su cita quedó apartada! ✅» y los datos de la cita, y terminá con esta pregunta exacta (una sola vez): «" + VENTA_EXTRA_TEXTO + "» y en la última línea [[botones: Combo el patrón | Full detalle | Así está bien]]. Si elige uno, usá cambiar_servicio con la misma fecha y hora. Si dice que así está bien, no insistás.";
     return r;
   }
   if (nombre === "pedido_tienda") {
-    await avisarJose(env, "🛍️ Pedido de tienda por Leo (" + ctx.canal + "): " + input.productos + " · Total " + input.total + " · " + input.nombre + " · WhatsApp " + input.whatsapp + (ctx.alias ? " · " + ctx.alias : ""));
+    await avisarJose(env, "🛍️ Pedido de tienda por Leo (" + ctx.canal + "): " + input.productos + " · Total " + input.total + " · " + input.nombre + " · WhatsApp " + input.whatsapp + (ctx.alias ? " · " + ctx.alias : ""), "cliente");
     return { ok: true, nota: "Pedido enviado a Jose. Él le escribe por WhatsApp para el pago y le avisa cuando llegue." };
   }
   if (nombre === "cambiar_servicio") {
     if (ctx.canal !== "whatsapp" || !ctx.usuario || !ventaExtraEncendida(env)) return { error: "No disponible." };
     let r; try { r = JSON.parse(await conector(env, "leo_cambiar_servicio", { fecha: String(input.fecha || ""), hora: Number(input.hora), tel: ctx.usuario, servicio: String(input.servicio || "") })); } catch { return { error: "No pude cambiarla ahorita. Usá avisar_a_jose." }; }
     if (!r.ok) return { error: r.error || "No pude cambiarla." };
-    await avisarJose(env, "➕ " + (r.nombre || ctx.alias || localWA(ctx.usuario)) + " subió su cita del " + DL[diaSemana(String(input.fecha))] + " " + input.fecha + " a las " + hTxt(Number(input.hora)) + ": de " + (r.antes || "corte") + " a " + r.servicio + (r.precio ? " ($" + r.precio + ")" : "") + ".");
+    await avisarJose(env, "➕ " + (r.nombre || ctx.alias || localWA(ctx.usuario)) + " subió su cita del " + DL[diaSemana(String(input.fecha))] + " " + input.fecha + " a las " + hTxt(Number(input.hora)) + ": de " + (r.antes || "corte") + " a " + r.servicio + (r.precio ? " ($" + r.precio + ")" : "") + ".", "cliente");
     return { ok: true, servicio: r.servicio, precio: r.precio, nota: "Listo. Confirmale el cambio y el precio en una frase." };
   }
   if (nombre === "cancelar_cita") {
@@ -583,11 +589,11 @@ async function ejecutar(env, nombre, input, ctx) {
   }
   if (nombre === "avisar_a_jose" && input.pasar_a_jose && ctx.canal === "whatsapp" && ctx.usuario) { // el cliente quiere hablar con Jose
     await env.LEO.put("wa:conjose:" + ctx.usuario, String(Date.now()), { expirationTtl: CONJOSE_S });
-    await avisarJose(env, "🙋 " + (ctx.alias || localWA(ctx.usuario)) + " quiere hablar con vos en WhatsApp: " + input.motivo + ". Leo ya no le contesta en ese chat; contestale vos. Si no le escribís, Leo vuelve a atenderlo en 2 horas.");
+    await avisarJose(env, "🙋 " + (ctx.alias || localWA(ctx.usuario)) + " quiere hablar con vos en WhatsApp: " + input.motivo + ". Leo ya no le contesta en ese chat; contestale vos. Si no le escribís, Leo vuelve a atenderlo en 2 horas.", "cliente");
     return { ok: true, nota: "Listo: Jose ya sabe y le escribe en cuanto pueda. Despedite en un mensajito corto; desde ahora no seguís contestando en este chat." };
   }
   if (nombre === "avisar_a_jose") {
-    await avisarJose(env, "🦁 Leo te avisa (" + ctx.canal + "): " + input.motivo + (input.contacto ? " · Contacto: " + input.contacto : "") + " · Cliente: " + (ctx.alias || ctx.usuario));
+    await avisarJose(env, "🦁 Leo te avisa (" + ctx.canal + "): " + input.motivo + (input.contacto ? " · Contacto: " + input.contacto : "") + " · Cliente: " + (ctx.alias || ctx.usuario), "cliente");
     return { ok: true };
   }
   return { error: "Herramienta desconocida." };
@@ -771,7 +777,27 @@ async function revisarLlave(env) {
   return out;
 }
 
-async function avisarJose(env, texto) {
+// Horario de noche (Jose, 28 dic 2026): de 6 p. m. a 6 a. m. Leo sigue atendiendo, pero los avisos que vienen de clientes
+// se guardan («noche:<ts>») y le llegan a Jose juntos a las 6 a. m. Los demás avisos (familia, sistema, 8 p. m.) siguen igual.
+const NOCHE_DESDE = Date.parse("2026-12-30T00:00:00Z"); // martes 29 de diciembre, 6 p. m. en El Salvador
+const nocheJose = (env, t = Date.now()) => String(env.LEO_NOCHE || "1") === "1" && t >= NOCHE_DESDE && (horaDelDia(t) >= 18 || horaDelDia(t) < 6);
+async function soltarAvisosNoche(env) {
+  if (nocheJose(env) || !(await env.LEO.get("nochehay"))) return; // sin marca no se lista (cuida los 1,000 list del día)
+  const l = await env.LEO.list({ prefix: "noche:" });
+  await env.LEO.delete("nochehay");
+  if (!l.keys.length) return;
+  const items = [];
+  for (const k of l.keys) { const v = await env.LEO.get(k.name); await env.LEO.delete(k.name); if (v) items.push({ ts: Number(k.name.slice(6)) || 0, v }); }
+  if (!items.length) return;
+  items.sort((a, b) => a.ts - b.ts);
+  await avisarJose(env, "🌅 Buenos días, Jose. Mientras descansabas (de 6 p. m. a 6 a. m.) pasó esto (" + items.length + "):\n" + items.slice(0, 40).map((x) => "• " + x.v).join("\n") + (items.length > 40 ? "\n… y " + (items.length - 40) + " más." : ""));
+}
+async function avisarJose(env, texto, de = "") {
+  if (de === "cliente" && nocheJose(env)) {
+    let ts = Date.now();
+    try { for (let i = 0; i < 20 && (await env.LEO.get("noche:" + ts)); i++) ts++; await env.LEO.put("noche:" + ts, String(texto).slice(0, 900), { expirationTtl: 3 * 86400 }); await env.LEO.put("nochehay", "1", { expirationTtl: 3 * 86400 }); } catch {}
+    return;
+  }
   let ts = Date.now();
   try { for (let i = 0; i < 20 && (await env.LEO.get("aviso:" + ts)); i++) ts++; } catch {} // dos avisos en el mismo milisegundo no se pisan
   const aviso = "[" + new Date(ts).toISOString() + "] " + texto;
@@ -898,16 +924,16 @@ async function atenderComentario(env, c, vistos) {
       else await metaPost(token, c.id + "/comments", { message: texto });
     } else if (d.accion === "esconder") {
       await metaPost(token, c.id, c.red === "instagram" ? { hide: true } : { is_hidden: true });
-      await avisarJose(env, "🙈 Leo escondió un comentario en " + c.red + " de " + quien + " (" + (d.motivo || "spam") + "): «" + corto + "». Si no era spam, lo podés mostrar otra vez desde la app.");
+      await avisarJose(env, "🙈 Leo escondió un comentario en " + c.red + " de " + quien + " (" + (d.motivo || "spam") + "): «" + corto + "». Si no era spam, lo podés mostrar otra vez desde la app.", "cliente");
     } else if (d.accion === "avisar") {
-      await avisarJose(env, "💬 Comentario para vos en " + c.red + " de " + quien + ": «" + corto + "»" + (d.motivo ? " (" + d.motivo + ")" : "") + ". Leo no le contestó en público.");
+      await avisarJose(env, "💬 Comentario para vos en " + c.red + " de " + quien + ": «" + corto + "»" + (d.motivo ? " (" + d.motivo + ")" : "") + ". Leo no le contestó en público.", "cliente");
     }
     await diag(env, "coment", { ok: true, red: c.red, accion: d.accion });
   } catch (e) {
     await diag(env, "coment", { ok: false, paso: d.accion, error: String(e.message || e).slice(0, 160) });
     if (!(await env.LEO.get("coment:fallo:aviso"))) {
       await env.LEO.put("coment:fallo:aviso", "1", { expirationTtl: 86400 });
-      await avisarJose(env, "⚠️ Leo no pudo " + (d.accion === "esconder" ? "esconder" : "contestar") + " un comentario en " + c.red + " (Meta no lo dejó: falta un permiso de comentarios en la app de Meta). El comentario: «" + corto + "».");
+      await avisarJose(env, "⚠️ Leo no pudo " + (d.accion === "esconder" ? "esconder" : "contestar") + " un comentario en " + c.red + " (Meta no lo dejó: falta un permiso de comentarios en la app de Meta). El comentario: «" + corto + "».", "cliente");
     }
   }
 }
@@ -1400,7 +1426,7 @@ async function anotarEspera(env, ctx, fecha, hora, nombre, servicio) {
   if (!lista.some((x) => x.tel === ctx.usuario)) lista.push({ tel: ctx.usuario, nombre, servicio, t: Date.now() });
   const ttl = Math.max(3600, Math.round((instante(fecha, hora).getTime() - Date.now()) / 1000) + 3600);
   await env.LEO.put(k, JSON.stringify(lista.slice(0, 10)), { expirationTtl: ttl });
-  await avisarJose(env, "📝 " + nombre + " quedó en la lista de espera para " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " (WhatsApp " + localWA(ctx.usuario) + ").");
+  await avisarJose(env, "📝 " + nombre + " quedó en la lista de espera para " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " (WhatsApp " + localWA(ctx.usuario) + ").", "cliente");
   return { ok: true, nota: "Anotado. Decile que si esa hora se libera, le escribís de una. Igual ofrecele otra hora libre si le sirve." };
 }
 async function cancelarCitaWA(env, ctx, fecha, hora) {
@@ -1412,7 +1438,7 @@ async function cancelarCitaWA(env, ctx, fecha, hora) {
   if (l.length) await env.LEO.put(k, JSON.stringify(l), { expirationTtl: 30 * 86400 }); else await env.LEO.delete(k);
   const cfg = await configWA(env);
   const quien = await ofrecerHora(env, cfg, fecha, hora).catch(() => "");
-  await avisarJose(env, "❌ " + (r.nombre || ctx.alias || localWA(ctx.usuario)) + " canceló su cita del " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + (r.servicio ? " (" + r.servicio + ")" : "") + " por WhatsApp. " + (quien ? "Leo ya le ofreció el espacio a " + quien + " de la lista de espera." : "La hora quedó libre."));
+  await avisarJose(env, "❌ " + (r.nombre || ctx.alias || localWA(ctx.usuario)) + " canceló su cita del " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + (r.servicio ? " (" + r.servicio + ")" : "") + " por WhatsApp. " + (quien ? "Leo ya le ofreció el espacio a " + quien + " de la lista de espera." : "La hora quedó libre."), "cliente");
   return { ok: true, nota: "Cita cancelada y la hora quedó libre. Ofrecele otra hora (si quiere, apartala con apartar_cita y otra=true)." };
 }
 // Le ofrece la hora libre al siguiente de la lista que se pueda (dentro de las 24 h de WhatsApp). Devuelve su nombre, o "".
@@ -1439,7 +1465,7 @@ async function ofrecerHora(env, cfg, fecha, hora) {
     return c.nombre;
   }
   await env.LEO.delete(k);
-  if (sinVentana.length) await avisarJose(env, "⏳ Se liberó " + cuandoCita(fecha, hora) + ". En la lista de espera estaba " + sinVentana.join(", ") + ", pero Leo no le puede escribir: hace más de 24 horas que no le escribe (falta la plantilla de lista de espera en YCloud).");
+  if (sinVentana.length) await avisarJose(env, "⏳ Se liberó " + cuandoCita(fecha, hora) + ". En la lista de espera estaba " + sinVentana.join(", ") + ", pero Leo no le puede escribir: hace más de 24 horas que no le escribe (falta la plantilla de lista de espera en YCloud).", "cliente");
   return "";
 }
 // Cada minuto: las ofertas que pasaron sus 30 minutos sin respuesta pasan al siguiente de la lista
@@ -1484,7 +1510,7 @@ async function botonEspera(env, cfg, cliente, t) {
     return true;
   }
   await enviarYCloud(cfg.clave, NUMERO_MERAKI, cliente, { type: "text", text: { body: "¡Listo, " + primerNombre(o.nombre) + "! ✅ Le aparté " + cuandoCita(o.fecha, o.hora) + ". Le esperamos 💈🦁" } });
-  await avisarJose(env, "📅 Nueva cita por Leo (lista de espera): " + r.resumen);
+  await avisarJose(env, "📅 Nueva cita por Leo (lista de espera): " + r.resumen, "cliente");
   return true;
 }
 /* ---------- Seguimiento, horas libres y anticipo de domicilio (Jose dijo que sí, 23 dic) ---------- */
@@ -1845,7 +1871,7 @@ async function notaAuto(env, cliente) {
 async function notaJose(env, cliente) {
   let l = []; try { l = JSON.parse((await env.LEO.get("wa:jose:" + cliente)) || "[]"); } catch {}
   return l.length ? "\nHoy Jose le escribió a mano a este cliente en este chat (vos no lo viste en el historial): " + l.map((x) => "«" + x.texto + "»").join(" ") +
-    ". Seguí desde ahí sin contradecirlo ni repetir lo que Jose ya dijo; si Jose prometió algo que no sabés, usá avisar_a_jose." : "";
+    ". Seguí desde ahí sin contradecirlo ni repetir lo que Jose ya dijo; si Jose dio precios, usalos y sumalos cuando el cliente pida varias cosas juntas; si Jose prometió algo que no sabés, usá avisar_a_jose." : "";
 }
 
 // Lo que Leo necesita saber cuando el chat es por WhatsApp
@@ -1896,7 +1922,7 @@ async function atenderWhatsApp(env, cola) {
   let salida;
   try { salida = await responder(env, "whatsapp", cliente, texto, ult.nombre || localWA(cliente), nota); }
   catch (e) {
-    await avisarJose(env, "⚠️ Leo no pudo contestar (whatsapp): " + quien + " te escribió y Leo no le pudo contestar (" + motivoFalla(e) + "). Contestale vos en WhatsApp.");
+    await avisarJose(env, "⚠️ Leo no pudo contestar (whatsapp): " + quien + " te escribió y Leo no le pudo contestar (" + motivoFalla(e) + "). Contestale vos en WhatsApp.", "cliente");
     await diag(env, "wa", { ok: false, paso: "pensar", error: String((e && e.message) || e).slice(0, 160) });
     return;
   }
@@ -1915,11 +1941,11 @@ async function atenderWhatsApp(env, cola) {
       await enviarYCloud(cfg.clave, de, cliente, { type: "text", text: { body: burbujas[i] } });
     }
   } catch (e) {
-    await avisarJose(env, "⚠️ Leo no pudo mandar la respuesta (whatsapp) a " + quien + ". Contestale vos en WhatsApp.");
+    await avisarJose(env, "⚠️ Leo no pudo mandar la respuesta (whatsapp) a " + quien + ". Contestale vos en WhatsApp.", "cliente");
     await diag(env, "wa", { ok: false, paso: "enviar", error: String((e && e.message) || e).slice(0, 160) });
     return;
   }
-  if (paraJose.length) await avisarJose(env, "📎 " + quien + " " + paraJose.join(" y ") + " (WhatsApp)");
+  if (paraJose.length) await avisarJose(env, "📎 " + quien + " " + paraJose.join(" y ") + " (WhatsApp)", "cliente");
   await diag(env, "wa", { ok: true, seg: Math.round((Date.now() - t0) / 100) / 10, mensajes: cola.length, audios, oidos, botones: titulos.length });
 }
 
@@ -2077,12 +2103,12 @@ async function revisarInstagram(env, motivo, memo = new Map()) {
       let texto = "", paraJose = [];
       try { ({ texto, paraJose } = await mensajeDelCliente(env, pendientes, informe)); }
       catch (e) { informe.push({ paso: "adjuntos", error: String(e.message || e).slice(0, 160) }); texto = pendientes.map((m) => m.message || "[Mensaje sin texto]").join("\n"); }
-      if (paraJose.length && !esReintento) await avisarJose(env, "🦁 Leo te avisa (instagram): " + alias + " " + paraJose.join(" y ") + ". Revisalo en el chat de Instagram.");
+      if (paraJose.length && !esReintento) await avisarJose(env, "🦁 Leo te avisa (instagram): " + alias + " " + paraJose.join(" y ") + ". Revisalo en el chat de Instagram.", "cliente");
       try { respuesta = await responder(env, "instagram", String(cliente.id), texto.slice(0, 1500), cliente.username ? "@" + cliente.username : ""); }
       catch (e) {
         informe.push({ paso: "pensar", error: String(e.message || e).slice(0, 160) });
         // Al segundo intento ya no se reintenta: se le avisa a Jose para que nadie se quede esperando
-        if (esReintento) await avisarJose(env, "⚠️ Leo no pudo contestar (instagram): " + alias + " te escribió y Leo no le pudo contestar (" + motivoFalla(e) + "). Contestale vos en Instagram.");
+        if (esReintento) await avisarJose(env, "⚠️ Leo no pudo contestar (instagram): " + alias + " te escribió y Leo no le pudo contestar (" + motivoFalla(e) + "). Contestale vos en Instagram.", "cliente");
         continue;
       }
     }
@@ -2112,7 +2138,7 @@ async function revisarInstagram(env, motivo, memo = new Map()) {
     nuevo.mios = mios.slice(-30);
     if (ok) nuevo.listo = idUltimo;
     else if (!mandadas) nuevo.respuesta = String(respuesta).slice(0, 2000); // para el reintento, sin volver a pensar
-    if (!ok && esReintento) await avisarJose(env, "⚠️ Leo no pudo contestar (instagram): " + alias + " te escribió y Instagram no dejó pasar la respuesta de Leo. Contestale vos en Instagram.");
+    if (!ok && esReintento) await avisarJose(env, "⚠️ Leo no pudo contestar (instagram): " + alias + " te escribió y Instagram no dejó pasar la respuesta de Leo. Contestale vos en Instagram.", "cliente");
     await guardar(nuevo);
     const seg = (x) => Math.round(x / 100) / 10;
     informe.push({ paso: ok ? "contestado" : "no se pudo mandar (ver ultimo_envio)", motivo, segundos: { en_verlo: seg(tVisto - tMsg), pensando: seg(tPensado - tVisto), mandando: seg(Date.now() - tPensado), primer_mensajito: tPrimero ? seg(tPrimero - tMsg) : null, total: seg(Date.now() - tMsg) }, burbujas: partes.length, botones: botones.length });
@@ -2663,6 +2689,7 @@ export default {
   async scheduled(controller, env, ctx) {
     // cada 5 minutos, en su propia ejecución (con sus propios 10 ms de CPU): el agente de correos
     if (controller.cron === "*/5 * * * *") {
+      await soltarAvisosNoche(env).catch((e) => diag(env, "noche", { ok: false, error: String(e.message || e).slice(0, 160) }));
       if (await botsPausados(env).catch(() => false)) return; // pausa general: el agente de correos tampoco contesta
       await revisarComentarios(env).catch((e) => diag(env, "coment", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
       await mensajesAuto(env).catch((e) => diag(env, "auto", { ok: false, paso: "revisar", error: String(e.message || e).slice(0, 160) }));
