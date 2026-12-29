@@ -183,6 +183,56 @@
           "priceCurrency": "USD",
           "description": "Costo extra por visita que se suma a los servicios: $5.00 en Apopa y $8.00 en Nejapa y Tonacatepeque. En San Salvador, Santa Tecla y eventos como bodas: $15.00 por persona, mínimo 2 personas."
         }
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Corte de ceja",
+          "description": "Extra de líneas y diseños que se suma al precio del corte."
+        },
+        "price": "1.25",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Líneas clásicas",
+          "description": "Extra de líneas y diseños que se suma al precio del corte."
+        },
+        "price": "2.00",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Diseño básico",
+          "description": "Extra de líneas y diseños que se suma al precio del corte."
+        },
+        "price": "3.00",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Freestyle intermedio",
+          "description": "Extra de líneas y diseños que se suma al precio del corte."
+        },
+        "price": "4.50",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "Service",
+          "name": "Arte VIP (3D/sombras)",
+          "description": "Extra de líneas y diseños que se suma al precio del corte."
+        },
+        "price": "6.50",
+        "priceCurrency": "USD"
       }
     ]
   }
@@ -328,6 +378,19 @@
         </a>
       </li>
     </ul>
+    <div id="lineas-disenos" data-categoria="corte barba" class="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-sm" aria-labelledby="t-lineas">
+      <div class="flex flex-col gap-gutter-xs">
+        <div class="flex flex-wrap items-center gap-x-gutter-sm gap-y-gutter-xs"><h3 id="t-lineas" class="font-title text-title-md lg:text-title-lg text-dark-on-surface">Líneas y diseños</h3><span class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-dark-secondary-container text-dark-on-secondary-container whitespace-nowrap">Extra a tu corte</span></div>
+        <p class="font-body text-body-md text-dark-on-surface-variant">Se suman al precio de tu corte, en la misma cita. ¿Quieres un diseño en el pelo? <a href="https://wa.me/50360618603?text=Hola%20Meraki%2C%20quiero%20un%20dise%C3%B1o%20en%20el%20pelo.%20Les%20mando%20la%20foto" class="text-dark-primary" style="text-decoration:underline;text-underline-offset:2px">Mándanos una foto</a> y Jose te confirma cuál es y su precio.</p>
+      </div>
+      <ul class="flex flex-col">
+        <li class="flex items-baseline justify-between gap-gutter-md py-2.5"><span data-extra-nombre="0" class="font-body text-body-md text-dark-on-surface">Corte de ceja</span><span data-extra="0" class="font-mono text-mono-md text-dark-primary tabular-nums shrink-0">+$1.25</span></li>
+        <li class="flex items-baseline justify-between gap-gutter-md py-2.5 border-t border-dark-outline-variant"><span data-extra-nombre="1" class="font-body text-body-md text-dark-on-surface">Líneas clásicas</span><span data-extra="1" class="font-mono text-mono-md text-dark-primary tabular-nums shrink-0">+$2.00</span></li>
+        <li class="flex items-baseline justify-between gap-gutter-md py-2.5 border-t border-dark-outline-variant"><span data-extra-nombre="2" class="font-body text-body-md text-dark-on-surface">Diseño básico</span><span data-extra="2" class="font-mono text-mono-md text-dark-primary tabular-nums shrink-0">+$3.00</span></li>
+        <li class="flex items-baseline justify-between gap-gutter-md py-2.5 border-t border-dark-outline-variant"><span data-extra-nombre="3" class="font-body text-body-md text-dark-on-surface">Freestyle intermedio</span><span data-extra="3" class="font-mono text-mono-md text-dark-primary tabular-nums shrink-0">+$4.50</span></li>
+        <li class="flex items-baseline justify-between gap-gutter-md py-2.5 border-t border-dark-outline-variant"><span data-extra-nombre="4" class="font-body text-body-md text-dark-on-surface">Arte VIP (3D/sombras)</span><span data-extra="4" class="font-mono text-mono-md text-dark-primary tabular-nums shrink-0">+$6.50</span></li>
+      </ul>
+    </div>
     <p id="nota-precios" class="font-label text-label-sm text-dark-primary" hidden></p>
     <p class="font-label text-label-sm text-dark-on-surface-variant flex items-center gap-gutter-xs">
       <svg class="i text-body-md text-dark-primary" aria-hidden="true"><use href="img/iconos.svg#i-credit_card"/></svg><span>Aceptamos efectivo y tarjeta de crédito o débito.</span>

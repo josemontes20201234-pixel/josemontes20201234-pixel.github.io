@@ -61,6 +61,15 @@ const TIENDA = [
   ["Cara", "Exfoliante facial de albaricoque", "$12.53"],
   ["Cara", "Mascarilla facial negra (carbón) o rosa (arcilla)", "$13.50 c/u"],
 ];
+// Líneas y diseños (Jose, 28 dic 2026): extras que se suman al corte, con la subida de diciembre. Están igual en la web (meraki-datos.py).
+const EXTRAS = [
+  ["Corte de ceja", 1.25],
+  ["Líneas clásicas", 2],
+  ["Diseño básico", 3],
+  ["Freestyle intermedio", 4.5],
+  ["Arte VIP (3D/sombras)", 6.5],
+];
+const DISENOS_PELO = ["Diseño básico", "Freestyle intermedio", "Arte VIP (3D/sombras)"];
 const preciosPara = (fecha) => (String(fecha) >= CAMBIO_PRECIOS ? SERVICIOS_NUEVOS : SERVICIOS);
 const buscarServicio = (lista, nombre) => {
   const n = String(nombre || "").toLowerCase().trim();
@@ -255,7 +264,7 @@ async function citasDelCliente(env, ctx) {
   } catch { return []; }
 }
 
-async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, domicilio, direccion }, env, ctx) {
+async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, domicilio, direccion, extra: extraPedido }, env, ctx) {
   hora = Number(hora);
   const previas = await citasDelCliente(env, ctx);
   const misma = previas.find((c) => c.fecha === fecha && Number(c.hora) === hora);
@@ -273,6 +282,9 @@ async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, dom
   if (domicilio && !extra) return { error: "Solo vamos a domicilio en " + Object.keys(DOMICILIO).join(", ") + ". Para otra zona usá avisar_a_jose." };
   direccion = String(direccion || "").trim().slice(0, 160);
   if (domicilio && direccion.length < 5) return { error: "Falta la dirección del domicilio (colonia, calle, casa y un punto de referencia)." };
+  const ext = extraPedido ? EXTRAS.find((x) => x[0] === extraPedido) : null;
+  if (extraPedido && !ext) return { error: "Ese extra no está en la lista. Opciones: " + EXTRAS.map((x) => x[0]).join(", ") + ". Si piden otro, usá avisar_a_jose." };
+  if (ext) nota = ("✂️ Extra: " + ext[0] + " (+$" + ext[1].toFixed(2) + "). " + nota).slice(0, 240);
   if (domicilio) nota = ("🏠 A domicilio en " + domicilio + " (+$" + extra + "): " + direccion + ". Ocupa también la hora siguiente. " + nota).slice(0, 300);
   const dispo = await horasLibres(fecha, env, !!domicilio);
   if (dispo.error) return dispo;
@@ -300,8 +312,8 @@ async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, dom
     ] }),
   });
   if (!r.ok) return { error: r.status === 409 ? "Esa hora se acaba de ocupar." : "No se pudo guardar la cita (" + r.status + ")." };
-  const precio = serv[1] + extra;
-  const resumen = serv[0] + (domicilio ? " a domicilio (" + domicilio + ", +$" + extra + ")" : "") + " · " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " · " + nombre + " · " + tel + (domicilio ? " · " + direccion : "");
+  const precio = Math.round((serv[1] + extra + (ext ? ext[1] : 0)) * 100) / 100;
+  const resumen = serv[0] + (ext ? " + " + ext[0] + " (+$" + ext[1].toFixed(2) + ")" : "") + (domicilio ? " a domicilio (" + domicilio + ", +$" + extra + ")" : "") + " · " + DL[diaSemana(fecha)] + " " + fecha + " a las " + hTxt(hora) + " · " + nombre + " · " + tel + (domicilio ? " · " + direccion : "");
   if (env && ctx && ctx.usuario) { // se anota para este cliente; se borra sola un día después de la última cita
     const lista = [...previas, { fecha, hora, resumen, precio }];
     const hasta = Math.max(...lista.map((c) => instante(c.fecha, Number(c.hora)).getTime())) + 86400e3;
@@ -353,6 +365,8 @@ function sistema(env, canal, extra = "", jose = [], especial = []) {
     "2) Pedí nombre y número de WhatsApp de 8 dígitos si aún no los tenés (si el cliente manda un número de 8 dígitos que empieza con 6 o 7, ese es su WhatsApp)" + (canal === "whatsapp" ? " (en WhatsApp ya conocés el número de quien escribe, pero confirmalo)." : "."),
     "3) Antes de guardar, repetí servicio, día, hora y nombre y esperá un «sí». Luego usá apartar_cita.",
     "A DOMICILIO: Jose va a la casa del cliente en Apopa (+$5 por visita sobre el precio de los servicios), Nejapa (+$8 por visita) y Tonacatepeque (+$8 por visita). El extra es uno por visita, aunque corte a varias personas en la misma casa. Si alguien lo pide: preguntá la zona y la dirección completa (colonia, calle, casa y un punto de referencia), usá horas_libres con domicilio=true (el domicilio aparta dos horas por el viaje), decile el total con el extra, y al confirmar usá apartar_cita con domicilio y direccion. En San Salvador, Santa Tecla o para un evento (boda, fiesta, sesión de fotos) el precio es $15 por persona, mínimo 2 personas: ahí NO apartés hora; pedí la zona o el lugar, la fecha y hora que quiere y cuántas personas son, usá avisar_a_jose con todo eso y decile que Jose le confirma la hora y el total, y que para apartarlo se pide de adelanto la mitad del total por transferencia (los datos se los pasa Jose). Para cualquier otra zona, usá avisar_a_jose y decile que Jose le confirma. Adelanto a domicilio: $" + ANTICIPO_DOMICILIO + " en Apopa, Nejapa y Tonacatepeque; la mitad del total en San Salvador, Santa Tecla y eventos. Si el cliente dice que no puede mandar el adelanto por transferencia, no le insistás ni le propongás otra forma: usá avisar_a_jose con el motivo «No puede mandar el adelanto de domicilio» y decile que Jose le escribe para ver cómo lo hacen. Tarjeta Meraki a domicilio: en la décima visita (el premio) el cliente no paga el extra de ir a su casa, pero el corte sí se paga. Jose revisa los sellos en persona.",
+    "LÍNEAS Y DISEÑOS (extras que se suman al precio del corte, no vienen incluidos en ningún corte): " + EXTRAS.map((x) => x[0] + " $" + x[1].toFixed(2)).join(" · ") + ". Si el cliente dice solo «diseño», preguntale si lo quiere en el pelo o en la barba (en la barba es el Diseño de barba Meraki). Si es en el pelo: pedile una foto del diseño que quiere; Jose ve la foto y confirma cuál nivel es (" + DISENOS_PELO.join(", ") + "), así que decile que según el diseño va de $" + EXTRAS.find((x) => x[0] === DISENOS_PELO[0])[1].toFixed(2) + " a $" + EXTRAS.find((x) => x[0] === DISENOS_PELO[DISENOS_PELO.length - 1])[1].toFixed(2) + " aparte del corte y que Jose le confirma el precio, y usá avisar_a_jose con lo que pide. Nunca digás que un diseño o una línea va incluido en un corte, y no ofrezcás ni cobrés nada que no esté en esta lista: si piden otra cosa, decí que Jose lo confirma y usá avisar_a_jose. El extra va en la misma cita del corte (en la misma hora): al apartar, usá el campo extra de apartar_cita (con un diseño en el pelo, solo si Jose ya confirmó el nivel; si no, ponelo en la nota como «Diseño en el pelo, Jose confirma el nivel») y decile el total del corte más el extra.",
+    "Nunca digás «quedamos así», «ya está» ni nada que suene a cita apartada si no usaste apartar_cita: mientras no escoja la hora y confirme, decile claro que todavía no hay nada apartado.",
     "4) Si no se puede, ofrecé otras horas. Para cancelar o cambiar una cita, usá avisar_a_jose (todavía no podés cancelar vos).",
     "5) Comprobante: vos no podés mandar mensajes por WhatsApp, correos ni archivos; nunca lo prometás. Si piden comprobante, deciles que este chat es su confirmación (pueden tomarle captura) y repetiles servicio, día, hora, nombre y precio.",
     "",
@@ -419,6 +433,7 @@ const HERRAMIENTAS = [
         nota: { type: "string" },
         otra: { type: "boolean", description: "true solo si el cliente ya tiene una cita y confirmó que quiere OTRA además de esa" },
         domicilio: { type: "string", enum: Object.keys(DOMICILIO), description: "Solo si el corte es a domicilio: la zona" },
+        extra: { type: "string", enum: EXTRAS.map((x) => x[0]), description: "Solo si el cliente pidió un extra de líneas y diseños: se suma al precio y queda en la nota de la misma cita. Un diseño en el pelo, solo si Jose ya confirmó el nivel." },
         direccion: { type: "string", description: "Solo a domicilio: colonia, calle, número de casa y un punto de referencia" },
       },
       required: ["fecha", "hora", "nombre", "tel", "servicio"],

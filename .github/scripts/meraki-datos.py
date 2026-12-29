@@ -31,6 +31,9 @@ ANIVERSARIO_AVISO = "2026-12-01"    # la página lo anuncia desde el 1 de diciem
 REFERIDOS_HASTA = "2026-12-31"
 DOMICILIO = "Servicio a domicilio, se agenda por WhatsApp: en Apopa se suma $5.00 por visita a los servicios, y en Nejapa y Tonacatepeque $8.00 por visita. En San Salvador, Santa Tecla y eventos como bodas: $15.00 por persona, mínimo 2 personas (Jose confirma la hora)."  # Jose, 26 dic 2026
 
+# Líneas y diseños (Jose, 28 dic 2026): extras que se suman al corte. Los mismos en Leo (leo/src/index.js, EXTRAS).
+EXTRAS = [("Corte de ceja", 1.25), ("Líneas clásicas", 2), ("Diseño básico", 3), ("Freestyle intermedio", 4.5), ("Arte VIP (3D/sombras)", 6.5)]
+
 hoy = os.environ.get("HOY") or datetime.now(timezone(timedelta(hours=-6))).strftime("%Y-%m-%d")
 
 
@@ -82,6 +85,12 @@ ofertas.append({
     "priceSpecification": {"@type": "PriceSpecification", "minPrice": "5.00", "maxPrice": "8.00", "priceCurrency": "USD",
                            "description": "Costo extra por visita que se suma a los servicios: $5.00 en Apopa y $8.00 en Nejapa y Tonacatepeque. En San Salvador, Santa Tecla y eventos como bodas: $15.00 por persona, mínimo 2 personas."},
 })
+ofertas += [{
+    "@type": "Offer",
+    "itemOffered": {"@type": "Service", "name": n, "description": "Extra de líneas y diseños que se suma al precio del corte."},
+    "price": format(p, ".2f"),
+    "priceCurrency": "USD",
+} for n, p in EXTRAS]
 datos["hasOfferCatalog"] = {"@type": "OfferCatalog", "name": "Servicios de Meraki Barbershop", "itemListElement": ofertas}
 datos["potentialAction"] = {
     "@type": "ReserveAction",
@@ -117,6 +126,9 @@ for i, s in enumerate(vigentes):
     cambiadas += k
 if not cambiadas:
     raise SystemExit("No encontré las tarjetas de servicios (data-servicio) en index.html")
+for i, (n, p) in enumerate(EXTRAS):  # la sección «Líneas y diseños»: nombre y precio de cada extra
+    html = re.sub(r'(<span data-extra-nombre="' + str(i) + r'"[^>]*>)(.*?)(</span>)', lambda x: x.group(1) + n + x.group(3), html, count=1)
+    html = re.sub(r'(<span data-extra="' + str(i) + r'"[^>]*>)(.*?)(</span>)', lambda x: x.group(1) + "+" + precio(p) + x.group(3), html, count=1)
 open(INDEX, "w", encoding="utf-8").write(html)
 
 # ---------- llms.txt ----------
@@ -138,6 +150,9 @@ L = [
     f"## Servicios y precios (dólares, vigentes al {fecha_larga(hoy)})",
 ]
 L += [f"- {s[0]}: {precio(s[1])}. {s[2]}" for s in vigentes]
+L.append("- Líneas y diseños, extras que se suman al precio del corte en la misma cita: "
+         + ", ".join(f"{n} {precio(p)}" for n, p in EXTRAS)
+         + ". Para un diseño en el pelo, el cliente manda una foto por WhatsApp y Jose confirma cuál es y su precio.")
 L.append("- " + DOMICILIO)
 
 promos = []
