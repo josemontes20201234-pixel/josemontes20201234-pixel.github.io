@@ -18,6 +18,7 @@ const LEO_LLENO = { lleno: true, burbujas: ["Por hoy ya platicamos bastante por 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === "/api/indicadores") return indicadores(req,env,url);
     const dominioPropio = url.hostname === DOMINIO || url.hostname === "www." + DOMINIO;
     // www y http van siempre a https://merakibarbershop.com
     if (dominioPropio && (url.hostname !== DOMINIO || url.protocol === "http:")) {
@@ -154,4 +155,41 @@ function limpiar(h) {
   salida.set("x-content-type-options", "nosniff");
   salida.set("referrer-policy", "strict-origin-when-cross-origin");
   return salida;
+}
+
+// Solo contadores diarios. Ninguna ficha de persona, dirección o texto de formulario.
+const eventos = new Set(['visita','agenda','reserva','whatsapp','mapa','club','empresa','presupuesto','referido','academia','tienda','estilos','tiktok','facebook','instagram','otros','viawhatsapp']);
+async function indicadores(req,env,url) {
+  const error = status=>new Response(null,{status});
+  if(!env.CONTADOR)return error(503);
+  const base='https://merakibarbershop.com';
+  const mes=url.searchParams.get('mes');
+  if(req.method==='GET'){
+    if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes||''))return error(400);
+    const token=(req.headers.get('Authorization')||'').match(/^Bearer ([0-9a-f]{64})$/);
+    if(!token)return error(403);
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token[1]));
+    if([...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('')!=='1cdde1d85ccc208a19a448494b8ecd9296cb01b6a90f52617418e488d08d7dc5')return error(403);
+    return env.CONTADOR.get(env.CONTADOR.idFromName('web')).fetch('https://interno/'+mes);
+  }
+  if(req.method!=='POST'||req.headers.get('origin')!==base)return error(403);
+  const tipo=url.searchParams.get('evento');
+  if(!eventos.has(tipo))return error(400);
+  const dia=new Date(Date.now()-21600000).toISOString().slice(0,10);
+  if(!await contar('trafico-'+dia+'-'+await huella(req.headers.get('cf-connecting-ip')||''),240))return error(429);
+  return env.CONTADOR.get(env.CONTADOR.idFromName('web')).fetch('https://interno/'+dia+'/'+tipo,{method:'POST'});
+}
+export class ContadorMeraki {
+  constructor(ctx){
+    this.sql=ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS conteo (dia TEXT, tipo TEXT, n INTEGER, PRIMARY KEY(dia,tipo))');
+  }
+  async fetch(req){
+    const [,periodo,tipo]=new URL(req.url).pathname.split('/');
+    if(req.method==='POST'){
+      this.sql.exec('INSERT INTO conteo VALUES (?,?,1) ON CONFLICT(dia,tipo) DO UPDATE SET n=n+1',periodo,tipo);
+      return new Response(null,{status:204});
+    }
+    return Response.json(this.sql.exec('SELECT dia,tipo,n FROM conteo WHERE dia LIKE ? ORDER BY dia',periodo+'-%').toArray(),{headers:{'Cache-Control':'private,no-store'}});
+  }
 }

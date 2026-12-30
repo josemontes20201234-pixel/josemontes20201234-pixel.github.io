@@ -5,31 +5,50 @@
 <style>
 @font-face{font-family:Bodoni;src:url(../fuentes/bodoni-moda.woff2);font-display:swap}
 *{box-sizing:border-box}body{background:#111210;color:#faf5ec;font:16px/1.55 system-ui;margin:0}header,main,footer{width:min(1100px,90%);margin:auto}header,footer{display:flex;justify-content:space-between;align-items:center;padding:22px 0;gap:15px;flex-wrap:wrap}header{border-bottom:1px solid #494235}header a:first-child{display:flex;align-items:center;gap:12px;letter-spacing:.2em}img{width:42px}a,small,em,b{color:#eac886}a{text-underline-offset:5px}header a{text-decoration:none}main{display:grid;grid-template-columns:1.2fr 1fr;gap:6vw;padding:55px 0;align-items:center}small{font:bold 12px system-ui;letter-spacing:.18em}h1,h2{font:normal clamp(40px,5.2vw,76px)/1.07 Bodoni,Georgia,serif;margin:18px 0}h2{font-size:34px;margin:0}p{color:#d9d6cd}article p{font-size:18px}section{padding:clamp(18px,3vw,38px);background:#1b1c19;border:1px solid #514739;border-radius:16px}form,label{display:grid;gap:6px}form{gap:15px}input,select,button{font:inherit;color:inherit;background:#10110f;border:1px solid #625e53;border-radius:7px;padding:12px;width:100%;min-width:0;color-scheme:dark}form,label,section{min-width:0}button{background:#eac886;color:#18150f;font-weight:bold;cursor:pointer}footer,section p{font-size:14px}footer{border-top:1px solid #494235}ul{padding:0;list-style:none}li{padding:12px 0;border-bottom:1px solid #38382f}b{margin-right:10px}:focus-visible{outline:3px solid #ffdb98;outline-offset:3px}@media(max-width:820px){main{grid-template-columns:1fr;padding:28px 0}header{font-size:14px}article p{font-size:16px}}
+#estimado{display:block;background:#10110f;padding:14px;border-left:3px solid #edcb87;color:#f4dbab}#equipo{width:100%;max-height:240px;object-fit:cover;border-radius:12px}#pdf{background:none;color:#edcb87;border:1px solid #84724b}#hoja{display:none}
+@media print{body{background:white;color:black}main,header,footer{display:none}#hoja{display:block;background:white;color:black;border:0}#hoja p{color:black;font-size:15px;white-space:pre-line}#hoja h2{font-size:28px}}
 </style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Service","name":"Barbería para empresas en Apopa","areaServed":"Apopa","provider":{"@type":"HairSalon","name":"Meraki Barbershop","@id":"https://merakibarbershop.com/#meraki"}}</script>
 <header><a href="https://merakibarbershop.com/"><img src="../img/monograma-m.webp" alt="">MERAKI</a><a href="https://merakibarbershop.com/citas/">Cita en el local ↗</a></header>
 <main><article><small>APOPA &nbsp; / &nbsp; SERVICIO EMPRESARIAL</small>
 <h1>La barbería llega<br>a <em>tu empresa.</em></h1>
 <p>José Montes atiende a tu equipo en sus instalaciones. Cada persona tiene su turno y elige un corte clásico o moderno.</p>
 <ul><li><b>01</b> Empecemos con cuatro personas en una tarde.</li><li><b>02</b> Prepará un espacio iluminado de 2 × 2 m con una silla firme y un tomacorriente.</li><li><b>03</b> Llevamos el equipo, desinfectamos las herramientas entre turnos y dejamos el área limpia.</li></ul>
-<p>Confirmamos el precio, la duración y el traslado antes de reservar. Podés probar una visita sin compromiso mensual.</p></article>
+<p>Confirmamos el precio, la duración y el traslado antes de reservar. Podés probar una visita sin compromiso mensual.</p><img id="equipo" src="equipo.jpg" alt="Equipo portátil de Meraki para visitas empresariales" loading="lazy"><p><a href="Meraki-Empresas.pdf" download>Descargar presentación empresarial (PDF)</a></p></article>
 <section><h2>Cotizá tu visita</h2><p>Completá los datos para preparar un mensaje a José.</p>
 <form id="solicitud"><label>Empresa<input name="empresa" required maxlength="80" pattern=".*\S.*" autocomplete="organization"></label>
 <label>Zona o sede<input name="zona" required maxlength="100" pattern=".*\S.*" placeholder="Ej. Apopa centro"></label>
-<label>Personas interesadas<input name="cantidad" type="number" min="1" max="999" value="4" required></label>
+<label>Personas interesadas<input name="cantidad" type="number" min="1" max="100" value="4" required></label>
 <label>Fecha preferida (opcional)<input name="fecha" type="date"></label>
 <label>¿Quién pagaría?<select name="pago"><option>Por definir</option><option>La empresa</option><option>Cada participante</option><option>Pago compartido</option></select></label>
+<label>Frecuencia<select name="veces"><option value="1">Visita de prueba</option><option value="2">Convenio mensual · una jornada al mes</option><option value="3">Convenio mensual · dos jornadas al mes</option></select></label>
+<output id="estimado" aria-live="polite"></output>
+<small style="letter-spacing:normal;font-weight:400">Estimación para Apopa. Cada bloque cubre hasta cuatro cortes y puede requerir una tarde distinta. Barba y diseños se cotizan aparte.</small>
+<button id="pdf" type="button">Imprimir o guardar en PDF</button>
 <button>Continuar en WhatsApp ↗</button></form>
 <p>Revisá el mensaje antes de enviarlo. La visita queda pendiente de confirmación.</p>
 <a href="https://wa.me/50360618603">Escribir directamente al 6061-8603</a></section></main>
+<section id="hoja"><h2>Meraki Barbershop · Cotización preliminar</h2><p id="detalle"></p><p>Precios en dólares para Apopa. Incluye equipo y limpieza. Cada bloque cubre hasta cuatro cortes clásicos o modernos. El espacio requiere 2 × 2 metros, buena luz, silla y tomacorriente. Servicios extra por separado. Sujeto a validación de sede, agenda y precio por José Montes. Este cálculo no constituye reserva ni factura.</p><p>WhatsApp +503 6061-8603 · merakibarbershop.com</p></section>
 <footer>Meraki Barbershop · Mercado Municipal, Apopa<a href="https://merakibarbershop.com/">Volver a Meraki</a></footer>
 <script>
 const form=document.querySelector('form'), fecha=form.elements.fecha;
 const hoy=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/El_Salvador'}).format(new Date());
 fecha.min=hoy;
+function calcular(){
+ const v=Object.fromEntries(new FormData(form)),n=Number(v.cantidad),b=Math.ceil(n/4),mensual=v.veces!=='1',veces=v.veces==='3'?2:1,total=b*32*veces;
+ const valido=Number.isInteger(n)&&n>0&&n<=100;
+ const estimado=valido?b*veces+' bloque(s) · $'+total+(mensual?' al mes':' por el grupo')+' · aprox. $'+(total/(n*veces)).toFixed(2)+' por persona y jornada':'Indicá entre 1 y 100 personas';
+ document.querySelector('#estimado').textContent=estimado;
+ const datos=['Empresa: '+v.empresa.trim(),'Sede: '+v.zona.trim(),'Personas por jornada: '+v.cantidad,'Fecha: '+(v.fecha?v.fecha.split('-').reverse().join('/'):'Por coordinar'),'Pago: '+v.pago,form.elements.veces.selectedOptions[0].textContent,estimado].join('\n');
+ document.querySelector('#detalle').textContent=datos;
+ return datos;
+}
+form.addEventListener('input',calcular);calcular();
+document.querySelector('#pdf').onclick=()=>{if(form.reportValidity()){calcular();window.print()}};
 form.onsubmit=e=>{
  e.preventDefault();
  const v=Object.fromEntries(new FormData(form));
- const msg=['Hola José, quisiera cotizar una visita empresarial.', 'Empresa: '+v.empresa.trim(),'Sede: '+v.zona.trim(),'Personas: '+v.cantidad,'Fecha: '+(v.fecha?v.fecha.split('-').reverse().join('/'):'Por coordinar'),'Pago: '+v.pago,'¿Me confirma disponibilidad, duración y precio total?'].join('\n');
+ const msg=['Hola José, quisiera cotizar una jornada empresarial.',calcular(),'¿Me confirma disponibilidad, duración y precio final?'].join('\n');
  location.assign('https://wa.me/50360618603?text='+encodeURIComponent(msg));
 };
-</script></html>
+</script><script src="/indicadores.js"></script></html>

@@ -19,7 +19,7 @@
 <link rel="preload" href="../fuentes/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fuentes/raleway.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../estilo.css?v=2026121001">
-</head>
+<script src="/indicadores.js" defer></script></head>
 <body data-raiz="../">
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <p class="cinta" id="cinta">Ahora aceptamos tarjeta de crédito y débito.</p>
@@ -144,6 +144,10 @@
       <div class="escaneo" id="r-escaneo" hidden>
         <canvas class="escaneo__foto" id="r-foto" role="img" aria-label="Tu cara con las medidas del escáner"></canvas>
         <div class="escaneo__datos">
+          <label for="simular"><b>Probá una silueta</b></label>
+          <select id="simular" style="color:#f7e7c9;background:#231f18;width:100%;padding:10px;margin:10px 0;border:1px solid #ba995f;border-radius:7px">
+          <option value="">Medidas de tu cara</option><option value="corto">Corto texturizado</option><option value="alto">Copete con volumen</option><option value="lado">Peinado de lado</option></select>
+          <p class="escaneo__nota">Vista ilustrativa sobre tu foto. No elimina el cabello anterior.</p>
           <h3>Ancho de tu cara</h3>
           <div class="medidas" id="r-medidas"></div>
           <p class="escaneo__nota">100 % es la parte más ancha de tu cara.</p>
@@ -372,6 +376,6 @@
 })();
 </script>
 <script src="medidas.js?v=2026112601" defer></script>
-<script src="escaner.js?v=2026112601" defer></script>
+<script src="escaner.js?v=2026123003" defer></script>
 </body>
 </html>

@@ -8,3 +8,11 @@ workers_dev = true
 [[services]]
 binding = "LEO"
 service = "meraki-leo"
+
+[[durable_objects.bindings]]
+name = "CONTADOR"
+class_name = "ContadorMeraki"
+
+[[migrations]]
+tag = "estadisticas-v1"
+new_sqlite_classes = ["ContadorMeraki"]

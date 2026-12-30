@@ -78,7 +78,7 @@ textarea{min-height:70px;resize:vertical}
 footer{text-align:center;color:var(--muted);font-size:13px;margin-top:40px;line-height:1.7}
 .mia{background:var(--surface);border:1px solid var(--gold);border-radius:16px;padding:14px 16px;margin-top:6px}
 </style>
-</head>
+<script src="/indicadores.js" defer></script></head>
 <body>
 <div class="wrap">
 <header>
@@ -162,7 +162,7 @@ const fTxt = f => { const d = new Date(f + "T12:00:00Z"); return DL[d.getUTCDay(
 
 const sel = {serv:null, si:null, dia:null, hora:null};   // si = servicio elegido; serv = su nombre según el día
 let ocupado = new Set();
-let sinAgenda = false; // no se pudo leer la agenda: no se muestran horas libres
+let sinAgenda = true; // no se pudo leer la agenda: no se muestran horas libres
 // Horario especial que Jose pone en su app (cerrado, abre más tarde, cierra más temprano). Esas horas además quedan
 // bloqueadas en la agenda; esto es para que el día diga «cerrado» y no «lleno».
 let especial = [];
@@ -279,6 +279,8 @@ $("#ok").onclick = async () => {
   }
   const c = {f:sel.dia, h:sel.hora, s:sel.serv};
   try { localStorage.setItem("meraki_cita", JSON.stringify(c)); localStorage.setItem("meraki_yo", JSON.stringify({nombre, tel})); } catch(e) {}
+  document.dispatchEvent(new Event("meraki-cita"));
+  try{sessionStorage.removeItem("m-ref")}catch{}
   const msg = "Hola Meraki 💈 Soy " + nombre + ". Aparté cita para el " + fTxt(sel.dia) + " a las " + hTxt(sel.hora) + " (" + sel.serv + ").";
   const ini = instante(sel.dia, sel.hora), fin = new Date(ini.getTime() + 3600e3);
   const gc = d => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
@@ -297,8 +299,13 @@ $("#ok").onclick = async () => {
 try { const yo = JSON.parse(localStorage.getItem("meraki_yo") || "null"); if (yo) { $("#nom").value = yo.nombre || ""; $("#tel").value = yo.tel || ""; } } catch(e) {}
 const q = new URLSearchParams(location.search);
 if (q.get("s")) { const i = SERVICIOS.findIndex(s => s[0].toLowerCase().startsWith(q.get("s").toLowerCase())); if (i >= 0) { sel.si = i; pintarServ(); } }
-pintarMia(); pintarDias(); cargar();
-fetch("https://merakibarbershop.com/api/horario", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(j => {
+try{
+ const ref=sessionStorage.getItem('m-ref');
+ if(/^[A-Z0-9]{8}$/.test(ref||'')&&!$("#nt").value)$("#nt").value="Recomendación "+ref;
+}catch{}
+pintarMia(); pintarDias();
+const carga=cargar();
+const cambios=fetch("https://merakibarbershop.com/api/horario", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(j => {
   if (!j || !Array.isArray(j.dias)) return;
   especial = j.dias.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.desde) && /^\d{4}-\d{2}-\d{2}$/.test(e.hasta) && (e.tipo === "cerrado" || !isNaN(minDe(e.hora))));
   if (!especial.length) return;
@@ -306,6 +313,12 @@ fetch("https://merakibarbershop.com/api/horario", {cache:"no-store"}).then(r => 
   if (sel.dia && sel.hora != null && !libres(sel.dia).includes(sel.hora)) sel.hora = null;
   pintarDias(); pintarHoras(); revisar();
 }).catch(() => {});
+Promise.all([carga,cambios]).then(()=>{
+ const f=q.get('dia'),h=Number(q.get('hora'));
+ if(!sel.dia&&diasDisponibles().some(d=>d.f===f&&d.dow!==1)&&libres(f).includes(h)){
+  sel.dia=f;sel.hora=h;pintarDias();pintarHoras();pintarServ();revisar();
+ }else if(f&&!sel.dia&&!sinAgenda)$("#err").textContent="Ese horario cambió. Elegí otro turno disponible.";
+});
 </script>
 </body>
 </html>
