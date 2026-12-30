@@ -1,5 +1,5 @@
 // Meraki web: merakibarbershop.com muestra la página que vive en GitHub Pages (/meraki/)
-// sin mover las apps (tarjeta, citas, academy) de su dirección de GitHub.
+// sin mover las apps (tarjeta, academy) de su dirección de GitHub.
 const ORIGEN = "https://josemontes20201234-pixel.github.io";
 const DOMINIO = "merakibarbershop.com";
 // Apps que se quedan en su dirección de GitHub (sus datos y su instalación dependen de esa dirección)
@@ -36,10 +36,12 @@ export default {
     if (ruta === "/meraki" || ruta.startsWith("/meraki/")) {
       return Response.redirect(url.origin + (ruta.slice(7) || "/") + url.search, 301);
     }
-    if (APPS.some(a => ruta === a || ruta.startsWith(a + "/"))) {
+    if (ruta === "/citas") return Response.redirect(url.origin + "/citas/" + url.search, 302);
+    const agenda = ruta === "/citas/" || ruta === "/citas/index.html" || ruta === "/config.js";
+    if (!agenda && APPS.some(a => ruta === a || ruta.startsWith(a + "/"))) {
       return Response.redirect(ORIGEN + ruta + url.search, 302);
     }
-    const compartido = COMPARTIDOS.some(c => ruta === c || ruta.startsWith(c));
+    const compartido = agenda || COMPARTIDOS.some(c => ruta === c || ruta.startsWith(c));
     const destino = ORIGEN + (compartido ? ruta : "/meraki" + ruta) + url.search;
 
     const pedir = new Headers();
@@ -51,7 +53,7 @@ export default {
 
     if (r.status >= 300 && r.status < 400) {
       const loc = r.headers.get("location") || "/";
-      const nuevo = loc.startsWith(ORIGEN + "/meraki") ? url.origin + loc.slice((ORIGEN + "/meraki").length)
+      const nuevo = agenda && loc.startsWith(ORIGEN + "/citas/") ? url.origin + loc.slice(ORIGEN.length) : loc.startsWith(ORIGEN + "/meraki") ? url.origin + loc.slice((ORIGEN + "/meraki").length)
         : loc.startsWith("/meraki") ? loc.slice(7) : loc;
       return new Response(null, { status: r.status, headers: { location: nuevo || "/" } });
     }
