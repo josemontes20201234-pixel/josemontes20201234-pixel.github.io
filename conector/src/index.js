@@ -396,6 +396,15 @@ const HERR = [
       tel: { type: "string", description: "WhatsApp del cliente (opcional), 8 dígitos" }, nota: { type: "string", description: "Nota corta (opcional)" } } } },
   { name: "cumpleanos", description: "Clientes de la Tarjeta Meraki que cumplen años hoy (o en los próximos días), con su teléfono.", inputSchema: { type: "object", properties: { dias: { type: "number", description: "0 = solo hoy; 7 = esta semana" } } }, annotations: { readOnlyHint: true } },
   { name: "buscar_cliente", description: "Busca a un cliente de Meraki (Tarjeta Meraki y CRM) por nombre, teléfono o N.º de tarjeta: WhatsApp, sellos, última visita, lo que debe y su última compra.", inputSchema: { type: "object", required: ["buscar"], properties: { buscar: { type: "string", description: "Nombre (o parte), teléfono o N.º de tarjeta de 8 letras y números" } } }, annotations: { readOnlyHint: true } },
+  { name: "crear_tarjeta", description: "Crea la Tarjeta Meraki digital de un cliente nuevo, igual que «+ Nuevo cliente» en la app, con los sellos que Jose diga. No le manda nada al cliente. Antes revisa si el WhatsApp o el nombre ya tienen tarjeta: si calzan los dos, no crea otra; si calza uno, avisa y solo la crea con otra_persona (cada hijo tiene su propia tarjeta, así que un teléfono repetido puede ser válido: preguntale a Jose). Solo cuando Jose lo pida.", inputSchema: { type: "object", required: ["nombre"], properties: {
+      nombre: { type: "string", description: "Nombre completo, tal como lo dio Jose" }, telefono: { type: "string", description: "WhatsApp: 8 dígitos, o con código de país si es de afuera" },
+      cumple_dia: { type: "integer", description: "Día del cumpleaños (1 a 31)" }, cumple_mes: { type: "integer", description: "Mes del cumpleaños (1 a 12)" },
+      correo: { type: "string" }, notas: { type: "string", description: "Estilo o preferencias (opcional)" },
+      sellos: { type: "integer", description: "Con cuántos sellos empieza, contando el de hoy. Si Jose no dice, 1 (el de su primera visita); 0 si solo quiere la tarjeta." },
+      otra_persona: { type: "boolean", description: "true solo si Jose confirmó que es otra persona aunque el teléfono o el nombre ya tenga tarjeta (ej. un hijo)" } } }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  { name: "sumar_sellos", description: "Le suma sellos a una Tarjeta Meraki que ya existe y anota la visita de hoy, igual que «+ Sello» en la app. No le manda nada al cliente. Si hoy ya se le puso sello, no suma otro hasta que Jose confirme (ademas_de_hoy). Con la tarjeta llena, el corte gratis se canjea en la app. Solo cuando Jose lo pida.", inputSchema: { type: "object", required: ["cliente"], properties: {
+      cliente: { type: "string", description: "Nombre, teléfono o N.º de Tarjeta Meraki" }, sellos: { type: "integer", description: "Cuántos sellos sumar (por defecto 1; más de 1 cuenta como una sola visita, igual que el sello doble de la app)" },
+      ademas_de_hoy: { type: "boolean", description: "true solo si Jose confirmó que van más sellos aparte de los que ya se pusieron hoy" } } }, annotations: { readOnlyHint: false, destructiveHint: false } },
   { name: "productos_tienda", description: "Productos de la Tienda Meraki (L3VEL3) con el precio de la página y cuántos quedan en existencias.", inputSchema: { type: "object", properties: { buscar: { type: "string", description: "Parte del nombre para filtrar (opcional)" } } }, annotations: { readOnlyHint: true } },
   { name: "comprobante", description: "Hace el comprobante de pago de una venta con el diseño negro y dorado de Meraki: un enlace para que el cliente lo vea y lo guarde, y otro que abre WhatsApp con el mensaje listo para que Jose lo mande. Sin venta, usa la última venta de hoy (o la última de ese cliente).", inputSchema: { type: "object", properties: {
       venta: { type: "string", description: "id de la venta (de ver_movimientos o anotar_venta), ej. v_abc123" },
@@ -406,6 +415,95 @@ const HERR = [
   { name: "leo_mensajes", description: "Solo para Leo (en JSON): clientes con 45 a 180 días sin venir, citas de mañana, clientes atendidos en las últimas 6 horas, cumpleañeros de hoy y Tarjetas Meraki sacadas antes del 15 de diciembre, con su WhatsApp.", inputSchema: { type: "object", properties: { solo: { type: "string", enum: ["citas_hoy", "tarjeta", "semana"], description: "citas_hoy: solo las citas de hoy. tarjeta: la Tarjeta Meraki del número tel. semana: totales de la semana y el mes para el reporte del domingo." }, tel: { type: "string" } } }, annotations: { readOnlyHint: true } },
   { name: "agenda_zeus", description: "Datos del día para Zeus en JSON: citas de hoy y mañana, cumpleaños de hoy, clientes a los que les toca corte, inventario bajo, total de fiados, lo vendido y gastado hoy y en el mes, y quién tiene listo su premio de la Tarjeta Meraki.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } }
 ];
+
+// ---------- Tarjeta Meraki: crear una y sumar sellos (los mismos campos y el mismo historial que escribe la app de la Tarjeta, app.js)
+const TARJETAS = "projects/meraki-barbershop/databases/(default)/documents/clientes/";
+const aVal = v => v === null || v === undefined ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
+  : Array.isArray(v) ? { arrayValue: { values: v.map(aVal) } } : typeof v === "object" ? { mapValue: { fields: aCampos(v) } } : { stringValue: String(v) };
+const aCampos = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, aVal(v)]));
+// Para escribir hace falta el programa de verdad: si no se pudo leer, mejor no tocar nada que adivinar la meta.
+async function programaSeguro(env) {
+  const o = await leerDoc(env, "config/programa");
+  if (!o || !(Number(o.meta) > 0)) throw new Error("No pude leer las reglas de la Tarjeta Meraki. No cambié nada; probá otra vez en un rato.");
+  return { meta: Number(o.meta), premio: String(o.premio || "corte gratis") };
+}
+// La tarjeta con la hora de su último cambio, para no pisar un sello que Jose ponga en la app al mismo tiempo.
+async function leerTarjeta(env, id) {
+  const r = await fetch(FS + "/clientes/" + encodeURIComponent(id), { headers: { authorization: "Bearer " + (await idToken(env)) } });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.fields || !j.updateTime) throw new Error("No pude leer la tarjeta (" + r.status + "). No cambié nada.");
+  const c = {}; for (const k in j.fields) c[k] = val(j.fields[k]);
+  c.__id = id; return { c, version: j.updateTime };
+}
+// Devuelve true si guardó, o false si la condición no se cumplió (ya existía, o cambió mientras tanto).
+async function escribirTarjeta(env, id, campos, condicion, mascara) {
+  const w = { update: { name: TARJETAS + id, fields: aCampos(campos) }, currentDocument: condicion };
+  if (mascara) w.updateMask = { fieldPaths: mascara };
+  const r = await fetch(FS + ":commit", { method: "POST", headers: { authorization: "Bearer " + (await idToken(env)), "content-type": "application/json" }, body: JSON.stringify({ writes: [w] }) });
+  if (r.ok) return true;
+  const j = await r.json().catch(() => ({})), e = j.error || {};
+  if (r.status === 409 || ["ALREADY_EXISTS", "FAILED_PRECONDITION", "ABORTED"].includes(e.status)) return false;
+  throw new Error("No se pudo guardar la tarjeta: " + (e.message || r.status));
+}
+const nombreIgual = n => sinTilde(n).replace(/\s+/g, " ");
+const lineaTarjeta = (c, prog) => (c.nombre || "(sin nombre)") + (c.telefono ? " · WhatsApp " + telBonito(c.telefono) : "") + " · Tarjeta N.º " + cardNo(c.__id) + " · " + (Number(c.sellos) || 0) + " de " + prog.meta + " sellos";
+const faltanTxt = (n, prog) => n >= prog.meta ? "¡Llenó su tarjeta! Tiene su " + prog.premio + " por canjear (se canjea en la app)." : "Le " + (prog.meta - n === 1 ? "falta 1 sello" : "faltan " + (prog.meta - n) + " sellos") + " para su " + prog.premio + ".";
+// El id sale de los datos, no de la hora: si el mismo pedido llega dos veces a la vez, la segunda choca y no se duplica.
+async function idTarjeta(nombre, tel) {
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tarjeta|" + nombreIgual(nombre) + "|" + tel)));
+  return "m" + [...b.slice(0, 14)].map(x => (x % 36).toString(36)).join("");
+}
+async function crearTarjeta(env, a) {
+  let nombre = String(a.nombre || "").trim().replace(/\s+/g, " ");
+  if (nombre.length < 2 || nombre.length > 60) return "No creé nada: falta el nombre del cliente.";
+  if (nombre === nombre.toLocaleLowerCase("es") || nombre === nombre.toLocaleUpperCase("es")) nombre = nombreBonito(nombre);
+  let tel = soloNum(a.telefono); if (tel.length === 11 && tel.startsWith("503")) tel = tel.slice(3);
+  if (tel && !(tel.length === 8 ? /^[267]/.test(tel) : tel.length >= 10 && tel.length <= 15)) return "No creé nada: el teléfono «" + a.telefono + "» no está completo. Son 8 dígitos, o con código de país si es de afuera.";
+  const dia = Number(a.cumple_dia) || 0, mes = Number(a.cumple_mes) || 0;
+  if ((a.cumple_dia || a.cumple_mes) && !(Number.isInteger(dia) && Number.isInteger(mes) && mes >= 1 && mes <= 12 && dia >= 1 && dia <= new Date(Date.UTC(2024, mes, 0)).getUTCDate())) return "No creé nada: esa fecha de cumpleaños no existe. Necesito el día y el mes.";
+  const cumple = dia && mes ? String(mes).padStart(2, "0") + "-" + String(dia).padStart(2, "0") : "";
+  const correo = String(a.correo || "").trim();
+  if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return "No creé nada: el correo «" + correo + "» no está completo.";
+  const prog = await programaSeguro(env), n = a.sellos === undefined || a.sellos === null ? 1 : Number(a.sellos);
+  if (!Number.isInteger(n) || n < 0 || n > prog.meta) return "No creé nada: los sellos van de 0 a " + prog.meta + ".";
+  const tm = await listar(env, "clientes"); // si no se puede leer, da error: sin la lista no se sabe si ya existe
+  const mismoTel = c => tel ? telSV(c.telefono) === telSV(tel) : !soloNum(c.telefono), mismoNom = c => nombreIgual(c.nombre) === nombreIgual(nombre);
+  const ya = tm.find(c => mismoTel(c) && mismoNom(c));
+  if (ya) return "No creé otra: ya tiene tarjeta.\n- " + lineaTarjeta(ya, prog) + "\nSi hay que sumarle sellos, usá sumar_sellos. Si es otra persona que se llama igual, ponele algo que los distinga (ej. «hijo»).";
+  const parecidas = tm.filter(c => (tel && mismoTel(c)) || mismoNom(c));
+  if (parecidas.length && a.otra_persona !== true) return "No creé nada todavía: ese " + (parecidas.some(mismoNom) ? "nombre" : "WhatsApp") + " ya está en otra tarjeta.\n" + parecidas.slice(0, 5).map(c => "- " + lineaTarjeta(c, prog)).join("\n") + "\nPreguntale a Jose si es otra persona (por ejemplo, un hijo). Si dice que sí, repetí con otra_persona.";
+  const id = await idTarjeta(nombre, telSV(tel)), ahora = new Date(Date.now()).toISOString();
+  if (tm.some(c => cardNo(c.__id) === cardNo(id))) throw new Error("El número de tarjeta salió repetido. No creé nada.");
+  const c = { nombre, telefono: tel.length > 8 ? "+" + tel : tel, email: correo, cumple, notas: String(a.notas || "").trim().slice(0, 500), sellos: n, visitasTotales: n ? 1 : 0, premiosCanjeados: 0,
+    creado: ahora, ultimaVisita: n ? ahora : null, historial: n ? [{ t: "visita", fecha: ahora, nota: n > 1 ? "Primera visita · " + n + " sellos" : "Primera visita" }] : [], conApp: false };
+  const nueva = await escribirTarjeta(env, id, c, { exists: false });
+  const { c: g } = await leerTarjeta(env, id); // se lee de vuelta: lo que se dice es lo que quedó guardado
+  return (nueva ? "✓ Tarjeta creada: " : "Ya estaba creada (el pedido llegó dos veces, no se duplicó): ") + lineaTarjeta(g, prog) + (g.cumple ? " · cumple " + Number(g.cumple.slice(3)) + "/" + Number(g.cumple.slice(0, 2)) : "") + (g.email ? " · " + g.email : "") +
+    ". " + faltanTxt(Number(g.sellos) || 0, prog) + "\nSu tarjeta en línea: " + await enlaceTarjeta(env, id) + "\nNo se le mandó nada al cliente.";
+}
+async function sumarSellos(env, a) {
+  const prog = await programaSeguro(env), n = a.sellos === undefined || a.sellos === null ? 1 : Number(a.sellos);
+  if (!Number.isInteger(n) || n < 1 || n > prog.meta) return "No sumé nada: los sellos van de 1 a " + prog.meta + ".";
+  const tm = await listar(env, "clientes"), L = buscarGente(tm.map(c => ({ nombre: c.nombre || "", tel: c.telefono || "", tmId: c.__id, tm: c })), a.cliente);
+  if (!L.length) return "No sumé nada: no encontré la tarjeta de «" + a.cliente + "». Si es nuevo, usá crear_tarjeta.";
+  if (L.length > 1) return "No sumé nada: hay " + L.length + " tarjetas que calzan. ¿Cuál es?\n" + L.slice(0, 8).map(p => "- " + lineaTarjeta(p.tm, prog)).join("\n");
+  for (let i = 0; i < 2; i++) {
+    const { c, version } = await leerTarjeta(env, L[0].tmId), antes = Number(c.sellos) || 0, H = Array.isArray(c.historial) ? c.historial : [];
+    if (antes >= prog.meta) return "No sumé nada: " + (c.nombre || "ese cliente") + " ya tiene la tarjeta llena (" + antes + " de " + prog.meta + "). Primero canjeá su " + prog.premio + " en la app.";
+    const deHoy = H.find(h => h && h.t === "visita" && ymdSV(Date.parse(h.fecha)) === ymdSV(Date.now()));
+    if (deHoy && a.ademas_de_hoy !== true) return "No sumé nada: a " + (c.nombre || "ese cliente") + " ya se le puso sello hoy a las " + horaSV(Date.parse(deHoy.fecha)) + " y va por " + antes + " de " + prog.meta + ". Preguntale a Jose si van más aparte de ese; si dice que sí, repetí con ademas_de_hoy.";
+    if (deHoy && Date.now() - Date.parse(deHoy.fecha) < 90000) return "No sumé nada: a " + (c.nombre || "ese cliente") + " se le acaba de poner sello hace un momento y va por " + antes + " de " + prog.meta + ". Si de verdad falta otro, repetilo en un par de minutos.";
+    const ahora = new Date(Date.now()).toISOString();
+    const cambios = { sellos: antes + n, visitasTotales: (Number(c.visitasTotales) || 0) + 1, ultimaVisita: ahora, historial: [{ t: "visita", fecha: ahora, nota: n === 2 ? "Sello doble" : n > 2 ? n + " sellos" : "" }, ...H].slice(0, 60) };
+    if (!await escribirTarjeta(env, c.__id, cambios, { updateTime: version }, Object.keys(cambios))) {
+      if (a.ademas_de_hoy === true) return "No sumé nada: la tarjeta cambió justo ahora (quizá se le puso el sello en la app). Buscá al cliente y revisá cuántos lleva antes de repetir.";
+      continue; // cambió mientras tanto: se vuelve a leer, y si ya tiene el sello de hoy, avisa
+    }
+    const { c: g } = await leerTarjeta(env, c.__id);
+    return "✓ " + (n === 1 ? "1 sello" : n + " sellos") + " más: " + lineaTarjeta(g, prog) + " (tenía " + antes + "). " + faltanTxt(Number(g.sellos) || 0, prog) + "\nNo se le mandó nada al cliente.";
+  }
+  return "No sumé nada: la tarjeta está cambiando en este momento. Probá otra vez en un rato.";
+}
 
 async function llamar(env, n, a) {
   a = a || {};
@@ -585,6 +683,8 @@ async function llamar(env, n, a) {
     };
     return (L.length > 1 ? "Encontré " + L.length + ":\n" : "") + L.slice(0, 8).map(linea).join("\n") + (L.length > 8 ? "\n…y " + (L.length - 8) + " más. Decime el apellido o el teléfono." : "");
   }
+  if (n === "crear_tarjeta") return crearTarjeta(env, a);
+  if (n === "sumar_sellos") return sumarSellos(env, a);
   if (n === "productos_tienda") {
     const [D, P] = await Promise.all([cargar(env), catalogo()]);
     const q = sinTilde(a.buscar), L = q ? P.filter(p => q.split(/\s+/).every(w => sinTilde(p.n).includes(w))) : P;
@@ -700,7 +800,7 @@ async function rpc(env, m, soloLeer = false) {
   const ok = result => ({ jsonrpc: "2.0", id: m.id, result }), err = (code, message) => ({ jsonrpc: "2.0", id: m.id, error: { code, message } });
   if (m.id === undefined || m.id === null) return null; // notificación
   if (m.method === "initialize") return ok({ protocolVersion: (m.params && m.params.protocolVersion) || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "Meraki Caja", version: "1.0.0" },
-    instructions: "Caja de Meraki Barbershop (Apopa, El Salvador), la misma de la app Meraki CRM de Jose. Usá estas herramientas cuando Jose pida anotar un cobro, un gasto, un fiado, ver cuánto lleva, quién le debe, inventario o a quién le toca su corte. Para una venta de un solo («Saúl compró un gel»): buscar_cliente si hace falta, anotar_venta con productos y cliente, y después comprobante. Montos en dólares. Respondé corto y en español salvadoreño." });
+    instructions: "Caja de Meraki Barbershop (Apopa, El Salvador), la misma de la app Meraki CRM de Jose. Usá estas herramientas cuando Jose pida anotar un cobro, un gasto, un fiado, ver cuánto lleva, quién le debe, inventario o a quién le toca su corte. Para una venta de un solo («Saúl compró un gel»): buscar_cliente si hace falta, anotar_venta con productos y cliente, y después comprobante. Cuando Jose pida agregar un cliente a la Tarjeta Meraki, crear_tarjeta (con sus sellos de una vez); para ponerle sellos a uno que ya tiene, sumar_sellos. Montos en dólares. Respondé corto y en español salvadoreño." });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: soloLeer ? HERR.filter(h => LEER.has(h.name)) : HERR });
   if (m.method === "tools/call") {
