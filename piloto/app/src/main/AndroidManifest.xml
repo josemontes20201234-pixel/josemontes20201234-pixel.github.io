@@ -17,6 +17,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Los enlaces de Piloto se abren aquí y no dentro de la app Tarjeta Meraki. Solo los de esta carpeta: los demás son de las otras apps. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="josemontes20201234-pixel.github.io" android:pathPrefix="/meraki-piloto/" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

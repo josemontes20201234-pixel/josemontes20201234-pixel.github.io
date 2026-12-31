@@ -50,7 +50,10 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Pruebas del ícono y compilar
-        run: gradle -p piloto testDebugUnitTest assembleDebug --no-daemon --stacktrace
+        run: gradle -p piloto -PconTarjeta :app:testDebugUnitTest assembleDebug --no-daemon --stacktrace
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Abrir en un Android 14 de prueba
         run: bash piloto/pruebas/telefono.sh
       - uses: actions/upload-artifact@v4
