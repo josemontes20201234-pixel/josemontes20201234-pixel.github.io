@@ -523,6 +523,47 @@ async function mensajeTarjeta(env, a) {
   return "TODAVÍA NO SE MANDÓ. Enseñáselo a Jose y esperá su sí.\nPara: " + c.nombre + " · WhatsApp " + j.para + "\nCosto: " + j.costo + (j.ya ? "\nOjo: ya se le avisó de su tarjeta el " + j.ya + "." : "") + "\nTexto:\n" + j.texto + "\nCódigo para mandarlo (vale una hora): " + j.codigo;
 }
 
+// ---------- pasar las ventas de la app Piloto vieja (31 dic, lo pidió Jose; se quita al terminar)
+// Solo crea ventas con las claves «v_pdf…» de Piloto y la lista «cfgpiloto» de lo que no se suma. No borra ni cambia nada de lo que ya está.
+async function crmCrudo(env) {
+  const docs = await listar(env, "crm"), m = new Map();
+  for (const d of docs) m.set(d.__id, { id: d.__id, d: d.d == null ? null : d.d, u: d.u == null ? null : d.u });
+  return m;
+}
+async function pasarViejas(env, a) {
+  const txt = String(a.carga || ""), h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  if (h !== a.huella) return "No guardé nada: la lista no llegó completa.";
+  const c = JSON.parse(txt), LIM = Date.parse("2026-12-31T06:00:00Z"), V = [];
+  for (const [id, t, pago, folio, it] of c.ventas) {
+    const items = it.map(x => x.length > 2 ? { n: x[0], m: x[1], c: x[2] } : { n: x[0], m: x[1] }), total = r2(items.reduce((s, i) => s + i.m, 0));
+    if (!/^pdf\d{6}[a-z0-9]{6,20}$/.test(id) || !(t > Date.parse("2026-12-01T06:00:00Z") && t < LIM) || !["efectivo", "tarjeta", "transferencia"].includes(pago) || !(total > 0) || items.some(i => typeof i.n !== "string" || !(i.m > 0))) return "No guardé nada: una venta no viene bien (" + id + ").";
+    V.push({ id, t, items, total, pago, pid: null, nombre: "", tel: "", folio, deApp: "vieja", via: "claude" });
+  }
+  if (new Set(V.map(v => v.id)).size !== V.length || V.length > 60) return "No guardé nada: hay ventas repetidas en la lista.";
+  const M = await crmCrudo(env), suma = l => r2(l.reduce((s, v) => s + (Number(v.total) || 0), 0)), leer = k => { try { return JSON.parse(M.get(k).d); } catch { return null; } };
+  const ya = V.filter(v => M.has("v_" + v.id)).length, fuera = c.apartados.map(k => [k, leer(k)]);
+  const mal = fuera.filter(([k, o]) => !/^[vg]_[a-z0-9]+$/.test(k) || !o || o.borrado || !(o.t < LIM)).map(x => x[0]);
+  const otras = [...M.keys()].filter(k => /^[vg]_/.test(k) && !k.startsWith("v_pdf") && !c.apartados.includes(k)).map(k => [k, leer(k)]).filter(([, o]) => o && !o.borrado && o.t >= Date.parse("2026-12-01T06:00:00Z") && o.t < LIM).map(x => x[0]);
+  const dice = "Lista: " + V.length + " ventas, " + plata(suma(V)) + ". Ya estaban: " + ya + ". No se suman: " + fuera.filter(x => x[0][0] === "v").length + " ventas por " + plata(suma(fuera.filter(x => x[0][0] === "v").map(x => x[1] || {}))) + " y " + fuera.filter(x => x[0][0] === "g").length + " gasto por " + plata(fuera.filter(x => x[0][0] === "g").reduce((s, x) => s + (Number((x[1] || {}).monto) || 0), 0)) + ". Otras de diciembre fuera de la lista: " + (otras.join(", ") || "ninguna") + ". cfgpiloto: " + (M.has("cfgpiloto") ? "ya existe" : "no existe") + ". Documentos: " + M.size + ".";
+  if (mal.length) return "No guardé nada: no encuentro bien " + mal.join(", ") + ". " + dice;
+  if (a.guardar !== true) {
+    const S = V.filter(v => M.has("v_" + v.id)).map(v => leer("v_" + v.id)).filter(o => o && !o.borrado), hoy = [...M.keys()].filter(k => /^v_/.test(k)).map(leer).filter(o => o && !o.borrado && o.t >= LIM);
+    const iguales = V.filter(v => { const o = leer("v_" + v.id); return o && o.t === v.t && o.total === v.total && JSON.stringify(o.items) === JSON.stringify(v.items); }).length, cf = leer("cfgpiloto");
+    const resp = await env.KV.get("respaldo_antes_pdf", "json");
+    const cambiados = resp ? resp.docs.filter(d => !M.has(d.id) || M.get(d.id).d !== d.d).map(d => d.id) : null;
+    return "Revisión, no escribí nada. " + dice + " Leídas de vuelta: " + S.length + " por " + plata(suma(S)) + ", iguales a la lista: " + iguales + ". Apartados guardados: " + (cf ? (cf.apartados || []).length : 0) + ". Del 31 en adelante: " + hoy.length + " por " + plata(suma(hoy)) + ". Respaldo: " + (resp ? resp.docs.length + " documentos; distintos desde entonces: " + (cambiados.join(", ") || "ninguno") : "todavía no") + ".";
+  }
+  if (ya || M.has("cfgpiloto") || otras.length) return "No guardé nada: ya hay algo de esto o hay ventas que no esperaba. " + dice;
+  await env.KV.put("respaldo_antes_pdf", JSON.stringify({ cuando: new Date().toISOString(), docs: [...M.values()] }));
+  const g = await env.KV.get("respaldo_antes_pdf", "json");
+  if (!g || g.docs.length !== M.size) return "No guardé nada: el respaldo no quedó completo.";
+  const u = Date.now(), base = FS.replace("https://firestore.googleapis.com/v1/", "") + "/crm/";
+  const W = V.map(v => ["v_" + v.id, v]).concat([["cfgpiloto", { id: "cfgpiloto", apartados: c.apartados, via: "claude" }]]).map(([k, o]) => ({ update: { name: base + k, fields: { d: { stringValue: JSON.stringify(Object.assign(o, { u })) }, u: { integerValue: String(u) } } }, currentDocument: { exists: false } }));
+  const r = await fetch(FS + ":commit", { method: "POST", headers: { authorization: "Bearer " + (await idToken(env)), "content-type": "application/json" }, body: JSON.stringify({ writes: W }) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); return "No guardé nada (es todo o nada): " + ((j.error && j.error.message) || r.status); }
+  return "✓ Guardadas " + V.length + " ventas por " + plata(suma(V)) + ", todas juntas. Respaldo de " + M.size + " documentos hecho antes. " + dice;
+}
+
 async function llamar(env, n, a) {
   a = a || {};
   if (n === "ping") {
@@ -532,6 +573,7 @@ async function llamar(env, n, a) {
   }
   if (n === "precios") { const D = await cargar(env); return "Precios vigentes (" + ymdSV(Date.now()) + "):\n" + servicios().map(s => "- " + s[0] + ": " + plata(s[1])).join("\n") + "\nBebidas/productos:\n" + D.inv.filter(x => !x.borrado).map(x => "- " + x.n + ": " + plata(x.p) + " (quedan " + (Number(x.stock) || 0) + ")").join("\n"); }
   if (n === "resumen_caja") return resumen(await cargar(env), a.periodo || "hoy");
+  if (n === "anotar_venta" && a.pasar) return pasarViejas(env, a.pasar); // de una sola vez, se quita al terminar
   if (n === "anotar_venta") {
     const D = await cargar(env), items = [], malos = [];
     for (const s of a.servicios || []) { const x = buscar(servicios(), s, y => y[0]); if (x) items.push({ n: x[0], m: x[1] }); else malos.push(s); }
