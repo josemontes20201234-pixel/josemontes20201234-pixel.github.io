@@ -532,6 +532,12 @@ async function llamar(env, n, a) {
   }
   if (n === "precios") { const D = await cargar(env); return "Precios vigentes (" + ymdSV(Date.now()) + "):\n" + servicios().map(s => "- " + s[0] + ": " + plata(s[1])).join("\n") + "\nBebidas/productos:\n" + D.inv.filter(x => !x.borrado).map(x => "- " + x.n + ": " + plata(x.p) + " (quedan " + (Number(x.stock) || 0) + ")").join("\n"); }
   if (n === "resumen_caja") return resumen(await cargar(env), a.periodo || "hoy");
+  // Los chats abiertos antes del 31 dic tienen la lista vieja de herramientas y no ven crear_tarjeta ni sumar_sellos (claude.ai la guarda).
+  // Mientras se renueva, esas dos entran por aquí con «tarjeta»: mismas reglas, misma dirección completa, y no anota ninguna venta.
+  if (n === "anotar_venta" && a.tarjeta !== undefined) {
+    let x = a.tarjeta; if (typeof x === "string") { try { x = JSON.parse(x); } catch { x = null; } }
+    return x && x.accion === "crear" ? crearTarjeta(env, x) : x && x.accion === "sumar" ? sumarSellos(env, x) : "No hice nada: no entendí qué hacer con la tarjeta.";
+  }
   if (n === "anotar_venta") {
     const D = await cargar(env), items = [], malos = [];
     for (const s of a.servicios || []) { const x = buscar(servicios(), s, y => y[0]); if (x) items.push({ n: x[0], m: x[1] }); else malos.push(s); }
