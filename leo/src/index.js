@@ -212,6 +212,7 @@ function lineasHorario(lista, hoy) {
 }
 
 /* ---------- Firestore (reglas públicas de citas y ocupado) ---------- */
+const NOTA_PRONTO = "Las horas de libres_pero_muy_pronto NO están ocupadas: nunca digás que están ocupadas. Faltan menos de 60 minutos, así que no las apartés vos: decile al cliente que esa hora está libre y que Jose le confirma si alcanza a atenderle, y usá avisar_a_jose con pasar_a_jose=false y el motivo «Quiere venir hoy a las … (falta menos de una hora)». Ofrecele también las otras horas libres por si Jose no alcanza.";
 async function horasLibres(fecha, env, domicilio = false) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "Fecha inválida. Usá el formato AAAA-MM-DD." };
   const hoy = ymdSV(Date.now());
@@ -244,10 +245,15 @@ async function horasLibres(fecha, env, domicilio = false) {
     filas.filter((x) => x.document).map((x) => x.document.name.split("/").pop())
   );
   const minimo = Date.now() + 3600e3; // mínimo una hora de aviso
-  const libres = HORAS.filter((h) => !ocupadas.has(fecha + "_" + String(h).padStart(2, "0")) && instante(fecha, h).getTime() >= minimo
+  const abiertas = HORAS.filter((h) => !ocupadas.has(fecha + "_" + String(h).padStart(2, "0")) && instante(fecha, h).getTime() > Date.now()
     && h * 60 >= dia.abre && h * 60 + 60 <= dia.cierra);
+  const libres = abiertas.filter((h) => instante(fecha, h).getTime() >= minimo);
+  // Libres pero a menos de una hora (31 dic 2026: Leo le dijo a un cliente que la 1:00 «ya está ocupada» a las 12:17,
+  // y estaba libre). Esas no se apartan solas, pero tampoco son ocupadas: las decide Jose.
+  const pronto = domicilio ? [] : abiertas.filter((h) => instante(fecha, h).getTime() < minimo);
   const usables = domicilio ? libres.filter((h) => libres.includes(h + 1)) : libres; // a domicilio: esa hora y la siguiente
   const out = { fecha, dia: DL[diaSemana(fecha)], libres: usables.map((h) => ({ hora: h, texto: hTxt(h) })) };
+  if (pronto.length) { out.libres_pero_muy_pronto = pronto.map((h) => ({ hora: h, texto: hTxt(h) })); out.nota_pronto = NOTA_PRONTO; }
   if (domicilio) out.nota_domicilio = "Son las horas de inicio con dos horas seguidas libres (el domicilio aparta también la hora siguiente).";
   if (dia.especial) out.nota = "Ese día Jose atiende de " + horaMinTxt(dia.abre) + " a " + horaMinTxt(dia.cierra) + " (horario especial que avisó Jose).";
   return out;
@@ -290,6 +296,7 @@ async function apartarCita({ fecha, hora, nombre, tel, servicio, nota, otra, dom
   if (domicilio) nota = ("🏠 A domicilio en " + domicilio + " (+$" + extra + "): " + direccion + ". Ocupa también la hora siguiente. " + nota).slice(0, 300);
   const dispo = await horasLibres(fecha, env, !!domicilio);
   if (dispo.error) return dispo;
+  if ((dispo.libres_pero_muy_pronto || []).some((x) => x.hora === hora)) return { error: "Esa hora está LIBRE, pero falta menos de una hora y Leo no la puede apartar solo. " + NOTA_PRONTO, libres: dispo.libres };
   if (!dispo.libres.some((x) => x.hora === hora)) return { error: "Esa hora ya no está libre.", libres: dispo.libres };
   const id = fecha + "_" + String(hora).padStart(2, "0");
   const cuando = { timestampValue: instante(fecha, hora).toISOString() };
