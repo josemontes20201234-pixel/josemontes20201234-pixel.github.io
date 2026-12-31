@@ -4,3 +4,8 @@ compatibility_date = "2025-01-01"
 workers_dev = true
 # El conector de Claude para Meraki CRM: lee y anota en la caja (Firebase, colección «crm»).
 # La sesión de Jose (refresh token) y la llave secreta de la dirección viven en el KV, nunca aquí.
+
+# El WhatsApp de Meraki (Leo) por el enlace interno: solo para el aviso de Tarjeta Meraki que Jose aprueba
+[[services]]
+binding = "LEO_BOT"
+service = "meraki-leo"

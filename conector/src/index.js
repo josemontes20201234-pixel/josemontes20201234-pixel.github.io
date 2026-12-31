@@ -405,6 +405,8 @@ const HERR = [
   { name: "sumar_sellos", description: "Le suma sellos a una Tarjeta Meraki que ya existe y anota la visita de hoy, igual que «+ Sello» en la app. No le manda nada al cliente. Si hoy ya se le puso sello, no suma otro hasta que Jose confirme (ademas_de_hoy). Con la tarjeta llena, el corte gratis se canjea en la app. Solo cuando Jose lo pida.", inputSchema: { type: "object", required: ["cliente"], properties: {
       cliente: { type: "string", description: "Nombre, teléfono o N.º de Tarjeta Meraki" }, sellos: { type: "integer", description: "Cuántos sellos sumar (por defecto 1; más de 1 cuenta como una sola visita, igual que el sello doble de la app)" },
       ademas_de_hoy: { type: "boolean", description: "true solo si Jose confirmó que van más sellos aparte de los que ya se pusieron hoy" } } }, annotations: { readOnlyHint: false, destructiveHint: false } },
+  { name: "mensaje_tarjeta", description: "WhatsApp al cliente, desde el número de Meraki, para avisarle de su Tarjeta Meraki: cuántos sellos lleva y el enlace para verla. SIEMPRE en dos pasos: 1) sin codigo solo enseña a quién va, el texto y cuánto cuesta, y NO manda nada; enseñale eso a Jose completo. 2) cuando Jose diga que sí a ese texto, repetí con el codigo que salió: ahí sí se manda, una sola vez.", inputSchema: { type: "object", required: ["cliente"], properties: {
+      cliente: { type: "string", description: "Nombre, teléfono o N.º de Tarjeta Meraki" }, codigo: { type: "string", description: "El código que dio el primer paso. Solo con el sí de Jose al texto." } } }, annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true } },
   { name: "productos_tienda", description: "Productos de la Tienda Meraki (L3VEL3) con el precio de la página y cuántos quedan en existencias.", inputSchema: { type: "object", properties: { buscar: { type: "string", description: "Parte del nombre para filtrar (opcional)" } } }, annotations: { readOnlyHint: true } },
   { name: "comprobante", description: "Hace el comprobante de pago de una venta con el diseño negro y dorado de Meraki: un enlace para que el cliente lo vea y lo guarde, y otro que abre WhatsApp con el mensaje listo para que Jose lo mande. Sin venta, usa la última venta de hoy (o la última de ese cliente).", inputSchema: { type: "object", properties: {
       venta: { type: "string", description: "id de la venta (de ver_movimientos o anotar_venta), ej. v_abc123" },
@@ -503,6 +505,22 @@ async function sumarSellos(env, a) {
     return "✓ " + (n === 1 ? "1 sello" : n + " sellos") + " más: " + lineaTarjeta(g, prog) + " (tenía " + antes + "). " + faltanTxt(Number(g.sellos) || 0, prog) + "\nNo se le mandó nada al cliente.";
   }
   return "No sumé nada: la tarjeta está cambiando en este momento. Probá otra vez en un rato.";
+}
+
+async function mensajeTarjeta(env, a) {
+  if (!env.LEO_BOT) return "No mandé nada: falta la conexión con el WhatsApp de Meraki.";
+  const prog = await programaSeguro(env), tm = await listar(env, "clientes");
+  const L = buscarGente(tm.map(c => ({ nombre: c.nombre || "", tel: c.telefono || "", tmId: c.__id, tm: c })), a.cliente);
+  if (!L.length) return "No mandé nada: no encontré la tarjeta de «" + a.cliente + "».";
+  if (L.length > 1) return "No mandé nada: hay " + L.length + " tarjetas que calzan. ¿Cuál es?\n" + L.slice(0, 8).map(p => "- " + lineaTarjeta(p.tm, prog)).join("\n");
+  const c = L[0].tm, codigo = String(a.codigo || "").trim();
+  const r = await env.LEO_BOT.fetch("https://interno.leo/tarjeta/aviso", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accion: codigo ? "mandar" : "ver", codigo,
+    tel: telSV(c.telefono), nombre: c.nombre || "", numero: cardNo(c.__id), sellos: Number(c.sellos) || 0, meta: prog.meta, premio: prog.premio, ruta: c.__id + "/" + await firmaTarjeta(env, c.__id) }) });
+  const j = await r.json().catch(() => null);
+  if (!j) throw new Error("El WhatsApp de Meraki no respondió (" + r.status + ")." + (codigo ? " No sé si salió: revisá el chat antes de repetir." : ""));
+  if (!j.ok) return "No mandé nada a " + (c.nombre || "ese cliente") + ": " + j.motivo + (j.texto ? "\nEl texto sería:\n" + j.texto : "");
+  if (j.enviado) return "✓ Mensaje mandado a " + c.nombre + " (" + j.para + "), desde el WhatsApp de Meraki:\n" + j.texto;
+  return "TODAVÍA NO SE MANDÓ. Enseñáselo a Jose y esperá su sí.\nPara: " + c.nombre + " · WhatsApp " + j.para + "\nCosto: " + j.costo + (j.ya ? "\nOjo: ya se le avisó de su tarjeta el " + j.ya + "." : "") + "\nTexto:\n" + j.texto + "\nCódigo para mandarlo (vale una hora): " + j.codigo;
 }
 
 async function llamar(env, n, a) {
@@ -685,6 +703,7 @@ async function llamar(env, n, a) {
   }
   if (n === "crear_tarjeta") return crearTarjeta(env, a);
   if (n === "sumar_sellos") return sumarSellos(env, a);
+  if (n === "mensaje_tarjeta") return mensajeTarjeta(env, a);
   if (n === "productos_tienda") {
     const [D, P] = await Promise.all([cargar(env), catalogo()]);
     const q = sinTilde(a.buscar), L = q ? P.filter(p => q.split(/\s+/).every(w => sinTilde(p.n).includes(w))) : P;

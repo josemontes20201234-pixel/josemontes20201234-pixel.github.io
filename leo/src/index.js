@@ -1686,6 +1686,88 @@ const PLANTILLAS_USTED = {
   ] },
 };
 Object.assign(PLANTILLAS_NUEVAS, PLANTILLAS_USTED);
+
+/* ---------- Aviso de Tarjeta Meraki nueva (Jose, 31 dic 2026: «mandar el mensaje tú también») ----------
+   Lo pide Claude desde el conector de la Caja, uno por uno y solo con el sí de Jose al texto. Primero se ve (accion «ver»: a quién,
+   qué dice y si cuesta) y después se manda con el código que dio esa vista: así sale exactamente lo que Jose vio, una sola vez. */
+const PL_TARJETA = "meraki_tarjeta_nueva_u";
+const URL_TARJETA = "https://meraki-conector.merakibarbershop.workers.dev/tarjeta/";
+PLANTILLAS_NUEVAS[PL_TARJETA] = { category: "UTILITY", components: [
+  { type: "BODY", text: "Hola {{1}} 👋 Soy Leo, de Meraki Barbershop 💈 Su Tarjeta Meraki N.º {{2}} ya está registrada y lleva {{3}} de {{4}} sellos. Con este botón puede ver sus sellos cuando guste.", example: { body_text: [["Carlos", "A1B2C3D4", "2", "10"]] } },
+  { type: "BUTTONS", buttons: [{ type: "URL", text: "Ver mi tarjeta", url: URL_TARJETA + "{{1}}", example: [URL_TARJETA + "muestra"] }] },
+] };
+const textoPlantilla = (nombre, params) => params.reduce((t, x, i) => t.replaceAll("{{" + (i + 1) + "}}", x), PLANTILLAS_NUEVAS[nombre].components[0].text);
+async function numeroYCloud(cfg) {
+  const r = await fetch("https://api.ycloud.com/v2/whatsapp/phoneNumbers?limit=20", { headers: { "X-API-Key": cfg.clave } });
+  const j = await r.json().catch(() => ({}));
+  return (j.items || []).find((x) => digitos(x.phoneNumber) === NUMERO_MERAKI) || null;
+}
+async function estadoPlantilla(cfg, nombre) {
+  const num = await numeroYCloud(cfg);
+  if (!num || !num.wabaId) return { status: "" };
+  const r = await fetch("https://api.ycloud.com/v2/whatsapp/templates/" + encodeURIComponent(num.wabaId) + "/" + nombre + "/es", { headers: { "X-API-Key": cfg.clave } });
+  if (r.status === 404) return { status: "NO_EXISTE" };
+  const j = r.ok ? await r.json().catch(() => ({})) : {};
+  return { status: String(j.status || ""), category: String(j.category || ""), reason: String(j.reason || "").slice(0, 120) };
+}
+async function avisoTarjeta(env, b) {
+  const no = (motivo) => ({ ok: false, motivo });
+  const cfg = await configWA(env), tel = numeroWA(b.tel);
+  if (tel.length < 10 || tel.length > 15) return no("La tarjeta no tiene un WhatsApp completo.");
+  if (!/^[A-Za-z0-9_-]{4,64}\/[a-f0-9]{32}$/.test(String(b.ruta || "")) || !Number.isInteger(b.sellos) || !(b.meta > 0)) return no("Faltan datos de la tarjeta.");
+  if (!cfg.clave) return no("Falta la clave de YCloud.");
+  if (ignoradoWA(cfg, tel)) return no("Ese número está en la lista «No contestar nunca» o en el círculo cercano: Leo no le escribe.");
+  const nombre = primerNombre(b.nombre) || "cliente", idT = String(b.ruta).split("/")[0], kYa = "tarjeta:avisada:" + idT;
+  const params = [nombre, String(b.numero || "").slice(0, 8), String(b.sellos), String(b.meta)];
+  const gratis = await ventanaAbierta(env, tel);
+  let texto, mensaje, plantilla = null;
+  if (gratis) {
+    const faltan = b.meta - b.sellos;
+    texto = "Hola " + nombre + " 👋 Soy Leo, de Meraki Barbershop 💈 Su Tarjeta Meraki N.º " + params[1] + " ya está registrada y lleva " + b.sellos + " de " + b.meta + " sellos. " + (faltan > 0 ? "Al completar los " + b.meta + " tiene su " + (b.premio || "corte gratis") + ". " : "¡Ya tiene listo su " + (b.premio || "corte gratis") + "! ") + "Aquí puede ver sus sellos cuando guste: " + URL_TARJETA + b.ruta;
+    mensaje = { type: "text", text: { body: texto } };
+  } else {
+    plantilla = await estadoPlantilla(cfg, PL_TARJETA);
+    texto = textoPlantilla(PL_TARJETA, params) + "\n[Botón «Ver mi tarjeta»: " + URL_TARJETA + b.ruta + "]";
+    if (plantilla.status !== "APPROVED") return { ...no("Ese cliente no nos ha escrito en las últimas 24 horas, y Meta todavía no ha aprobado este mensaje (" + ({ NO_EXISTE: "no se ha mandado a revisión", PENDING: "en revisión", REJECTED: "rechazado" }[plantilla.status] || plantilla.status || "no pude ver cómo va") + "). Jose lo puede mandar desde su WhatsApp."), texto };
+    mensaje = { type: "template", template: { name: PL_TARJETA, language: { code: "es" }, components: [
+      { type: "body", parameters: params.map((x) => ({ type: "text", text: x })) },
+      { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: b.ruta }] },
+    ] } };
+  }
+  const costo = gratis ? "gratis (nos escribió hace menos de 24 horas)" : /MARKETING/i.test(plantilla.category) ? "unos 7 centavos de su saldo de YCloud" : "un poco más de 1 centavo de su saldo de YCloud";
+  const ya = await env.LEO.get(kYa), codigo = (await sha256hex(tel + "|" + JSON.stringify(mensaje))).slice(0, 12), kCod = "tarjeta:visto:" + codigo;
+  if (b.accion !== "mandar") {
+    await env.LEO.put(kCod, "1", { expirationTtl: 3600 });
+    return { ok: true, para: localWA(tel), texto, costo, codigo, ya: ya || "" };
+  }
+  if (String(b.codigo || "") !== codigo || !(await env.LEO.get(kCod))) return no("El mensaje cambió, o ya pasó más de una hora desde que Jose lo vio. Hay que enseñárselo otra vez.");
+  await env.LEO.delete(kCod); // el mismo sí no manda dos veces
+  try { await enviarYCloud(cfg.clave, NUMERO_MERAKI, tel, mensaje); }
+  catch (e) { return no("WhatsApp no lo aceptó: " + String((e && e.message) || e).slice(0, 160) + ". Revisá el saldo de YCloud."); }
+  await env.LEO.put(kYa, ymdSV(Date.now()), { expirationTtl: 365 * 86400 });
+  return { ok: true, enviado: true, para: localWA(tel), texto, costo };
+}
+// Pide a Meta que revise ese mensaje, UNA vez, y le avisa a Jose cuando responda. Cada 15 minutos.
+async function plantillaTarjeta(env, ahora = Date.now()) {
+  if (new Date(ahora).getUTCMinutes() % 15 !== 8) return;
+  const antes = await leerJSON(env, "plantilla:tarjeta", null);
+  if (antes && FINAL_PLANTILLA.includes(antes.status)) return;
+  const cfg = await configWA(env);
+  if (!cfg.clave) return;
+  if (!antes) {
+    await env.LEO.put("plantilla:tarjeta", JSON.stringify({ status: "PEDIDA" }));
+    await env.LEO.put("plantillas:crear", JSON.stringify([PL_TARJETA]), { expirationTtl: 86400 });
+    await crearPlantillas(env);
+    const r = (await leerJSON(env, "plantillas:resultado", {}))[PL_TARJETA];
+    await avisarJose(env, r && r.ok ? "📨 Mandé a revisión de Meta el mensaje de la Tarjeta Meraki nueva. Te aviso cuando responda." : "⚠️ No pude mandar a revisión el mensaje de la Tarjeta Meraki nueva" + (r && r.error ? ": " + r.error : "."));
+    return;
+  }
+  const e = await estadoPlantilla(cfg, PL_TARJETA);
+  if (!e.status || e.status === "NO_EXISTE" || e.status === antes.status) return;
+  await env.LEO.put("plantilla:tarjeta", JSON.stringify(e));
+  if (e.status === "APPROVED") await avisarJose(env, "✅ Meta aprobó el mensaje de la Tarjeta Meraki nueva" + (/MARKETING/i.test(e.category) ? " (como publicidad: unos 7 centavos por envío)." : " (un poco más de 1 centavo por envío)."));
+  else if (FINAL_PLANTILLA.includes(e.status)) await avisarJose(env, "❌ Meta no aprobó el mensaje de la Tarjeta Meraki nueva" + (e.reason && e.reason !== "NONE" ? " (" + e.reason + ")" : "") + ".");
+}
 // Una sola vez después de publicar: pide los 6 a revisión y le avisa a Jose cómo quedó.
 // Cada 15 minutos revisa en YCloud cómo van los 6 mensajes de usted y le avisa a Jose (solo a él) cuando Meta aprueba o rechaza alguno (Jose dijo que sí, 27 dic).
 const FINAL_PLANTILLA = ["APPROVED", "REJECTED", "DISABLED", "PAUSED", "DELETED", "ARCHIVED"];
@@ -2706,6 +2788,7 @@ export default {
     await mandarSalidas(env).catch((e) => console.log("salidas error", String(e)));
     await revisarEspera(env).catch((e) => console.log("espera error", String(e)));
     await ofrecerFlojas(env).catch((e) => diag(env, "flojas", { ok: false, error: String(e.message || e).slice(0, 160) }));
+    await plantillaTarjeta(env).catch((e) => console.log("plantilla tarjeta", String(e)));
     await revisarPlantillasUsted(env).catch((e) => console.log("plantillas usted", String(e)));
     await mandarPlantillasUsted(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
     await crearPlantillas(env).catch((e) => env.LEO.put("plantillas:resultado", JSON.stringify({ error: String(e.message || e).slice(0, 200) }), { expirationTtl: 7 * 86400 }));
@@ -2757,6 +2840,12 @@ export default {
       if (url.hostname !== "interno.leo") return new Response("No encontrado", { status: 404 });
       const dias = (await horarioDeJose(env).catch(() => [])).map(({ tipo, desde, hasta, hora }) => ({ tipo, desde, hasta, hora }));
       return new Response(JSON.stringify({ hoy: ymdSV(Date.now()), dias }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    }
+
+    // Aviso de Tarjeta Meraki nueva: solo entra por el enlace interno desde el conector de la Caja; por internet no existe.
+    if (url.pathname === "/tarjeta/aviso") {
+      if (url.hostname !== "interno.leo" || request.method !== "POST") return new Response("No encontrado", { status: 404 });
+      return json(await avisoTarjeta(env, await request.json().catch(() => ({}))));
     }
 
     // Avisos para la app Meraki CRM (citas nuevas, clientes que piden hablar con Jose). Tienen datos de clientes:
@@ -3047,4 +3136,4 @@ export class ChatWA {
     catch (e) { await diag(this.env, "wa", { ok: false, paso: "atender", error: String((e && e.message) || e).slice(0, 160) }); }
   }
 }
-export { revisarPlantillasUsted };
+export { revisarPlantillasUsted, plantillaTarjeta };
