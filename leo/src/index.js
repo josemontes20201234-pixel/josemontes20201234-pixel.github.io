@@ -1321,7 +1321,8 @@ async function recibirWhatsApp(env, ev) {
     await anotarCercano(env, cliente, (personaWA(cfg, cliente) || {}).nombre || String((m.customerProfile || {}).name || "").slice(0, 40), digitos(m.to)); return;
   }
   if (ignoradoWA(cfg, cliente)) return;
-  await env.LEO.put("wa:ult:" + cliente, String(Date.now()), { expirationTtl: 86400 }); // abre la ventana de 24 h de Meta
+  // abre la ventana de 24 h de Meta; se escribe como mucho cada 10 minutos (cuida las 1,000 escrituras del día de KV)
+  if (Date.now() - (Number(await env.LEO.get("wa:ult:" + cliente)) || 0) > 10 * 60e3) await env.LEO.put("wa:ult:" + cliente, String(Date.now()), { expirationTtl: 86400 });
   const tipo = String(m.type || "");
   const cuerpo = m[tipo] || {};
   const texto = tipo === "text" ? (cuerpo.body || "")
@@ -1931,7 +1932,7 @@ async function atenderWhatsApp(env, cola) {
   }
   if (await joseContesto(env, cliente, llego)) return; // Jose contestó mientras Leo pensaba
   if (regalo && String(salida).includes("¿ya tiene el regalo de Navidad?")) await env.LEO.put("regalo:ofrecido:" + cliente, "1", { expirationTtl: 10 * 86400 });
-  if (ult.nombre) await env.LEO.put("wa:nombre:" + cliente, String(ult.nombre).slice(0, 40), { expirationTtl: 30 * 86400 }).catch(() => {});
+  if (ult.nombre && (await env.LEO.get("wa:nombre:" + cliente).catch(() => null)) !== String(ult.nombre).slice(0, 40)) await env.LEO.put("wa:nombre:" + cliente, String(ult.nombre).slice(0, 40), { expirationTtl: 30 * 86400 }).catch(() => {});
   if (!conocido) await anotarSeguimiento(env, cliente, ult.nombre, texto, llego).catch(() => {});
   const { burbujas, botones } = prepararRespuesta(salida);
   const titulos = [...new Set(botones)].slice(0, 3);
@@ -3022,6 +3023,7 @@ export default {
 
 // Un «ChatWA» por cliente de WhatsApp (Durable Object): guarda lo que llega, espera unos segundos
 // por si el cliente sigue escribiendo, y lo atiende todo junto. Así nunca contesta dos veces a la vez.
+const BUCLE_TANDAS = 8, BUCLE_VENTANA_MS = 15 * 60e3, BUCLE_PAUSA_MS = 6 * 3600e3;
 export class ChatWA {
   constructor(state, env) { this.state = state; this.env = env; }
   async fetch(request) {
@@ -3043,6 +3045,20 @@ export class ChatWA {
       return;
     }
     await this.state.storage.delete("cola");
+    // Freno de bucles (30 dic 2026: la respuesta automática de un banco y Leo se contestaron solos por horas y casi se
+    // acaban las escrituras gratis de KV). Si de un número llegan 8 tandas en 15 minutos, Leo deja de contestarle 6 horas
+    // y le avisa a Jose una sola vez. Todo se guarda aquí, en el Durable Object, sin gastar KV.
+    const ahora = Date.now();
+    if (((await this.state.storage.get("bucleHasta")) || 0) > ahora) return;
+    const tandas = [...((await this.state.storage.get("tandas")) || []).filter((t) => ahora - t < BUCLE_VENTANA_MS), ahora];
+    await this.state.storage.put("tandas", tandas.slice(-BUCLE_TANDAS));
+    if (tandas.length >= BUCLE_TANDAS) {
+      await this.state.storage.put("bucleHasta", ahora + BUCLE_PAUSA_MS);
+      await this.state.storage.delete("tandas");
+      const ult = cola[cola.length - 1];
+      await avisarJose(this.env, "🔁 Del " + localWA(ult.cliente) + (ult.nombre ? " (" + String(ult.nombre).slice(0, 40) + ")" : "") + " llegan mensajes sin parar, como una respuesta automática. Leo dejó de contestarle por 6 horas para no quedarse en un bucle. Si es un cliente, escribile vos.", "cliente");
+      return;
+    }
     try { await atenderWhatsApp(this.env, cola); }
     catch (e) { await diag(this.env, "wa", { ok: false, paso: "atender", error: String((e && e.message) || e).slice(0, 160) }); }
   }
