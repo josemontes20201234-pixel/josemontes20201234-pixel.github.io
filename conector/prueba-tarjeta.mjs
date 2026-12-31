@@ -116,11 +116,19 @@ assert.match(await h("sumar_sellos", { cliente: "Fito Prueba" }), /ya se le puso
 assert.deepEqual(base.mchoqDDDD4444.fields.sellos, i(4));
 console.log("✓ no pisa un sello puesto en la app al mismo tiempo");
 
+// 7b. Por la herramienta que los chats viejos sí ven: mismas reglas, y nunca anota una venta (la ruta de la Caja ni se toca)
+t = await h("anotar_venta", { pago: "efectivo", tarjeta: { accion: "crear", nombre: "Hugo Prueba", telefono: "70000010", sellos: 2 } });
+assert.match(t, /^✓ Tarjeta creada: Hugo Prueba .* 2 de 10 sellos/);
+assert.match(await h("anotar_venta", { pago: "efectivo", tarjeta: JSON.stringify({ accion: "crear", nombre: "Hugo Prueba", telefono: "70000010", sellos: 2 }) }), /No creé otra/);
+assert.match(await h("anotar_venta", { pago: "efectivo", tarjeta: { accion: "sumar", cliente: "Hugo Prueba" } }), /ya se le puso sello hoy/);
+for (const x of [{}, "no es json", { accion: "borrar", cliente: "Hugo Prueba" }]) assert.match(await h("anotar_venta", { pago: "efectivo", servicios: ["Corte clásico"], tarjeta: x }), /^No hice nada/);
+console.log("✓ los chats de antes también pueden crear y sumar, sin anotar ventas");
+
 // 8. La dirección de solo lectura no puede crear ni sumar, y las tarjetas de antes que no se tocaron siguen iguales
 const L = await (await worker.fetch(new Request(O + "/mcp/" + TOK + "/lectura", { method: "POST", body: "{}" }), env)).json(), ruta = "/lectura/" + L.url.split("/").pop();
 const c4 = commits;
-for (const n of ["crear_tarjeta", "sumar_sellos"]) assert.match(await h(n, { nombre: "X Prueba", cliente: "Eva Prueba" }, ruta), /solo puede leer/);
+for (const n of ["crear_tarjeta", "sumar_sellos", "anotar_venta"]) assert.match(await h(n, { nombre: "X Prueba", cliente: "Eva Prueba", tarjeta: { accion: "crear", nombre: "X Prueba" } }, ruta), /solo puede leer/);
 assert.equal(commits, c4); assert.equal(foto("mllenaBBBB2222"), viejas[1][1]);
 assert.deepEqual(raro, [], "no llamó a ningún otro lado (nada de mensajes)");
 console.log("✓ el bot de solo lectura no puede escribir, y nada le manda mensajes al cliente");
-console.log("8 pruebas pasaron");
+console.log("9 pruebas pasaron");
