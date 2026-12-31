@@ -12,7 +12,7 @@ $A root; sleep 3
 # Chrome sin su bienvenida. La segunda vez se le da por confirmada la página, como quedará al publicar assetlinks.json.
 abrir() { $A shell "echo 'chrome --disable-fre --no-first-run $2' > /data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome; am force-stop com.android.chrome; am force-stop com.josemontes.piloto"
   $A shell monkey -p com.josemontes.piloto -c android.intent.category.LAUNCHER 1; sleep 30
-  $A exec-out screencap -p > fotos/$1.png; $A shell uiautomator dump /sdcard/u.xml; $A pull /sdcard/u.xml fotos/$1.xml; $A shell dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity|baseIntent|intent=\{" | head -20 > fotos/$1.txt; cat fotos/$1.txt; }
+  $A exec-out screencap -p > fotos/$1.png; $A shell uiautomator dump /sdcard/u.xml; $A pull /sdcard/u.xml fotos/$1.xml; $A shell dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity|baseIntent|intent=\{" | head -20 > fotos/$1.txt; cat fotos/$1.txt; echo "== pantalla $1"; grep -oE '(text|content-desc|resource-id)="[^"]+"' fotos/$1.xml | sort -u | head -60; $A shell dumpsys package com.android.chrome | grep -m1 versionName; }
 $A install -r piloto/app/build/outputs/apk/debug/app-debug.apk || exit 1
 abrir sin-confirmar ""
 abrir confirmada '--disable-digital-asset-link-verification-for-url=\"https://josemontes20201234-pixel.github.io\"'
