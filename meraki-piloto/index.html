@@ -1360,6 +1360,7 @@ function proyectar(){
  }
  q=claves.map(k=>enCanasta[k]||0)
  log.length=0
+ const productoDe=buscadorDeProducto()
  const numeros=REAL?numerosDelDia():null
  const fiados=new Map(Datos.todas('f_').map(([k,f])=>[f.venta||f.id,{k,f}]))
  for(const [clave,v] of Datos.todas('v_')){
@@ -1367,8 +1368,9 @@ function proyectar(){
   const juntos=[]
   for(const a of v.items||[]){
    const ya=juntos.find(b=>b.name===a.n&&b.price===centavos(a.m)&&b.inv===a.inv&&b.tk===a.tk)
-   const costo=a.tk?a.c??Datos.ver('ts_'+a.tk)?.c:a.inv?a.c||Datos.ver('i_'+a.inv)?.c:a.c
-   ya?(ya.v++,ya.ped+=+!!a.pedido):juntos.push({tk:a.tk,ped:+!!a.pedido,sinCosto:a.tk?costo==null:(!!a.inv||!!a.sinC)&&!centavos(costo),name:a.n,v:1,price:centavos(a.m),inv:a.inv,unitCost:centavos(costo),ant:a.ant,incl:a.incl})
+   const suelto=a.tk||a.inv||a.sinC?null:productoDe(a.n)
+   const costo=suelto?a.c??Datos.ver(suelto)?.c:a.tk?a.c??Datos.ver('ts_'+a.tk)?.c:a.inv?a.c||Datos.ver('i_'+a.inv)?.c:a.c
+   ya?(ya.v++,ya.ped+=+!!a.pedido):juntos.push({tk:a.tk,ped:+!!a.pedido,sinCosto:suelto?!centavos(costo):a.tk?costo==null:(!!a.inv||!!a.sinC)&&!centavos(costo),name:a.n,v:1,price:centavos(a.m),inv:a.inv,unitCost:centavos(costo),ant:a.ant,incl:a.incl})
   }
   const n=centavos(v.total),x={clave,id:v.folio||numeros?.get(v.id)||0,t:v.t,day:diaDe(v.t),time:horaDe(v.t),n,nombre:v.nombre||'',tel:v.tel||'',items:v.libre?[]:juntos,expense:false,debt:false,rec:v}
   x.title=v.desc||itemTitle(x.items)||juntos[0]?.name||'Venta libre'
@@ -1399,6 +1401,13 @@ function proyectar(){
  log.sort((a,b)=>b.t-a.t||b.id-a.id)
 }
 const buscar=k=>log.find(x=>x.clave===k)
+/* Un producto anotado a mano, solo con su nombre («Gel con color negro L3VEL3»), no trae la marca del inventario.
+   Se reconoce por el nombre para buscar su costo; sin costo no se cuenta como ganancia. La venta guardada no se toca. */
+const nombreProducto=s=>plano(s).replace(/\bl3vel3\b/g,' ').replace(/\s+/g,' ').trim()
+function buscadorDeProducto(){
+ const m=new Map([...Datos.todas('i_'),...Datos.todas('ts_')].map(([k,x])=>[nombreProducto(x.n),k]))
+ return n=>m.get(nombreProducto(n))||(/\bl3vel3\b/.test(plano(n))?'ts_':null)
+}
 /* El mismo número de comprobante de Meraki Caja: AAMMDD y el cobro del día. */
 function numerosDelDia(){
  const m=new Map(),dias={}
