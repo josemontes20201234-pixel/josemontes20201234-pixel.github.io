@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0a08">
+<title>Meraki Piloto · Entrar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0b0a08;color:#f5f1e8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;place-items:center;padding:24px 16px}
+.c{max-width:380px;width:100%;text-align:center}
+h1{font-size:15px;letter-spacing:.3em;color:#d9b55c;margin:14px 0 6px}
+p{color:#c9c3b6;line-height:1.5;font-size:16px}
+button,a.b{display:block;width:100%;padding:15px;border-radius:14px;border:0;background:#d9b55c;color:#111;font:800 16px system-ui,sans-serif;text-decoration:none;margin-top:18px;cursor:pointer}
+.g{background:transparent!important;color:#f1d58a!important;border:1px solid #d9b55c!important}
+.e{color:#f0937a}
+</style>
+</head>
+<body>
+<div class="c">
+  <img src="../icon-192.png" alt="" width="88" height="88" style="border-radius:50%">
+  <h1>MERAKI PILOTO</h1>
+  <p id="t" role="status">Entrá con tu cuenta de Google de Meraki, la misma de Meraki Caja.</p>
+  <div id="a"><button id="entrar">Entrar con Google</button></div>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig, ADMIN_EMAIL } from "../config.js";
+const auth = getAuth(initializeApp(firebaseConfig)), $ = s => document.querySelector(s);
+const prov = new GoogleAuthProvider(); prov.setCustomParameters({ prompt: "select_account" });
+const decir = (x, mal) => { $("#t").textContent = x; $("#t").className = mal ? "e" : ""; };
+getRedirectResult(auth).catch(() => {});
+let listo = new URLSearchParams(location.search).get("salir") !== "1";
+if (!listo) signOut(auth).catch(() => {}).finally(() => { listo = true; decir("Cerraste sesión en este aparato. Para volver a entrar, tocá el botón."); history.replaceState(null, "", location.pathname); });
+$("#entrar").onclick = async () => {
+  try { await signInWithPopup(auth, prov); }
+  catch (e) {
+    const c = String(e.code || "");
+    if (c.includes("popup-blocked") || c.includes("operation-not-supported")) signInWithRedirect(auth, prov);
+    else if (c.includes("popup-closed") || c.includes("cancelled")) decir("Se cerró la ventana de Google. Tocá el botón otra vez.");
+    else decir("No se pudo entrar (" + c + "). Revisá el internet y probá otra vez.", true);
+  }
+};
+onAuthStateChanged(auth, u => {
+  if (!u || !listo) return;
+  if ((u.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+    decir("Esa cuenta no es la de Meraki. Entrá con la misma cuenta de Google de Meraki Caja.", true);
+    $("#a").innerHTML = '<button class="g" id="otra">Usar otra cuenta</button>';
+    $("#otra").onclick = () => signOut(auth).then(() => location.reload());
+    return;
+  }
+  try { localStorage.setItem("mkcaja.rt", u.refreshToken); }
+  catch (e) { decir("Este navegador no deja guardar la sesión. Abrila en una ventana normal, no de incógnito.", true); return; }
+  decir("¡Listo! Abriendo tu caja…");
+  $("#a").innerHTML = '<a class="b" href="./">Abrir Meraki Piloto</a>';
+  setTimeout(() => location.replace("./"), 300);
+});
+</script>
+</body>
+</html>
