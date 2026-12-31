@@ -531,8 +531,12 @@ async function crmCrudo(env) {
   return m;
 }
 async function pasarViejas(env, a) {
-  const txt = String(a.carga || ""), h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt)))].map(b => b.toString(16).padStart(2, "0")).join("");
-  if (h !== a.huella) return "No guardé nada: la lista no llegó completa.";
+  if (typeof a === "string") { try { a = JSON.parse(a); } catch { return "No guardé nada: no entiendo la lista (" + a.length + " letras)."; } }
+  if (typeof a.carga === "object" && a.carga) a.carga = JSON.stringify(a.carga);
+  // La lista se manda una vez para revisarla; para guardar basta su huella.
+  const txt = String(a.carga || (await env.KV.get("carga_pdf")) || ""), h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  if (h !== a.huella) return "No guardé nada: la lista no llegó completa (" + txt.length + " letras, " + h.slice(0, 8) + ").";
+  if (a.carga) await env.KV.put("carga_pdf", txt);
   const c = JSON.parse(txt), LIM = Date.parse("2026-12-31T06:00:00Z"), V = [];
   for (const [id, t, pago, folio, it] of c.ventas) {
     const items = it.map(x => x.length > 2 ? { n: x[0], m: x[1], c: x[2] } : { n: x[0], m: x[1] }), total = r2(items.reduce((s, i) => s + i.m, 0));
