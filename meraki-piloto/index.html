@@ -710,7 +710,7 @@ function fichasBase(){
    - Nada se pisa: si un registro cambió en otro aparato, se vuelve a leer y se le suma solo lo que cambió aquí.
    - Nada se repite: cada envío lleva una marca (pw). Si la respuesta se perdió, se reconoce que ya había entrado.
    - Sin internet queda en cola en este aparato y sube solo.
-   Lo que la Caja no conoce (s_ servicios editados, cfgmeta) lo ignora sin problema.
+   Lo que la Caja no conoce (s_ servicios editados, cfgmeta, cfgpiloto) lo ignora sin problema.
    ============================================================ */
 const Datos=(()=>{
  const LLAVE='AIzaSyCysp_Pr9o-LYM5td9wOGLNNvsSKaEx2MQ',PROY='projects/meraki-barbershop/databases/(default)/documents',FS='https://firestore.googleapis.com/v1/'+PROY
@@ -761,7 +761,7 @@ const Datos=(()=>{
 
  /* ---------- De la nube a fichas ---------- */
  const valor=v=>!v?null:'stringValue'in v?v.stringValue:'integerValue'in v?+v.integerValue:'doubleValue'in v?v.doubleValue:'booleanValue'in v?v.booleanValue:'timestampValue'in v?v.timestampValue:null
- const NUESTRAS=/^(v|g|f|z|i|p|pv|cp|pd|ts|s)_|^cfgmeta$/
+ const NUESTRAS=/^(v|g|f|z|i|p|pv|cp|pd|ts|s)_|^cfg(meta|piloto)$/
  function recibir(d,mapa){
   const k=d.name.split('/').pop()
   if(!NUESTRAS.test(k))return
@@ -973,6 +973,7 @@ const Datos=(()=>{
   },
   permitir(){Datos.suelto.poner('respaldo',Date.now());listo=true},
   respaldoGuardado:()=>leer('respaldo'),
+  async fotoDeAhora(){if(!docs.size)throw Error('sin lectura');const r={que:'Respaldo de Meraki Caja antes de pasar ventas de la app vieja',fecha:new Date().toISOString(),coleccion:'crm',registros:[...docs].map(([id,d])=>({id,d:JSON.stringify(d.x)}))};await anotar('respaldo2',r);return r},
   vigilar(){
    window.addEventListener('storage',e=>{if(e.key===null||e.key.startsWith(COLA)){leerCola();avisar();if(e.newValue===null)traer()}})
    window.addEventListener('online',()=>{subir().catch(()=>{}).then(()=>traer())})
@@ -1022,6 +1023,8 @@ async function abrirReal(){
  })
 }
 function bajarArchivo(b,nombre){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nombre;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+/* Todo lo de la Caja como está ahora, antes de un cambio grande. */
+async function respaldoDeAhora(){return new Blob([JSON.stringify(await Datos.fotoDeAhora())],{type:'application/json'})}
 async function bajarRespaldo(){
  const r=await Datos.respaldoGuardado()
  r?bajarArchivo(new Blob([JSON.stringify(r)],{type:'application/json'}),'Respaldo-Meraki-Caja-'+diaDe(Date.parse(r.fecha))+'.json'):toast('En este aparato no está el respaldo',true)
@@ -1220,7 +1223,7 @@ const AJUSTES='<svg class=lucide viewBox="0 0 24 24" fill=none stroke=currentCol
 function sidebar(){
  document.querySelector('#rail').innerHTML=`<button id="merakiLogo" aria-label="Ver imagen completa de Meraki Barbershop" title="Ver imagen completa" onclick="seeBrand()"><img src="${brandImage}" alt="Meraki Barbershop"></button>
 <div class=sideLabel>Menú principal</div>${[[0,'layout-dashboard','Inicio'],[1,'chart-no-axes-combined','Balance'],[3,'hand-coins','Deudas'],[4,'package','Inventario']].map(([n,k,t])=>`<button onclick="go(${n})" class="nav ${page===n?'on':''}">${ic(k)}${t}</button>`).join('')}
-<div class=sideLabel>Herramientas</div><button class=nav onclick="cierre()">${ic('receipt-text')}Cierre del día</button><button aria-label="Reportes" onclick="report()">${ic('download')}<span>Reportes</span></button>${fsButton}<button class=nav aria-label="Configuración" onclick="configurar()">${AJUSTES}<span>Configuración</span></button><button aria-label="Ayuda" onclick="aboutPilot()">${ic('circle-help')}<span>Ayuda</span></button>
+<div class=sideLabel>Herramientas</div><button class=nav onclick="cierre()">${ic('receipt-text')}Cierre del día</button><button class=nav onclick="impuestos()">${ic('file-down')}Impuestos</button><button aria-label="Reportes" onclick="report()">${ic('download')}<span>Reportes</span></button>${fsButton}<button class=nav aria-label="Configuración" onclick="configurar()">${AJUSTES}<span>Configuración</span></button><button aria-label="Ayuda" onclick="aboutPilot()">${ic('circle-help')}<span>Ayuda</span></button>
 <div class=profile><div>J</div><span>Jose<small>Meraki Piloto · ${VERSION}</small></span></div>`
 }
 const pildora=()=>{const [t,c]=Datos.estado();return `<div class="demo ${c==='r'?'mal':''}"><em></em><span class=largo>${t}</span><span class=corto>${c==='r'?t:'Guardado'}</span></div>`}
@@ -1229,6 +1232,7 @@ function aboutPilot(){panel('Meraki Piloto '+VERSION,`${PRUEBA?'<p class=info><b
 <p><b>Con teclado:</b> en Nueva venta escribí parte del nombre y dale Enter. En venta libre y gastos, escribí el monto con los números.</p>
 <p><b>Fiados:</b> en Deudas tocá el nombre y luego Recibir pago. Puede ser todo o una parte.</p>
 <p><b>Meta del mes:</b> en Inicio ves lo que te queda, ya sin gastos ni costo de productos, y cuánto falta. La cantidad se cambia en Configuración.</p>
+<p><b>Impuestos:</b> en Balance ves cuánto apartar cada día para el IVA y el pago a cuenta, y lo de cada mes. Es una estimación: la declaración la hacés con tu contador.</p>
 <p><b>Tema:</b> en Configuración escogés negro, blanco para el sol, o que siga al aparato.</p>
 <p><b>Recibo por WhatsApp:</b> al cobrar, o desde una venta de antes, tocá Enviar recibo por WhatsApp. El número es opcional y vos le das enviar.</p>
 <p><b>Si te equivocás:</b> todo se puede editar. Lo que eliminás queda en Balance, en Movimientos borrados.</p>
@@ -1242,7 +1246,7 @@ function dashboard(){
 <div class=topline><div><h1>Resumen del día</h1><div class=when>${ic('calendar-days')}${hoy[0].toUpperCase()+hoy.slice(1)}</div></div>${pildora()}${fsButton}</div>
 <div class=layout>
 <div class="box moneyCard"><div class=chair aria-hidden=true></div><div class=balanceText><div class=cap>Balance de hoy</div><div class="sumVal ${Math.abs(a[2])>=1000000?'long':''}">${money(a[2])}</div>
-<div class=metrics>${[0,1].map(i=>`<div><span><u class="${i?'out':'in'}">${ic(i?'arrow-up-right':'arrow-down-left')}</u>${i?'Egresos':'Ingresos'}</span><b>${money(a[i])}</b></div>`).join('')}</div></div></div>
+<div class=metrics>${[0,1].map(i=>`<div><span><u class="${i?'out':'in'}">${ic(i?'arrow-up-right':'arrow-down-left')}</u>${i?'Egresos':'Ingresos'}</span><b>${money(a[i])}</b></div>`).join('')}</div><button class=apartaHoy onclick="impuestos()">${(h=>h.vendido?`Apartá hoy <b>${money(h.iva+h.pac)}</b> para impuestos`:'Impuestos de hoy: <b>$0.00</b>')(apartarHoy())} ›</button></div></div>
 <div class="box fast"><h2>Acciones rápidas</h2>
 <button class=y onclick="sell()">${ic('plus')}${cuantos()?'Seguir la venta · '+money(sum()):'Nueva venta'}${ic('arrow-right')}</button>
 <button onclick="free(false)">${ic('circle-minus')}Nuevo gasto${ic('chevron-right')}</button>
@@ -1322,7 +1326,7 @@ function dibujo(i){
    CAJA · ventas, gastos, fiados, balance, inventario y cierre.
    `log`, `products`, `costs`, `cats`, `covers` se arman desde Datos; nadie los cambia a mano.
    ============================================================ */
-const products=[],costs=[],cats=[],covers=[],fichas=[],claves=[],log=[]
+const products=[],costs=[],cats=[],covers=[],fichas=[],claves=[],log=[],apartadas=[]
 const money=n=>(n<0?'−$':'$')+(Math.abs(n)/100).toFixed(2)
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const plano=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
@@ -1372,7 +1376,7 @@ function proyectar(){
    const costo=suelto?a.c??Datos.ver(suelto)?.c:a.tk?a.c??Datos.ver('ts_'+a.tk)?.c:a.inv?a.c||Datos.ver('i_'+a.inv)?.c:a.c
    ya?(ya.v++,ya.ped+=+!!a.pedido):juntos.push({tk:a.tk,ped:+!!a.pedido,sinCosto:suelto?!centavos(costo):a.tk?costo==null:(!!a.inv||!!a.sinC)&&!centavos(costo),name:a.n,v:1,price:centavos(a.m),inv:a.inv,unitCost:centavos(costo),ant:a.ant,incl:a.incl})
   }
-  const n=centavos(v.total),x={clave,id:v.folio||numeros?.get(v.id)||0,t:v.t,day:diaDe(v.t),time:horaDe(v.t),n,nombre:v.nombre||'',tel:v.tel||'',items:v.libre?[]:juntos,expense:false,debt:false,rec:v}
+  const n=centavos(v.total),x={clave,id:v.folio||numeros?.get(v.id)||0,t:v.t,day:diaDe(v.t),time:v.deApp?'sin hora':horaDe(v.t),n,nombre:v.nombre||'',tel:v.tel||'',items:v.libre?[]:juntos,expense:false,debt:false,rec:v}
   x.title=v.desc||itemTitle(x.items)||juntos[0]?.name||'Venta libre'
   x.cost=v.abono?centavos(v.c):juntos.reduce((s,a)=>s+a.v*a.unitCost,0)
   x.sinCosto=v.abono?centavos(v.sc):juntos.reduce((s,a)=>s+(a.sinCosto?a.v*a.price:0),0)
@@ -1399,8 +1403,10 @@ function proyectar(){
   log.push({clave,id:d.folio||0,t:d.t,day:diaDe(d.t),time:horaDe(d.t),n,nombre:d.prov,items:[],expense:true,debt:true,rec:d,title:d.desc||'Deuda',cost:0,method:'Deuda · '+d.prov,pagos,pagado,saldo:Math.max(0,n-pagado),cerrada:pagado>=n})
  }
  log.sort((a,b)=>b.t-a.t||b.id-a.id)
+ const fuera=setApartados();apartadas.length=0
+ if(fuera.size)for(let i=log.length-1;i>=0;i--)if(fuera.has(log[i].clave)&&!log[i].debt)apartadas.unshift(...log.splice(i,1))
 }
-const buscar=k=>log.find(x=>x.clave===k)
+const buscar=k=>log.find(x=>x.clave===k)||apartadas.find(x=>x.clave===k)
 /* Un producto anotado a mano, solo con su nombre («Gel con color negro L3VEL3»), no trae la marca del inventario.
    Se reconoce por el nombre para buscar su costo; sin costo no se cuenta como ganancia. La venta guardada no se toca. */
 const nombreProducto=s=>plano(s).replace(/\bl3vel3\b/g,' ').replace(/\s+/g,' ').trim()
@@ -1687,7 +1693,7 @@ function home(){
  if(page===0){back=home;dashboard();screenApp.insertAdjacentHTML('beforeend',muelle());return}
  const a=totals(),selected=i=>tab===i?'active':''
  const tabs=(...l)=>`<div class="row tabs">${l.map((v,i)=>`<button class="${selected(i)}" onclick="tab=${i};home()">${v}</button>`).join('')}</div>`
- const hero=`<article class=hero><div class=row><small>Balance · ${mode?periods[mode]:fmt(day)}</small></div><h1>${money(a[2])}</h1><div class=split>${['Ingresos','Egresos'].map((v,i)=>`<div><small>${ico(i?'arrow-up-right':'arrow-down-left')} ${v}</small><strong>${money(a[i])}</strong></div>`).join('')}</div><div class="row more"><button class=link onclick="report()">Descargar reportes</button><button class=link onclick="breakdown()">Ver balance ›</button></div></article>`
+ const hero=`<article class=hero><div class=row><small>Balance · ${mode?periods[mode]:fmt(day)}</small></div><h1>${money(a[2])}</h1><div class=split>${['Ingresos','Egresos'].map((v,i)=>`<div><small>${ico(i?'arrow-up-right':'arrow-down-left')} ${v}</small><strong>${money(a[i])}</strong></div>`).join('')}</div><div class="row more"><button class=link onclick="report()">Descargar reportes</button><button class=link onclick="breakdown()">Ver balance ›</button></div></article><button class="row tile impEntrada" onclick="impuestos()">${ic('receipt-text')}<span>Impuestos<small>IVA y pago a cuenta de cada mes</small></span><b>›</b></button>`
  const debe=i=>log.filter(x=>x.debt&&!x.cerrada&&+x.expense===i).reduce((s,x)=>s+x.saldo,0)
  const deuda=`<div class="split deudas"><article><small>Te deben</small><strong class=g>${money(debe(0))}</strong></article><article><small>Debés</small><strong class=r>${money(debe(1))}</strong></article></div>`
  const inv=`<div class=split><article><small>Servicios y productos</small><strong>${products.length}</strong></article><article><small>Costo de lo que hay</small><strong>${money(products.reduce((s,p,i)=>s+Math.max(0,p[2]||0)*costs[i],0))}</strong></article></div>`+tabs('Del local','Pocas unidades','Tienda')+(tab===2?`<button onclick="verPedidos()">${ico('package')} Pedidos pendientes · ${pendientes().length}</button>`:'')
@@ -2011,6 +2017,175 @@ function verMeta(){
 ${m.compras?`<p><small>Compraste ${money(m.compras)} en bebidas y productos. No se resta aquí, porque su costo se descuenta cuando los vendés.</small></p>`:''}${m.sinCosto?'<p><small>Anotá el costo de esos productos en Inventario y se suman solos.</small></p>':''}
 <p><small>Cuenta del día 1 al último del mes y vuelve a empezar solo.</small></p><button onclick="closePanel();configurar()">Cambiar la meta</button>`)
 }
+/* ---------- Impuestos por mes ----------
+   La misma cuenta que la hoja «Control de IVA Meraki 2027»: los precios ya traen el IVA adentro.
+   sin IVA = vendido ÷ 1.13 · IVA = vendido − sin IVA · pago a cuenta = 1.75 % de lo vendido sin IVA.
+   Lo fiado cuenta el día que lo pagan y lo pagado con tarjeta de regalo no se suma otra vez.
+   Es una estimación para apartar: no descuenta las compras con crédito fiscal ni declara nada. */
+const IVA=13,PAC=1.75
+function impuestosDe(vendido){const base=Math.round(vendido*100/(100+IVA));return {vendido,base,iva:vendido-base,pac:Math.round(base*PAC/100)}}
+/* Lo de cada día sale de la cuenta corrida del mes, para que los días sumen exacto lo del mes, sin centavos sueltos. */
+function diasDe(mes){
+ const d={};for(const x of log)if(!x.expense&&cuenta(x)&&x.day.slice(0,7)===mes)(d[x.day]??=[]).push(x)
+ let v=0,a=impuestosDe(0)
+ return Object.keys(d).sort().map(dia=>{const n=d[dia].reduce((s,x)=>s+x.n,0);v+=n;const b=impuestosDe(v),o={dia,ventas:d[dia],vendido:n,iva:b.iva-a.iva,pac:b.pac-a.pac};a=b;return o})
+}
+const apartadoEn=mes=>apartadas.reduce((s,x)=>!x.expense&&cuenta(x)&&x.day.slice(0,7)===mes?s+x.n:s,0)
+const avisoApartado=mes=>{const n=apartadoEn(mes);return n?`<p class="info alerta"><b>Aquí faltan ${money(n)} de ventas que no se están sumando.</b> Si se hicieron, tu contador las necesita para declarar ${nombreMes(mes).toLowerCase()}. <button class=link onclick="closePanel();verApartados()">Verlos</button></p>`:''}
+const apartarHoy=()=>diasDe(today.slice(0,7)).find(x=>x.dia===today)||{dia:today,ventas:[],vendido:0,iva:0,pac:0}
+const tablaDias=mes=>{const l=diasDe(mes).reverse(),x=impuestosDe(vendidoEn(mes))
+ return l.length?`<table class=impuestos><thead><tr><th scope=col>Día</th><th scope=col>Vendido</th><th scope=col>Apartar</th></tr></thead><tbody>${l.map(d=>`<tr class="${d.dia===today?'este':''}"><th scope=row><button class=link onclick="verDia('${d.dia}')">${d.dia===today?'Hoy':diaLargo(d.dia)} ›</button></th><td>${money(d.vendido)}</td><td>${money(d.iva+d.pac)}</td></tr>`).join('')}</tbody><tfoot><tr><th scope=row>Total</th><td>${money(x.vendido)}</td><td>${money(x.iva+x.pac)}</td></tr></tfoot></table>`:'<small>Todavía no hay ventas anotadas.</small>'}
+const diaLargo=d=>{const s=new Date(d+'T12:00').toLocaleDateString('es-SV',{weekday:'long'});return s[0].toUpperCase()+s.slice(1)+' '+ +d.slice(8)}
+function verDia(dia){
+ const d=diasDe(dia.slice(0,7)).find(x=>x.dia===dia);if(!d)return
+ panel(diaLargo(dia)+' de '+nombreMes(dia.slice(0,7)).toLowerCase(),`${d.ventas.map(x=>`<button class="row item ventaDia" onclick="closePanel();detail('${x.clave}')"><span>${esc(x.title)}<small>${esc([x.time,x.method,x.nombre].filter(Boolean).join(' · '))}</small></span><b>${money(x.n)} ›</b></button>`).join('')}
+<div class="row figure metaTotal"><span>Vendido</span><b>${money(d.vendido)}</b></div><div class="row figure"><span>IVA</span><b>${money(d.iva)}</b></div><div class="row figure"><span>Pago a cuenta</span><b>${money(d.pac)}</b></div><div class="row figure metaTotal"><span>Para apartar</span><b>${money(d.iva+d.pac)}</b></div>
+<p><small>Si una venta no es tuya o está mal, tocala para verla. Ahí se corrige o se elimina.</small></p>`)
+}
+const vendidoEn=mes=>log.reduce((s,x)=>!x.expense&&cuenta(x)&&x.day.slice(0,7)===mes?s+x.n:s,0)
+const nombreMes=(mes,largo)=>{const n=new Date(mes+'-15T12:00').toLocaleDateString('es-SV',{month:'long'});return largo?n+' '+mes.slice(0,4):n[0].toUpperCase()+n.slice(1)}
+/* Fecha límite: décimo día hábil del mes siguiente. Solo se calcula en 2027, con los mismos asuetos de la hoja. */
+const ASUETOS=['01-01','03-22','03-23','03-24','03-25','03-26','03-29','05-10','06-17','08-03','08-04','08-05','08-06','09-15','11-02','12-24']
+function limiteDe(mes){
+ const [y,m]=mes.split('-').map(Number),sig=m===12?(y+1)+'-01':y+'-'+String(m+1).padStart(2,'0')
+ if(sig.slice(0,4)!=='2027')return ''
+ let d=sig+'-01',n=0
+ for(;;d=shift(d,1)){const w=new Date(d).getUTCDay();if(w&&w<6&&!ASUETOS.includes(d.slice(5))&&++n===10)return d}
+}
+const corta=d=>+d.slice(8)+' de '+new Date(d+'T12:00').toLocaleDateString('es-SV',{month:'long'})
+function rentaQueSigue(){const y=+today.slice(0,4),a=today<=y+'-04-30'?y:y+1;return {dia:a+'-04-30',de:a-1,faltan:Math.round((Date.parse(a+'-04-30')-Date.parse(today))/86400000)}}
+function impuestos(anio){
+ alDia()
+ const este=today.slice(0,4),hoyMes=today.slice(0,7),anios=[...new Set([este,...log.filter(x=>!x.expense&&cuenta(x)).map(x=>x.day.slice(0,4))])].sort()
+ anio=anio||este
+ const meses=Array.from({length:12},(_,i)=>anio+'-'+String(i+1).padStart(2,'0')),r=rentaQueSigue()
+ let ti=0,tp=0
+ const primero=meses.find(m=>vendidoEn(m)),desde=meses.filter(m=>m>=(primero||hoyMes)||m>=hoyMes),salta=desde.length<12
+ const filas=desde.map(m=>{
+  const ap=apartadoEn(m)
+  const x=impuestosDe(vendidoEn(m)),l=limiteDe(m);ti+=x.iva;tp+=x.pac
+  const nota=m===hoyMes?'En curso':m>hoyMes?'':x.vendido?(l?(l<today?'Venció el ':'Hasta el ')+corta(l):''):'Sin ventas anotadas'
+  return `<tr class="${m===hoyMes?'este':''}"><th scope=row>${x.vendido?`<button class=link onclick="verImpuesto('${m}')">${nombreMes(m)}</button>`:nombreMes(m)}${nota?`<small>${nota}</small>`:''}${ap?`<small class=r>Faltan ${money(ap)} sin sumar</small>`:''}</th><td>${x.vendido?money(x.iva):'—'}</td><td>${x.vendido?money(x.pac):'—'}</td></tr>`
+ }).join('')
+ const h=apartarHoy()
+ view('Impuestos',home,`<article class="hero impHoy"><small>${h.vendido?'Hoy apartá':'Hoy no hay ventas todavía'}</small><h1>${money(h.iva+h.pac)}</h1><p>De ${money(h.vendido)} vendidos${h.vendido?`: ${money(h.iva)} de IVA y ${money(h.pac)} de pago a cuenta`:''}.</p></article>
+<article><h2>Los días de ${nombreMes(hoyMes).toLowerCase()}</h2>${tablaDias(hoyMes)}<small>Sale de lo cobrado en Piloto y en Meraki Caja. Tocá un día para ver sus ventas.</small>${avisoApartado(hoyMes)}</article>
+<article>${anios.length>1?`<div class="row tabs">${anios.map(a=>`<button class="${a===anio?'active':''}" onclick="impuestos('${a}')">${a}</button>`).join('')}</div>`:`<h2>${anio}</h2>`}<table class=impuestos><thead><tr><th scope=col>Mes</th><th scope=col>IVA<small>13 %</small></th><th scope=col>Pago a cuenta<small>1.75 %</small></th></tr></thead><tbody>${filas}</tbody><tfoot><tr><th scope=row>Total</th><td>${money(ti)}</td><td>${money(tp)}</td></tr></tfoot></table>${salta?`<small>Antes de ${nombreMes(desde[0]).toLowerCase()} no hay ventas anotadas en la Caja.</small>`:''}</article>
+<article class=renta><div class=row><div><h2>Renta de cada año</h2><small>La de ${r.de}, hasta el ${corta(r.dia)} de ${r.dia.slice(0,4)}</small></div><b>${r.faltan?`Faltan ${r.faltan===1?'1 día':r.faltan+' días'}`:'Es hoy'}</b></div></article>
+<article class=impNota><small><b>Es una estimación, falta que la confirme tu contador.</b> Toma tus precios con el IVA ya incluido y saca el pago a cuenta de lo vendido sin IVA, igual que tu hoja de 2027. El IVA que pagás puede ser menos: se le resta el de tus compras con crédito fiscal, y eso va en la hoja.</small></article>`,'<button onclick="go(0)">Volver a Inicio</button>')
+}
+function verImpuesto(mes){
+ const x=impuestosDe(vendidoEn(mes)),l=limiteDe(mes),fila=(n,v,c='')=>`<div class="row figure ${c}"><span>${n}</span><b>${money(v)}</b></div>`
+ panel('Impuestos de '+nombreMes(mes,true),`${fila('Ventas cobradas',x.vendido)}${fila('Sin IVA',x.base)}${fila('IVA de tus ventas, 13 %',x.iva)}${fila('Pago a cuenta, 1.75 %',x.pac)}${fila('Para apartar',x.iva+x.pac,'metaTotal')}
+${avisoApartado(mes)}<h3>Por día</h3>${tablaDias(mes)}
+<p><small>${l?`Se declara hasta el ${corta(l)} de ${l.slice(0,4)}, el décimo día hábil. Confirmá la fecha con tu contador.`:'Se declara en los primeros 10 días hábiles del mes siguiente.'}</small></p><p><small>Al IVA todavía se le resta el de tus compras con crédito fiscal.</small></p>`)
+}
+/* ---------- Apartados y ventas de la app vieja ----------
+   Apartar no borra ni cambia nada en la Caja: Piloto solo deja de sumar esos movimientos, y se pueden volver a incluir.
+   cfgpiloto {id, apartados:[claves]} */
+const EMPIEZA='2026-12-31'   // de este día en adelante todo entra normal
+const setApartados=()=>new Set(Datos.ver('cfgpiloto')?.apartados||[])
+const sumaDe=(l,gasto)=>l.reduce((s,x)=>s+(+x.expense===+gasto&&cuenta(x)?x.n:0),0)
+const cuantosSon=(n,uno,varios)=>n===1?'1 '+uno:n+' '+varios
+function dichoApartados(l){const v=l.filter(x=>!x.expense).length,g=l.length-v;return [v&&cuantosSon(v,'cobro','cobros')+' por '+money(sumaDe(l,false)),g&&cuantosSon(g,'gasto','gastos')+' por '+money(sumaDe(l,true))].filter(Boolean).join(' y ')}
+async function ponerApartados(claves,dicho){return guardar({cfgpiloto:{...(Datos.ver('cfgpiloto')||{}),id:'cfgpiloto',apartados:claves}},dicho)}
+function verApartados(){
+ const l=apartadas
+ view('Lo que no se suma',()=>configurar(),l.length?`<article><h2>${dichoApartados(l)}</h2><small>Siguen guardados en Meraki Caja. Piloto no los suma en Balance, en la meta ni en impuestos.</small></article><article>${l.map(x=>`<div class="row item"><span>${esc(x.title)}<small>${fmt(x.day)} · ${esc([x.method,x.nombre].filter(Boolean).join(' · '))}</small></span><div><b class="${x.expense?'r':'g'}">${money(x.n)}</b><button class=link onclick="incluir('${x.clave}')">Incluir</button></div></div>`).join('')}</article>`:'<center><strong style="font-size:17px">Todo se está sumando</strong></center>',l.length?'<button onclick="incluir()">Volver a incluirlos todos</button>':'<button onclick="go(0)">Volver a Inicio</button>')
+}
+async function incluir(k){if(await ponerApartados(k?[...setApartados()].filter(x=>x!==k):[],k?'Ya se suma otra vez':'Ya se suman todos otra vez'))verApartados()}
+
+/* Lee el PDF de «Descargar balance» de la app vieja, en este aparato. El archivo no se manda a ningún lado. */
+const winAnsi=b=>new TextDecoder('windows-1252').decode(b)
+async function textoDePdf(archivo){
+ const b=new Uint8Array(await new Promise((si,no)=>{const f=new FileReader();f.onload=()=>si(f.result);f.onerror=no;f.readAsArrayBuffer(archivo)}))
+ const t=winAnsi(b);if(!t.startsWith('%PDF'))throw Error('no es pdf')
+ return [...t.matchAll(/\(((?:\\[\s\S]|[^\\()])*)\)\s*Tj/g)].map(m=>m[1].replace(/\\([0-7]{3}|[\s\S])/g,(_,c)=>c.length===3?winAnsi(new Uint8Array([parseInt(c,8)])):c).replace(/\s+/g,' ').trim())
+}
+const SERVICIO=/corte|patron|detalle|barba|ceja|perfilado|spa|ritual|diseno|linea|domicilio/
+/* Devuelve las ventas del PDF, o avisa. Tiene que cuadrar con lo que el mismo PDF dice arriba. */
+function ventasDelPdf(L){
+ const tras=n=>{const i=L.indexOf(n);return i<0?null:centavos(String(L[i+1]).replace(/[$,]/g,''))}
+ const dice=tras('Ingresos'),egresos=tras('Egresos'),costo=tras('Costo de productos vendidos')||0,cuantas=+(L.find(s=>/^MOVIMIENTOS/.test(s))||'').match(/\d+/)?.[0]
+ if(dice===null||!cuantas)throw Error('No es un reporte de Meraki Piloto.')
+ if(egresos)throw Error('Este reporte trae gastos, y aquí solo se pasan ventas.')
+ const v=[];let m
+ for(let i=0;i<L.length;i++)if(m=L[i].match(/^(\d{4}-\d\d-\d\d) · (.+)$/)){
+  const n=centavos(String(L[i+1]).replace(/[$,]/g,''));let j=i+2,s=''
+  while(j<L.length&&!/^\d{4}-\d\d-\d\d · |^MERAKI/.test(L[j]))s+=(s?' ':'')+L[j++]
+  const cosas=s.split(/,\s+(?=\d+ )/).map(c=>{const k=c.match(/^(\d+) (.+)$/);return k?{k:+k[1],n:k[2]}:null})
+  const pago={Efectivo:'efectivo',Tarjeta:'tarjeta',Transferencia:'transferencia'}[m[2]]
+  if(!(n>0)||!pago||cosas.includes(null))throw Error('No entiendo una venta del '+m[1]+'.')
+  v.push({dia:m[1],pago,n,cosas})
+ }
+ if(v.length!==cuantas||v.reduce((s,x)=>s+x.n,0)!==dice)throw Error('Las ventas leídas no cuadran con el total del reporte.')
+ /* El precio de cada cosa sale de las ventas que traen una sola; después tiene que cuadrar en las mezcladas. */
+ const precioDe={}
+ for(const x of v)if(x.cosas.length===1&&x.n%x.cosas[0].k===0)precioDe[x.dia+x.cosas[0].n]??=precioDe[x.cosas[0].n]??=x.n/x.cosas[0].k
+ const vistas={},prods=[]
+ const F=v.map(x=>{
+  let items=x.cosas.flatMap(c=>Array.from({length:c.k},()=>({n:c.n,m:x.cosas.length===1&&x.n%c.k===0?x.n/c.k:precioDe[x.dia+c.n]??precioDe[c.n]})))
+  if(items.some(a=>a.m===undefined)||items.reduce((s,a)=>s+a.m,0)!==x.n)items=[{n:x.cosas.map(c=>c.k+' '+c.n).join(', '),m:x.n}]
+  items.forEach(a=>{if(!SERVICIO.test(plano(a.n)))prods.push(a)})
+  /* La misma venta siempre recibe la misma clave: por eso no se puede guardar dos veces. */
+  const base=[x.dia,x.pago,x.n,...x.cosas.map(c=>c.k+c.n)].join('|'),vez=vistas[base]=(vistas[base]||0)+1
+  let h1=5381,h2=52711;for(const c of base+'#'+vez){const q=c.codePointAt(0);h1=(h1*33^q)>>>0;h2=(h2*31+q)>>>0}
+  return {...x,items,id:'pdf'+x.dia.slice(2).replace(/-/g,'')+h1.toString(36)+h2.toString(36)}
+ })
+ /* El PDF solo da el costo total: se reparte entre las bebidas según su precio, con un mismo costo para cada una, y se afina hasta que sume. */
+ const vp=prods.reduce((s,a)=>s+a.m,0),C={}
+ for(const a of prods)(C[a.n]??={k:0,c:Math.round(a.m*costo/vp)}).k++
+ for(let falta=costo-Object.values(C).reduce((s,x)=>s+x.k*x.c,0);falta;){
+  const x=Object.values(C).filter(x=>x.k<=Math.abs(falta)&&(falta>0||x.c>0)).sort((a,b)=>b.k-a.k||b.c-a.c)[0];if(!x)break
+  x.c+=Math.sign(falta);falta-=Math.sign(falta)*x.k
+ }
+ for(const a of prods)a.c=C[a.n].c
+ return {ventas:F,total:dice,costo}
+}
+let delPdf=null
+function traerViejas(){
+ delPdf=null
+ view('Ventas de la app vieja',()=>configurar(),`<article><h2>Escogé el PDF</h2><small>Es el reporte que descargaste de la app Meraki Piloto de antes. Se lee aquí mismo y no se manda a nadie.</small><input type=file id=pdfViejo accept="application/pdf,.pdf" aria-label="PDF de la app vieja"><p id=pdfDicho class=r role=status></p></article><div id=pdfVentas></div>`,'<button onclick="configurar()">Volver</button>')
+ pdfViejo.onchange=async()=>{
+  const f=pdfViejo.files[0];if(!f)return
+  pdfDicho.textContent='';pdfVentas.innerHTML=''
+  try{delPdf=ventasDelPdf(await textoDePdf(f));pintarPdf()}
+  catch(e){console.warn(e);pdfDicho.textContent=/^(No |Este|Las)/.test(e.message)?e.message:'No pude leer ese archivo. Escogé el PDF que descargaste de la app vieja.'}
+ }
+}
+const estaGuardada=x=>!!Datos.ver('v_'+x.id)
+function porApartar(){
+ if(!delPdf)return []
+ const meses=new Set(delPdf.ventas.map(x=>x.dia.slice(0,7))),suyas=new Set(delPdf.ventas.map(x=>'v_'+x.id))
+ return log.filter(x=>!x.debt&&x.day<EMPIEZA&&meses.has(x.day.slice(0,7))&&!suyas.has(x.clave))
+}
+function pintarPdf(){
+ const {ventas,total}=delPdf,nuevas=ventas.filter(x=>!estaGuardada(x)),otras=porApartar(),dias=[...new Set(ventas.map(x=>x.dia))].sort()
+ pdfVentas.innerHTML=`<article><h2>${cuantosSon(ventas.length,'venta','ventas')} · ${money(total)}</h2><small>Del ${corta(dias[0])} al ${corta(dias.at(-1))}, con el precio de ese día. El PDF no trae la hora.</small>
+<table class=impuestos><thead><tr><th scope=col>Día</th><th scope=col>Ventas</th><th scope=col>Total</th></tr></thead><tbody>${dias.map(d=>{const l=ventas.filter(x=>x.dia===d);return `<tr><th scope=row>${diaLargo(d)}</th><td>${l.length}</td><td>${money(l.reduce((s,x)=>s+x.n,0))}</td></tr>`}).join('')}</tbody></table>
+<details><summary>Ver una por una</summary>${ventas.map(x=>`<div class="row item"><span>${esc(itemsTexto(x.items))}<small>${corta(x.dia)} · ${metodo(x.pago)}</small></span><b>${money(x.n)}</b></div>`).join('')}</details></article>
+${otras.length?`<article><h2>Lo demás de antes del ${corta(EMPIEZA)}</h2><label class="row marca"><input type=checkbox id=apartarOtras checked><span>No sumar ${dichoApartados(otras)}<small>No se borran de Meraki Caja. Los podés volver a incluir cuando querás.</small></span></label></article>`:''}
+${nuevas.length?`<small>No baja las existencias de bebidas ni le escribe a nadie. Antes de guardar se descarga un respaldo de la Caja.</small><button class=y id=guardarViejas>Guardar ${nuevas.length===ventas.length?'las '+cuantosSon(nuevas.length,'venta','ventas'):cuantosSon(nuevas.length,'venta que falta','ventas que faltan')}</button>`:`<p class=info><b>Estas ventas ya están guardadas.</b> No se repiten.</p>${otras.length?'<button class=y id=guardarViejas>No sumar lo demás</button>':''}`}`
+ if(document.getElementById('guardarViejas'))guardarViejas.onclick=guardarDelPdf
+}
+async function guardarDelPdf(){
+ guardarViejas.disabled=true
+ const b=guardarViejas,nuevas=delPdf.ventas.filter(x=>!estaGuardada(x)),otras=document.getElementById('apartarOtras')?.checked?porApartar():[],f={},n={}
+ if(!nuevas.length&&!otras.length){b.disabled=false;return toast('No hay nada que cambiar')}
+ for(const x of [...nuevas].reverse()){   // el PDF trae primero lo último
+  const de=x.dia.slice(2).replace(/-/g,'');n[x.dia]??=Datos.todas('v_').filter(([,v])=>diaDe(v.t)===x.dia).length
+  const k=++n[x.dia],t=Date.parse(x.dia+'T18:00:00Z')+k*60000
+  f['v_'+x.id]={id:x.id,t,items:x.items.map(a=>({n:a.n,m:dolares(a.m),...(a.c!=null?{c:dolares(a.c)}:{})})),total:dolares(x.n),pago:x.pago,pid:null,nombre:'',tel:'',folio:de+'-'+k,deApp:'vieja'}
+ }
+ if(otras.length)f.cfgpiloto={...(Datos.ver('cfgpiloto')||{}),id:'cfgpiloto',apartados:[...new Set([...setApartados(),...otras.map(x=>x.clave)])]}
+ try{const r=REAL?await respaldoDeAhora():null;if(r)bajarArchivo(r,'Respaldo-Meraki-Caja-'+today+'-antes-de-pasar-ventas.json')}
+ catch(e){console.warn(e);b.disabled=false;return toast('No se pudo hacer el respaldo. No guardé nada.',true)}
+ if(!await guardar(f)){b.disabled=false;return}
+ const mes=delPdf.ventas[0].dia.slice(0,7),pend=REAL&&Datos.pendientes()
+ delPdf=null
+ view('Listo',()=>go(0),`<article class=hero><small>${pend?'Guardado en este aparato, sube solo':'Guardado en Meraki Caja'}</small><h1>${money(vendidoEn(mes))}</h1><p>Vendido en ${nombreMes(mes).toLowerCase()}${nuevas.length?', con '+cuantosSon(nuevas.length,'venta','ventas')+' de la app vieja':''}.</p></article>${apartadas.length?`<article><b style="white-space:normal">No se suman ${dichoApartados(apartadas)}.</b><br><small>Siguen en Meraki Caja.</small><button onclick="verApartados()">Ver lo que no se suma</button></article>`:''}`,'<button class=y onclick="go(0)">Ir a Inicio</button>')
+}
+
 /* ---------- Configuración ---------- */
 function configurar(){
  const meta=metaDelMes().meta
@@ -2018,6 +2193,7 @@ function configurar(){
  view('Configuración',()=>go(0),`<article><h2>Tema</h2><small>Se guarda en este aparato. Los recibos y reportes salen siempre igual.</small><div class=temas role=radiogroup aria-label=Tema>${TEMAS.map(([id,n,d])=>`<button type=button role=radio data-tema=${id} aria-checked=${temaElegido===id} onclick="elegirTema('${id}');document.querySelectorAll('.temas button').forEach(b=>b.setAttribute('aria-checked',b===this))"><i aria-hidden=true></i><span>${n}<small>${d}</small></span></button>`).join('')}</div></article>
 <article><h2>Meta de cada mes</h2><form id=formMeta><label for=metaN>¿Cuánto querés que te quede? ($)</label><input id=metaN type=number inputmode=decimal min=1 max=999999 step=.01 required value="${(meta/100).toFixed(meta%100?2:0)}"><small>Ya sin gastos ni costo de productos.</small><button class=y>Guardar la meta</button></form></article>
 <article><h2>Papel del recibo</h2><label for=papelBox>Tamaño para el PDF y la impresora</label><select id=papelBox>${papers.map((p,i)=>`<option value=${i} ${i===papel?'selected':''}>${p[0]}</option>`).join('')}</select></article>
+<article><h2>Ventas de la app vieja</h2><small>Pasalas una sola vez con el PDF que descargaste, con su fecha y su precio de ese día.</small><button onclick="traerViejas()">Traer ventas del PDF</button>${apartadas.length?`<button onclick="verApartados()">Ver lo que no se suma · ${apartadas.length}</button>`:''}</article>
 ${REAL?'<article><h2>Tu cuenta y tus datos</h2><small>Todo se guarda en tu Meraki Caja. El respaldo es la copia de antes de empezar con Piloto en este aparato.</small><button onclick="bajarRespaldo()">Descargar el respaldo</button><a class=boton href="../caja/">Abrir Meraki Caja</a><button onclick="cerrarSesion()">Cerrar sesión en este aparato</button></article>':''}${PRUEBA?'<article><h2>Copia de prueba</h2><small>Deja la copia en cero para probar un día completo. No toca tu Meraki Caja.</small><button onclick="empezarDeCero()">Quitar las ventas inventadas</button></article>':''}`,'<button onclick="go(0)">Volver a Inicio</button>')
  papelBox.onchange=()=>{try{localStorage.setItem('merakiPaper',papelBox.value);toast('Papel guardado ✓')}catch{toast('Este aparato no deja guardarlo',true)}}
  formMeta.onsubmit=async e=>{
@@ -2939,6 +3115,19 @@ body[data-mk-theme="precision"] {
  #fastReceipt .buttons{grid-template-columns:1fr 1fr}#fastReceipt #wa{grid-column:span 2}#fastReceipt a,#fastReceipt button{display:grid;place-items:center}
  #difCierre{font-size:18px;font-weight:700}
  /* meta del mes */
+ .impuestos{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+ .impuestos th,.impuestos td{padding:9px 4px;border-bottom:1px solid var(--mk-border);text-align:right;font-weight:600}
+ .impuestos th:first-child{text-align:left}
+ .impuestos th small{display:block;font-weight:500;opacity:.8}
+ .impuestos th .link{padding:0;min-height:32px;text-align:left;width:auto}
+ .impuestos .este th,.impuestos .este td{color:var(--mk-gold-l)}
+ .impuestos tfoot th,.impuestos tfoot td{border-bottom:0;font-weight:800}
+ .impHoy p{margin:10px 0 0}.renta b{white-space:nowrap;color:var(--mk-gold-l)}.impNota small{line-height:1.5}
+ .impHoy h1{margin:2px 0 0}.ventaDia{width:100%;text-align:left}.ventaDia span{flex:1}
+ .apartaHoy{display:inline-block;width:auto;min-height:40px;margin-top:10px;padding:0 14px;border-radius:20px;font-size:13px;font-weight:600}.apartaHoy b{color:var(--mk-gold-l)}
+ .alerta b{white-space:normal}
+ .marca{gap:12px;align-items:flex-start;text-align:left}.marca input{width:24px;height:24px;flex:none;margin:2px 0 0}.marca span{flex:1}.marca small{display:block}
+ .impEntrada{margin:10px 0;min-height:58px}.impEntrada svg{flex:none;color:var(--mk-gold-l)}.impEntrada span{flex:1;text-align:left}
  .metaMes>.row{margin-bottom:6px!important}
  .metaCuerpo{display:flex;align-items:center;gap:clamp(16px,3vw,36px)}
  .aro{position:relative;flex:none;width:148px;height:148px}.aro svg{width:100%;height:100%;display:block}
@@ -3264,6 +3453,12 @@ body[data-mk-theme="claro"] #grid button.puesto{border-color:var(--mk-gold)!impo
 body[data-mk-theme="claro"] .cuenta{background:var(--mk-gold-btn);color:#14110a}
 body[data-mk-theme="claro"] .ordenar{background:#fbf1d8!important;color:var(--mk-gold-l)!important}
 body[data-mk-theme="claro"] #editor p button.r,body[data-mk-theme="claro"] dialog button.r{color:#a8211a!important;background:var(--mk-out-bg);border-color:var(--mk-out)}
+body[data-mk-theme="claro"] .impuestos th,body[data-mk-theme="claro"] .impuestos td{border-bottom:1px solid var(--mk-border)}
+body[data-mk-theme="claro"] .impuestos .este th,body[data-mk-theme="claro"] .impuestos .este td{color:var(--mk-gold-l)}
+body[data-mk-theme="claro"] .impuestos tfoot th,body[data-mk-theme="claro"] .impuestos tfoot td{border-bottom:0}
+body[data-mk-theme="claro"] .renta b{color:var(--mk-gold-l)}
+body[data-mk-theme="claro"] .apartaHoy b{color:var(--mk-gold-l)}
+body[data-mk-theme="claro"] .impEntrada svg{color:var(--mk-gold-l)}
 body[data-mk-theme="claro"] .aro circle{fill:none}
 body[data-mk-theme="claro"] .aro .pista{stroke:var(--mk-border)}
 body[data-mk-theme="claro"] .aro .lleno{stroke:var(--aro)}
