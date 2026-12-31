@@ -2000,21 +2000,22 @@ const labels=['Ingresos','Egresos','Balance','Costo de productos vendidos','Gana
 function metaDelMes(){
  const mes=today.slice(0,7),f=log.filter(x=>cuenta(x)&&x.day.slice(0,7)===mes),a=totals(f)
  const compras=f.filter(x=>x.expense&&x.rec.cat==='bebidas').reduce((s,x)=>s+x.n,0),gastos=a[1]-compras
- const meta=centavos(Datos.ver('cfgmeta')?.metaMes??META_INICIAL),va=a[4]-gastos
- return {nombre:new Date(mes+'-15T12:00').toLocaleDateString('es-SV',{month:'long'}),ventas:a[0],costo:a[3],sinCosto:a[5]||0,gastos,compras,meta,va,falta:meta-va,pct:Math.max(0,Math.min(100,Math.floor(va*100/meta)))}
+ const meta=centavos(Datos.ver('cfgmeta')?.metaMes??META_INICIAL),imp=impuestosDe(a[0]),va=a[4]-gastos-imp.iva-imp.pac // lo que de verdad queda: ya sin IVA ni pago a cuenta
+ return {nombre:new Date(mes+'-15T12:00').toLocaleDateString('es-SV',{month:'long'}),ventas:a[0],iva:imp.iva,pac:imp.pac,costo:a[3],sinCosto:a[5]||0,gastos,compras,meta,va,falta:meta-va,pct:Math.max(0,Math.min(100,Math.floor(va*100/meta)))}
 }
 function tarjetaMeta(){
  const m=metaDelMes(),hecha=m.falta<=0
- const dicho=hecha?(m.falta?`¡Meta cumplida! Vas ${money(-m.falta)} arriba.`:'¡Meta cumplida!'):m.va<0?`Vas ${money(-m.va)} abajo: este mes hay más gastos que ganancia. Faltan ${money(m.falta)} para la meta.`:`Te faltan ${money(m.falta)}.`
+ const dicho=hecha?(m.falta?`¡Meta cumplida! Vas ${money(-m.falta)} arriba.`:'¡Meta cumplida!'):m.va<0?`Vas ${money(-m.va)} abajo: este mes hay más gastos e impuestos que ganancia. Faltan ${money(m.falta)} para la meta.`:`Te faltan ${money(m.falta)}.`
  return `<div class="box metaMes ${hecha?'hecha':m.va<0?'abajo':''}"><div class=row><h2>Meta de ${m.nombre}</h2><button class=morelink onclick="verMeta()">Ver cuenta ${ic('chevron-right')}</button></div>
 <div class=metaCuerpo><div class=aro role=progressbar aria-label="Meta de ${m.nombre}" aria-valuemin=0 aria-valuemax=100 aria-valuenow=${m.pct} aria-valuetext="${dicho}"><svg viewBox="0 0 120 120" aria-hidden=true><circle class=pista cx=60 cy=60 r=52 /><circle class=lleno cx=60 cy=60 r=52 pathLength=100 stroke-dasharray="${m.pct} 100" ${m.pct?'':'visibility=hidden'} transform="rotate(-90 60 60)"/></svg><div><small>${hecha?'Meta cumplida':'Faltan'}</small><b>${hecha?(m.falta?'+'+money(-m.falta):'✓'):money(m.falta)}</b><em>${m.pct} %</em></div></div>
-<div class=metaDicho><small>${m.va<0?'Vas abajo':'Te queda en el mes'}</small><b>${money(m.va)}</b><span>de ${money(m.meta)}</span>${m.va<0?'<p>Este mes hay más gastos que ganancia.</p>':''}${m.sinCosto?`<p class=sinCosto>No cuenta ${money(m.sinCosto)} vendidos en productos sin costo anotado.</p>`:''}</div></div></div>`
+<div class=metaDicho><small>${m.va<0?'Vas abajo':'Te queda en el mes'}</small><b>${money(m.va)}</b><span>de ${money(m.meta)}</span>${m.iva+m.pac?`<span class=yaImp>Ya van restados ${money(m.iva+m.pac)} de impuestos</span>`:''}${m.va<0?'<p>Este mes hay más gastos e impuestos que ganancia.</p>':''}${m.sinCosto?`<p class=sinCosto>No cuenta ${money(m.sinCosto)} vendidos en productos sin costo anotado.</p>`:''}</div></div></div>`
 }
 function verMeta(){
  alDia()
  const m=metaDelMes(),fila=(l,n,c='')=>`<div class="row figure ${c}"><span>${l}</span><b>${money(n)}</b></div>`
- panel('Meta de '+m.nombre,`${fila('Ventas cobradas',m.ventas)}${fila('Costo de productos vendidos',-m.costo)}${m.sinCosto?fila('Productos sin costo anotado',-m.sinCosto):''}${fila('Gastos',-m.gastos)}${fila('Lo que te queda',m.va,'metaTotal')}
+ panel('Meta de '+m.nombre,`${fila('Ventas cobradas',m.ventas)}${fila('Costo de productos vendidos',-m.costo)}${m.sinCosto?fila('Productos sin costo anotado',-m.sinCosto):''}${fila('Gastos',-m.gastos)}${fila('IVA (13 %)',-m.iva)}${fila('Pago a cuenta (1.75 %)',-m.pac)}${fila('Lo que te queda',m.va,'metaTotal')}
 ${m.compras?`<p><small>Compraste ${money(m.compras)} en bebidas y productos. No se resta aquí, porque su costo se descuenta cuando los vendés.</small></p>`:''}${m.sinCosto?'<p><small>Anotá el costo de esos productos en Inventario y se suman solos.</small></p>':''}
+${m.iva+m.pac?'<p><small>Los impuestos son la misma estimación de la pantalla Impuestos. Como ya van restados aquí, si anotás el pago a Hacienda como gasto se restaría dos veces.</small></p>':''}
 <p><small>Cuenta del día 1 al último del mes y vuelve a empezar solo.</small></p><button onclick="closePanel();configurar()">Cambiar la meta</button>`)
 }
 /* ---------- Impuestos por mes ----------
@@ -2191,7 +2192,7 @@ function configurar(){
  const meta=metaDelMes().meta
  let papel=4;try{const p=JSON.parse(localStorage.getItem('merakiPaper'));if(papers[p])papel=p}catch{}
  view('Configuración',()=>go(0),`<article><h2>Tema</h2><small>Se guarda en este aparato. Los recibos y reportes salen siempre igual.</small><div class=temas role=radiogroup aria-label=Tema>${TEMAS.map(([id,n,d])=>`<button type=button role=radio data-tema=${id} aria-checked=${temaElegido===id} onclick="elegirTema('${id}');document.querySelectorAll('.temas button').forEach(b=>b.setAttribute('aria-checked',b===this))"><i aria-hidden=true></i><span>${n}<small>${d}</small></span></button>`).join('')}</div></article>
-<article><h2>Meta de cada mes</h2><form id=formMeta><label for=metaN>¿Cuánto querés que te quede? ($)</label><input id=metaN type=number inputmode=decimal min=1 max=999999 step=.01 required value="${(meta/100).toFixed(meta%100?2:0)}"><small>Ya sin gastos ni costo de productos.</small><button class=y>Guardar la meta</button></form></article>
+<article><h2>Meta de cada mes</h2><form id=formMeta><label for=metaN>¿Cuánto querés que te quede? ($)</label><input id=metaN type=number inputmode=decimal min=1 max=999999 step=.01 required value="${(meta/100).toFixed(meta%100?2:0)}"><small>Ya sin gastos, costo de productos ni impuestos.</small><button class=y>Guardar la meta</button></form></article>
 <article><h2>Papel del recibo</h2><label for=papelBox>Tamaño para el PDF y la impresora</label><select id=papelBox>${papers.map((p,i)=>`<option value=${i} ${i===papel?'selected':''}>${p[0]}</option>`).join('')}</select></article>
 <article><h2>Ventas de la app vieja</h2><small>Pasalas una sola vez con el PDF que descargaste, con su fecha y su precio de ese día.</small><button onclick="traerViejas()">Traer ventas del PDF</button>${apartadas.length?`<button onclick="verApartados()">Ver lo que no se suma · ${apartadas.length}</button>`:''}</article>
 ${REAL?'<article><h2>Tu cuenta y tus datos</h2><small>Todo se guarda en tu Meraki Caja. El respaldo es la copia de antes de empezar con Piloto en este aparato.</small><button onclick="bajarRespaldo()">Descargar el respaldo</button><a class=boton href="../caja/">Abrir Meraki Caja</a><button onclick="cerrarSesion()">Cerrar sesión en este aparato</button></article>':''}${PRUEBA?'<article><h2>Copia de prueba</h2><small>Deja la copia en cero para probar un día completo. No toca tu Meraki Caja.</small><button onclick="empezarDeCero()">Quitar las ventas inventadas</button></article>':''}`,'<button onclick="go(0)">Volver a Inicio</button>')
@@ -3137,7 +3138,7 @@ body[data-mk-theme="precision"] {
  .aro circle{fill:none;stroke-width:10}.aro .pista{stroke:var(--mk-border)}.aro .lleno{stroke:var(--aro);stroke-linecap:round}
  .aro>div{position:absolute;inset:0;display:grid;align-content:center;text-align:center}
  .aro small{font-size:12px;color:var(--mk-muted);margin:0}.aro b{font:800 20px/1.25 var(--mk-font-sans);letter-spacing:-.4px}.aro em{font-style:normal;font-size:12px;font-weight:700;color:var(--mk-gold-l)}
- .metaDicho{min-width:0}.metaDicho small{font-size:13px;color:var(--mk-muted)}.metaDicho>b{display:block;font:800 28px/1.25 var(--mk-font-sans)}.metaDicho span{color:var(--mk-muted);font-size:14px}.metaDicho p{margin:6px 0 0;font-size:13px;line-height:1.4}.metaDicho .sinCosto{color:var(--mk-warn)}
+ .metaDicho{min-width:0}.metaDicho small{font-size:13px;color:var(--mk-muted)}.metaDicho>b{display:block;font:800 28px/1.25 var(--mk-font-sans)}.metaDicho span{color:var(--mk-muted);font-size:14px}.metaDicho .yaImp{display:block;font-size:13px;line-height:1.4;margin-top:4px}.metaDicho p{margin:6px 0 0;font-size:13px;line-height:1.4}.metaDicho .sinCosto{color:var(--mk-warn)}
  .hecha .aro .lleno{stroke:var(--mk-in)}.hecha .aro small,.hecha .aro b,.hecha .aro em{color:var(--mk-in)}.abajo .metaDicho>b,.abajo .metaDicho p:not(.sinCosto){color:var(--mk-out)}
  .metaTotal{font-weight:800;color:var(--mk-gold-l)}
  /* recibo por WhatsApp */
