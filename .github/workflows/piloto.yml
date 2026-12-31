@@ -61,3 +61,11 @@ jobs:
         with:
           name: piloto-prueba
           path: fotos
+  # Que nada se salga de la pantalla en teléfonos angostos o con letra grande.
+  ancho:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 piloto/pruebas/ancho/medir.py
