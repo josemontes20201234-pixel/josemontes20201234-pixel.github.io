@@ -11,10 +11,13 @@ A=$S/platform-tools/adb; timeout 300 $A wait-for-device; timeout 300 bash -c "un
 $A root; sleep 3
 # Chrome sin su bienvenida. La segunda vez se le da por confirmada la página, como quedará al publicar assetlinks.json.
 abrir() { $A shell "echo 'chrome --disable-fre --no-first-run $2' > /data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome; am force-stop com.android.chrome; am force-stop com.josemontes.piloto"
-  $A shell monkey -p com.josemontes.piloto -c android.intent.category.LAUNCHER 1; sleep 30
-  $A exec-out screencap -p > fotos/$1.png; $A shell uiautomator dump /sdcard/u.xml; $A pull /sdcard/u.xml fotos/$1.xml; $A shell dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity|baseIntent|intent=\{" | head -20 > fotos/$1.txt; cat fotos/$1.txt; echo "== pantalla $1"; grep -oE '(text|content-desc|resource-id)="[^"]+"' fotos/$1.xml | sort -u | head -60; $A shell dumpsys package com.android.chrome | grep -m1 versionName; }
+  $A shell monkey -p com.josemontes.piloto -c android.intent.category.LAUNCHER 1
+  for n in 1 2 3 4 5 6 7 8; do sleep 12; $A shell uiautomator dump /sdcard/u.xml; $A pull /sdcard/u.xml fotos/$1.xml; grep -q 'Entrar con Google' fotos/$1.xml && break; done
+  $A exec-out screencap -p > fotos/$1.png; $A shell dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity|baseIntent|intent=\{" | head -20 > fotos/$1.txt; cat fotos/$1.txt; echo "== pantalla $1"; grep -oE '(text|content-desc|resource-id)="[^"]+"' fotos/$1.xml | sort -u | head -60; $A shell dumpsys package com.android.chrome | grep -m1 versionName; }
 $A install -r piloto/app/build/outputs/apk/debug/app-debug.apk || exit 1
 abrir sin-confirmar ""
-abrir confirmada '--disable-digital-asset-link-verification-for-url=\"https://josemontes20201234-pixel.github.io\"'
+abrir confirmada '--disable-digital-asset-link-verification-for-url=https://josemontes20201234-pixel.github.io'
 $A shell input keyevent 3; sleep 2; $A shell input swipe 500 1900 500 500; sleep 4; $A exec-out screencap -p > fotos/icono.png
 grep -q "Entrar con Google" fotos/confirmada.xml || { echo "::error::no abrió la caja"; exit 1; }
+grep -q "id/url_bar" fotos/confirmada.xml && { echo "::error::se ve la barra del navegador"; exit 1; }
+echo "BIEN: abre la caja sin la barra del navegador"
