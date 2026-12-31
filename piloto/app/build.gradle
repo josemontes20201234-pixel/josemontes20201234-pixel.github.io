@@ -5,10 +5,10 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId 'com.josemontes.piloto'
-        minSdk 29 // el recibo se guarda en Descargas con MediaStore (Android 10 o más nuevo)
+        minSdk 29
         targetSdk 34
         versionCode build
-        versionName "1.0." + build
+        versionName "2.0." + build
     }
     signingConfigs {
         release {
@@ -30,6 +30,7 @@ android {
     }
 }
 dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' // de Google: abre la página en pantalla completa
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

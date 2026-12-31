@@ -1,13 +1,14 @@
 name: Meraki Piloto APK
 on:
   push:
-    branches: [main]
+    branches: [main, piloto-app]
     paths: ['piloto/**', '.github/workflows/piloto.yml']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,12 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Pruebas de la venta y el recibo
-        run: |
-          d=$(mktemp -d)
-          javac -encoding UTF-8 -d "$d" piloto/app/src/main/java/com/josemontes/piloto/Recibo.java piloto/pruebas/ReciboPrueba.java
-          java -cp "$d" com.josemontes.piloto.ReciboPrueba
-      - name: Pruebas de la pantalla (Robolectric)
+      - name: Pruebas del ícono (Robolectric)
         run: gradle -p piloto testDebugUnitTest --no-daemon --stacktrace
       - name: Compilar APK
         env:
@@ -38,4 +34,27 @@ jobs:
           cp piloto/app/build/outputs/apk/release/app-release.apk meraki-piloto.apk
           gh release view meraki-piloto >/dev/null 2>&1 || gh release create meraki-piloto --title "Meraki Piloto" --notes "Descargá meraki-piloto.apk e instalalo en tu Android." --latest=false
           gh release upload meraki-piloto meraki-piloto.apk --clobber
-          gh release edit meraki-piloto --title "Meraki Piloto 1.0.${GITHUB_RUN_NUMBER}" --notes "Meraki Piloto 1.0.${GITHUB_RUN_NUMBER}. Descargá meraki-piloto.apk e instalalo en tu Android." --latest=false
+          gh release edit meraki-piloto --title "Meraki Piloto 2.0.${GITHUB_RUN_NUMBER}" --notes "Meraki Piloto 2.0.${GITHUB_RUN_NUMBER}. Descargá meraki-piloto.apk e instalalo en tu Android." --latest=false
+  # En la rama de prueba: compila sin firmar, abre la app en un teléfono de mentira y guarda la foto. No publica nada.
+  prueba:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Pruebas del ícono y compilar
+        run: gradle -p piloto testDebugUnitTest assembleDebug --no-daemon --stacktrace
+      - name: Abrir en un Android 14 de prueba
+        run: bash piloto/pruebas/telefono.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: piloto-prueba
+          path: fotos
