@@ -1,11 +1,12 @@
 #!/bin/bash
 # Prueba en un Android 14 de mentira: instala la app, toca el ícono y revisa que abra la caja a pantalla completa.
-set -x; mkdir -p fotos
+set -x; mkdir -p fotos; export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
 S=$ANDROID_HOME; B=$S/cmdline-tools/latest/bin; IMG="system-images;android-34;google_apis;x86_64"
 yes | $B/sdkmanager "$IMG" emulator platform-tools >/dev/null
-echo no | $B/avdmanager create avd -f -n p -k "$IMG" -d pixel_6 >/dev/null
-$S/emulator/emulator -avd p -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 >emu.log 2>&1 &
+echo no | $B/avdmanager create avd -f -n p -k "$IMG" -d pixel_6; ls $ANDROID_AVD_HOME; df -h / | tail -1
+$S/emulator/emulator -avd p -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -partition-size 4096 >fotos/emu.log 2>&1 &
+E=$!; sleep 20; kill -0 $E || { cat fotos/emu.log; exit 1; }
 A=$S/platform-tools/adb; timeout 300 $A wait-for-device; timeout 300 bash -c "until [ \"\$($A shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"; sleep 15
 $A root; sleep 3
 # Chrome sin su bienvenida. La segunda vez se le da por confirmada la página, como quedará al publicar assetlinks.json.
