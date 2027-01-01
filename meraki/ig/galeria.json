@@ -1,6 +1,24 @@
 {
- "actualizado": "2026-12-31T18:48Z",
+ "actualizado": "2027-01-01T18:53Z",
  "fotos": [
+  {
+   "id": "18402030382224678",
+   "tipo": "video",
+   "img": "ig/18402030382224678.webp",
+   "ancho": 640,
+   "alto": 1136,
+   "enlace": "https://www.instagram.com/reel/DhqbEwuh-OT/",
+   "fecha": "2027-01-01"
+  },
+  {
+   "id": "18425604496080698",
+   "tipo": "video",
+   "img": "ig/18425604496080698.webp",
+   "ancho": 640,
+   "alto": 1136,
+   "enlace": "https://www.instagram.com/reel/DholZj7B6jP/",
+   "fecha": "2027-01-01"
+  },
   {
    "id": "18095811245256334",
    "tipo": "foto",
@@ -188,15 +206,6 @@
    "ancho": 720,
    "alto": 480,
    "enlace": "https://www.instagram.com/p/DVJ4kBwmoXZ/",
-   "fecha": "2026-02-24"
-  },
-  {
-   "id": "17898987243245107",
-   "tipo": "foto",
-   "img": "ig/17898987243245107.webp",
-   "ancho": 720,
-   "alto": 720,
-   "enlace": "https://www.instagram.com/p/DVIdpI-DYfi/",
    "fecha": "2026-02-24"
   }
  ],
