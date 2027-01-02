@@ -1694,6 +1694,11 @@ const PLANTILLAS_USTED = {
   ] },
 };
 Object.assign(PLANTILLAS_NUEVAS, PLANTILLAS_USTED);
+// Pedirle a los clientes de Tarjeta Meraki que califiquen el año (Jose, 2 ene 2027). Solo se le pide a Meta que la
+// apruebe; mandarla a los clientes es otro sí de Jose.
+PLANTILLAS_NUEVAS.meraki_califica_u = { category: "MARKETING", components: [
+  { type: "BODY", text: "Hola, {{1}}. Gracias por acompañarnos este año. ¿Cómo le ha parecido la atención de Meraki y de Jose? Califíquenos aquí, nos ayuda mucho: " + RESENA_GOOGLE, example: { body_text: [["Carlos"]] } },
+] };
 
 /* ---------- Aviso de Tarjeta Meraki nueva (Jose, 31 dic 2026: «mandar el mensaje tú también») ----------
    Lo pide Claude desde el conector de la Caja, uno por uno y solo con el sí de Jose al texto. Primero se ve (accion «ver»: a quién,
