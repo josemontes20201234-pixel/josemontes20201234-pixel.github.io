@@ -1968,6 +1968,16 @@ async function notaJose(env, cliente) {
 }
 
 // Lo que Leo necesita saber cuando el chat es por WhatsApp
+// Empresas que escriben por los cortes para sus empleados (Jose, 2 ene 2027: «alguien que escriba como representante de
+// Meraki», «algo profesional»). Leo solo contesta a la empresa que escribe primero; nunca inicia la plática. Precios y
+// condiciones de la propuesta «Meraki para empresas» (meraki/empresas). Contrato y crédito fiscal los confirma Jose.
+const empresasEncendido = (env) => String(env.LEO_EMPRESAS || "1") === "1";
+const NOTA_EMPRESAS = "EMPRESAS (cortes para sus empleados): si quien escribe habla por una empresa, oficina, negocio o institución y pregunta por cortes para su personal o empleados (o menciona «Meraki para empresas»), no es un cliente común. Presentate una vez así: «Le saluda el Departamento de Ventas de Meraki Barbershop». Tono profesional y amable, siempre de usted, mensajes cortos y sin muchos emojis. "
+  + "Nunca digás que sos Jose ni le pongás nombre de persona a nadie del departamento; si te preguntan si sos una persona o un asistente automático, decí la verdad: que sos Leo, el asistente de IA del departamento de ventas, y que Jose Montes, el fundador, confirma el acuerdo. "
+  + "EL SERVICIO: Meraki llega a la empresa y corta en el lugar, sin que el personal salga del trabajo. Una o dos visitas al mes, de martes a viernes, a la hora que menos les interrumpa. De 8 a 10 personas por visita (si son más, se programa otro día); unos 40 minutos por persona, y los demás siguen trabajando. Meraki lleva todo el equipo, desinfecta la herramienta entre cada persona y deja limpio. La empresa pone un espacio de 2 por 2 metros con buena luz, una silla firme y un tomacorriente. "
+  + "PRECIO: $6 por persona, por visita (corte clásico o moderno, el que cada quien escoja); corte y barba $9 por persona. Ejemplo: 10 personas, una visita al mes, solo corte: $60 al mes. El traslado va incluido en Apopa, Nejapa y Tonacatepeque; para otro lugar, Jose confirma. "
+  + "LO QUE PREGUNTÁS (de a poco, no todo de un solo): nombre de la empresa, cuántas personas, dónde quedan, qué días y horas les sirven, y el nombre de la persona de contacto. Cuando tengás al menos la empresa y cuántas personas, usá avisar_a_jose con motivo «Empresa interesada: [empresa], [personas], [lugar], [días], contacto [nombre]» y decile que Jose Montes, el fundador, le confirma la fecha por este mismo chat. "
+  + "NO PROMETÁS: no cerrés contratos, no apartés la visita con apartar_cita, no confirmés fechas, descuentos ni formas de pago, y no prometás comprobante de crédito fiscal ni factura: esas preguntas decí que Jose se las confirma y pasáselas con avisar_a_jose. Nunca le escribás primero a una empresa. Si es un cliente que quiere cortarse él solo, atendelo normal.";
 const notaWhatsApp = (cliente) => "El cliente te escribe por WhatsApp desde el " + localWA(cliente) + (/^503[67]/.test(cliente) ? " (ese es su WhatsApp para la cita: no se lo pidás)" : "") +
   ". Ya estás en el WhatsApp de Meraki (6061-8603): no le pidás que escriba a otro WhatsApp; si algo es para Jose, él lo ve en este mismo chat. En WhatsApp se ven máximo 3 botones. "
   + "Este número también es el de Jose: si quien escribe no viene por la barbería sino por algo personal o de familia, no le vendás nada: presentate como Leo, el asistente de Jose, tomá el recado, decile que Jose le responde en cuanto pueda y usá avisar_a_jose con motivo «Recado de …». Si te pregunta en serio si sos una persona, decile la verdad. "
@@ -2010,7 +2020,7 @@ async function atenderWhatsApp(env, cola) {
   if (!texto) return;
 
   const regalo = !conocido && regaloHoy(env) && !(await env.LEO.get("regalo:ofrecido:" + cliente));
-  const nota = notaWhatsApp(cliente) + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "") + (await notaAuto(env, cliente).catch(() => "")) + (await notaJose(env, cliente).catch(() => ""))
+  const nota = notaWhatsApp(cliente) + (empresasEncendido(env) && !conocido ? "\n" + NOTA_EMPRESAS : "") + (conocido ? "\n" + NOTA_CONOCIDO(conocido.nombre) : "") + (await notaAuto(env, cliente).catch(() => "")) + (await notaJose(env, cliente).catch(() => ""))
     + (regalo ? "\nTARJETA DE REGALO DE NAVIDAD: si la plática no es una queja, algo personal ni un pedido de hablar con Jose, al final de tu respuesta agregá en un mensajito aparte esta frase exacta: «" + REGALO_NAVIDAD + "». Si dice que sí, seguí las reglas de las tarjetas de regalo (para quién es, de parte de quién y qué servicio; el pago lo arregla Jose) y avisale a Jose con avisar_a_jose." : "");
   let salida;
   try { salida = await responder(env, "whatsapp", cliente, texto, ult.nombre || localWA(cliente), nota); }
@@ -3089,7 +3099,7 @@ export default {
         const { id, texto } = await request.json();
         const t = String(texto || "").slice(0, 800);
         if (!t) return json({ error: "Mensaje vacío" }, 400);
-        const { burbujas, botones } = prepararRespuesta(await responder(env, "prueba", String(id || "x").slice(0, 40), t));
+        const { burbujas, botones } = prepararRespuesta(await responder(env, "prueba", String(id || "x").slice(0, 40), t, "", empresasEncendido(env) ? NOTA_EMPRESAS : ""));
         return json({ respuesta: burbujas.join("\n\n") + (botones.length ? "\n\n" + botones.map((b) => "[ " + b + " ]").join("  ") : "") });
       } catch (e) { return json({ error: String(e.message || e).slice(0, 300) }, 500); }
     }
