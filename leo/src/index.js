@@ -3099,7 +3099,7 @@ export default {
         const { id, texto } = await request.json();
         const t = String(texto || "").slice(0, 800);
         if (!t) return json({ error: "Mensaje vacío" }, 400);
-        const { burbujas, botones } = prepararRespuesta(await responder(env, "prueba", String(id || "x").slice(0, 40), t, "", empresasEncendido(env) ? NOTA_EMPRESAS : ""));
+        const { burbujas, botones } = prepararRespuesta(await responder(env, "prueba", String(id || "x").slice(0, 40), t, "", NOTA_EMPRESAS)); // la página de prueba siempre trae ventas a empresas, aunque en WhatsApp esté apagado
         return json({ respuesta: burbujas.join("\n\n") + (botones.length ? "\n\n" + botones.map((b) => "[ " + b + " ]").join("  ") : "") });
       } catch (e) { return json({ error: String(e.message || e).slice(0, 300) }, 500); }
     }
